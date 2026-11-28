@@ -10,6 +10,8 @@ export 'package:fjelia_core/services/messaging/thread_event.dart'
         EventType,
         ThreadAbout,
         ThreadEvent,
+        ThreadPhoto,
+        maxPhotoBytes,
         ThreadKind,
         ThreadMember,
         ThreadState,
@@ -78,6 +80,7 @@ Future<ThreadEvent> _write(
   String? title,
   List<ThreadMember> members = const [],
   ThreadAbout? about,
+  ThreadPhoto? photo,
 }) async {
   final e = ThreadEvent(
     id: _id(),
@@ -90,6 +93,7 @@ Future<ThreadEvent> _write(
     title: title,
     members: members,
     about: about,
+    photo: photo,
   );
   // The rules first, so nothing that would not count is sent.
   applyEvent(await db.thread(thread), e, me.person);
@@ -225,6 +229,29 @@ Future<void> sendText(AppDatabase db, String thread, String text) async {
     kind: state.kind,
     type: EventType.text,
     text: t,
+  );
+}
+
+/// A photo (made small already: at most [maxPhotoBytes]) to [thread],
+/// with [text] or without.
+Future<void> sendPhoto(
+  AppDatabase db,
+  String thread,
+  ThreadPhoto photo, {
+  String text = '',
+}) async {
+  if (photo.bytes.length > maxPhotoBytes) {
+    throw ArgumentError('at most $maxPhotoBytes bytes');
+  }
+  final state = await db.thread(thread) ?? (throw ArgumentError('no thread'));
+  await _write(
+    db,
+    await _me(db),
+    thread: thread,
+    kind: state.kind,
+    type: EventType.text,
+    text: text.trim(),
+    photo: photo,
   );
 }
 

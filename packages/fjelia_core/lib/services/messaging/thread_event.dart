@@ -9,6 +9,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -69,6 +70,37 @@ class ThreadAbout {
   };
 }
 
+/// A photo sent with a message, small enough to travel in it.
+class ThreadPhoto {
+  const ThreadPhoto({required this.bytes, required this.type});
+
+  static ThreadPhoto? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final type = j['type'], data = j['data'];
+    if (type is! String || !const {'image/jpeg', 'image/png'}.contains(type)) {
+      return null;
+    }
+    if (data is! String || data.length > maxPhotoBytes * 4 ~/ 3 + 4) {
+      return null;
+    }
+    try {
+      return ThreadPhoto(bytes: base64.decode(data), type: type);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  final Uint8List bytes;
+
+  /// `image/jpeg` or `image/png`.
+  final String type;
+
+  Map<String, String> toJson() => {'type': type, 'data': base64.encode(bytes)};
+}
+
+/// The largest photo a message carries (it travels inside the envelope).
+const maxPhotoBytes = 600 * 1024;
+
 class ThreadEvent {
   const ThreadEvent({
     required this.id,
@@ -81,6 +113,7 @@ class ThreadEvent {
     this.title,
     this.members = const [],
     this.about,
+    this.photo,
   });
 
   /// The event as it travels; null for anything malformed, of a later
@@ -112,6 +145,7 @@ class ThreadEvent {
         title: title,
         members: members,
         about: ThreadAbout.fromJson(j['about']),
+        photo: ThreadPhoto.fromJson(j['photo']),
       );
     } on Object {
       return null;
@@ -136,6 +170,9 @@ class ThreadEvent {
   /// What a text is about, when it comments on a session or activity.
   final ThreadAbout? about;
 
+  /// A photo sent with the text.
+  final ThreadPhoto? photo;
+
   Map<String, Object> toJson() => {
     'v': 1,
     'id': id,
@@ -148,6 +185,7 @@ class ThreadEvent {
     'title': ?title,
     if (members.isNotEmpty) 'members': [for (final m in members) m.toJson()],
     'about': ?about?.toJson(),
+    'photo': ?photo?.toJson(),
   };
 }
 
@@ -235,7 +273,9 @@ ThreadState applyEvent(ThreadState? state, ThreadEvent event, String sender) {
       if (!state.isMember(sender)) throw StateError('not a member');
     case EventType.text:
       if (!state.isMember(sender)) throw StateError('not a member');
-      if ((event.text ?? '').trim().isEmpty) throw StateError('empty');
+      if ((event.text ?? '').trim().isEmpty && event.photo == null) {
+        throw StateError('empty');
+      }
     case EventType.added:
     case EventType.removed:
     case EventType.renamed:

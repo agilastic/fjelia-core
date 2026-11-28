@@ -58,4 +58,24 @@ void main() {
     // The same message is in the thread with Ana.
     expect((await loadThreads(db)).single.lastText, 'Keep it easy');
   });
+
+  test('a photo goes in the thread, with or without words', () async {
+    final ana = (await db.people(role: PersonRole.athlete)).single;
+    final thread = await startDirect(db, ana);
+    final photo = ThreadPhoto(
+      bytes: Uint8List.fromList([9, 9]),
+      type: 'image/jpeg',
+    );
+    await sendPhoto(db, thread, photo);
+    final events = await openThread(db, thread);
+    expect(events.last.event.photo!.bytes, [9, 9]);
+    expect(
+      () => sendPhoto(
+        db,
+        thread,
+        ThreadPhoto(bytes: Uint8List(maxPhotoBytes + 1), type: 'image/jpeg'),
+      ),
+      throwsArgumentError,
+    );
+  });
 }

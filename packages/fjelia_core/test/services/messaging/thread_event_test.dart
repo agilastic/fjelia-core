@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 import 'package:test/test.dart';
@@ -172,5 +173,33 @@ void main() {
     final odd = e.toJson()..['about'] = {'kind': 'race', 'id': 'x'};
     expect(ThreadEvent.fromJson(odd)!.about, isNull);
     expect(ThreadEvent.fromJson(e.toJson()..remove('about'))!.about, isNull);
+  });
+
+  test('a photo travels with a message, within its size', () {
+    final e = ThreadEvent(
+      id: 'p1',
+      thread: directThreadId('kim', 'ana'),
+      kind: ThreadKind.direct,
+      sender: 'ana',
+      type: EventType.text,
+      sent: DateTime.utc(2026, 11, 28),
+      text: '',
+      photo: ThreadPhoto(
+        bytes: Uint8List.fromList([1, 2, 3]),
+        type: 'image/jpeg',
+      ),
+    );
+    final back = ThreadEvent.fromJson(
+      jsonDecode(jsonEncode(e.toJson())) as Map<String, dynamic>,
+    )!;
+    expect(back.photo!.bytes, [1, 2, 3]);
+    final big = e.toJson()
+      ..['photo'] = {
+        'type': 'image/jpeg',
+        'data': base64.encode(Uint8List(maxPhotoBytes + 1024)),
+      };
+    expect(ThreadEvent.fromJson(big)!.photo, isNull);
+    final odd = e.toJson()..['photo'] = {'type': 'text/html', 'data': 'AA=='};
+    expect(ThreadEvent.fromJson(odd)!.photo, isNull);
   });
 }
