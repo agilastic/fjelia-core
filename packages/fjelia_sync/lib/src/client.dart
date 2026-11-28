@@ -148,6 +148,42 @@ class SyncClient {
       HttpHeaders.authorizationHeader: 'Bearer $secret',
     };
     try {
+      // Meeting the computer's person first: it decides where the changes
+      // go on a coach's computer and what a link shares. An older computer
+      // does not know how.
+      if (person?.hello() case final hello?) {
+        try {
+          final answer = await _send(
+            client,
+            'POST',
+            base.replace(path: personPath),
+            hello,
+            headers,
+          );
+          // The person whose device the computer is.
+          if (answer['list'] case final Map list) {
+            final of = DeviceList.verified(list.cast<String, dynamic>());
+            if (of != null && of.person != peer.person) {
+              await db.setSyncPeerPerson(peer.deviceId, of.person);
+            }
+          }
+          // A few rounds at most: joining, or proposing a link and taking
+          // the coach's signature.
+          var next = await person!.met(answer, sharing: peer.categories);
+          for (var round = 0; next != null && round < 3; round++) {
+            final reply = await _send(
+              client,
+              'POST',
+              base.replace(path: personPath),
+              next,
+              headers,
+            );
+            next = await person!.met(reply, sharing: peer.categories);
+          }
+        } on SyncRefused {
+          // Older computer.
+        }
+      }
       final epoch = await db.syncLogEpoch();
       final cursor = await _send(
         client,
@@ -162,8 +198,7 @@ class SyncClient {
       }
       var from = cursor['epoch'] == epoch ? cursor['seq'] as int : 0;
       var sent = 0;
-      // A link with the computer's person decides; as it was when the sync
-      // started, since a link made below applies from the next one.
+      // A link with the computer's person decides, as just agreed above.
       final scopes = await db.syncScopesOf(
         await db.syncPeer(peer.deviceId) ?? peer,
       );
@@ -199,40 +234,6 @@ class SyncClient {
           await _send(client, 'POST', base.replace(path: proPath), {
             'pass': pass,
           }, headers);
-        } on SyncRefused {
-          // Older computer.
-        }
-      }
-      // Meeting the computer's person; an older computer does not know how.
-      if (person?.hello() case final hello?) {
-        try {
-          final answer = await _send(
-            client,
-            'POST',
-            base.replace(path: personPath),
-            hello,
-            headers,
-          );
-          // A few rounds at most: joining, or proposing a link and taking
-          // the coach's signature.
-          // The person whose device the computer is.
-          if (answer['list'] case final Map list) {
-            final of = DeviceList.verified(list.cast<String, dynamic>());
-            if (of != null && of.person != peer.person) {
-              await db.setSyncPeerPerson(peer.deviceId, of.person);
-            }
-          }
-          var next = await person!.met(answer, sharing: peer.categories);
-          for (var round = 0; next != null && round < 3; round++) {
-            final reply = await _send(
-              client,
-              'POST',
-              base.replace(path: personPath),
-              next,
-              headers,
-            );
-            next = await person!.met(reply, sharing: peer.categories);
-          }
         } on SyncRefused {
           // Older computer.
         }

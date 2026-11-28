@@ -42,13 +42,18 @@ void main() {
   final phoneIdentity = DeviceIdentity.generate();
   final macIdentity = DeviceIdentity.generate();
 
-  Future<(SyncServer, SyncClient)> connect(Side mac, Side phone) async {
+  Future<(SyncServer, SyncClient)> connect(
+    Side mac,
+    Side phone, {
+    AppDatabase Function(SyncPeer peer)? databaseOf,
+  }) async {
     final server = SyncServer(
       db: mac.db,
       identity: macIdentity,
       name: mac.name,
       port: 0,
       person: await mac.start(),
+      databaseOf: databaseOf,
     );
     await server.start();
     addTearDown(server.stop);
@@ -208,5 +213,24 @@ void main() {
     expect(await coach.db.getActivityById('a4'), isNull);
     expect(await ana.db.syncLinks(), hasLength(1));
     expect(await coach.db.syncLinks(), hasLength(1));
+  });
+
+  test('the computer knows whose phone it is before any change', () async {
+    final coach = Side('Kim'), ana = Side('Ana');
+    final asked = <String?>[];
+    final (server, phone) = await connect(
+      coach,
+      ana,
+      databaseOf: (peer) {
+        asked.add(peer.person);
+        return coach.db;
+      },
+    );
+    final peer = await phone.pair(
+      await server.offerPairing(hosts: ['127.0.0.1'], role: PeerRole.athlete),
+    );
+    await phone.sync(peer);
+    expect(asked, isNotEmpty);
+    expect(asked.toSet(), {ana.me!.personId});
   });
 }
