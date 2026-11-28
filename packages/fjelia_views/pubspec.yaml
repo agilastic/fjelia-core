@@ -13,8 +13,11 @@ dependencies:
     path: ../fjelia_core
   fjelia_data:
     path: ../fjelia_data
+  fjelia_service_api:
+    path: ../fjelia_service_api
   intl: ^0.20.2
   pdf: ^3.12.0
+  uuid: ^4.6.0
 
 dev_dependencies:
   lints: ^6.0.0
