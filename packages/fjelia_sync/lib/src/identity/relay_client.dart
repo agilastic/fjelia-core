@@ -127,13 +127,17 @@ class RelayClient {
       _call('POST', '/v1/relay/envelopes', body: envelope, signedIn: true);
 
   /// Waiting envelopes after [after]: (id, envelope) pairs, and whether more
-  /// wait.
+  /// wait. [wait] is HTTP long-polling: the relay holds the request until an
+  /// envelope for this device arrives or [wait] elapses (capped server-side);
+  /// `Duration.zero` returns immediately as before.
   Future<({List<(int, Map<String, dynamic>)> envelopes, bool more})> fetch(
-    int after,
-  ) async {
+    int after, {
+    Duration wait = Duration.zero,
+  }) async {
+    final w = wait.inSeconds.clamp(0, 25);
     final a = await _call(
       'GET',
-      '/v1/relay/envelopes?after=$after',
+      '/v1/relay/envelopes?after=$after&wait=$w',
       signedIn: true,
     ) as Map;
     return (
@@ -164,7 +168,7 @@ Future<(int, Object?)> _http(
   final request = await _client.openUrl(method, url);
   headers.forEach(request.headers.set);
   if (body != null) request.write(jsonEncode(body));
-  final response = await request.close().timeout(const Duration(seconds: 30));
+  final response = await request.close().timeout(const Duration(seconds: 45));
   final text = await response.transform(utf8.decoder).join();
   return (response.statusCode, text.isEmpty ? null : jsonDecode(text));
 }

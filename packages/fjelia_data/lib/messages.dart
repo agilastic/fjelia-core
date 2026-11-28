@@ -13,6 +13,7 @@ import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 
 import 'database.dart';
+import 'sync_debug.dart';
 
 const _schema = [
   // The people threads are with, and this device's own person (role self).
@@ -209,49 +210,67 @@ extension MessageStore on AppDatabase {
   /// Takes [event], which came from the person [from] (already checked
   /// against their device list), or was written here ([outgoing]). False
   /// when it was had before or names another sender.
+  /// When `sync_debug.dart`'s `syncDebugEnabled` is on, message-write
+  /// concurrency is logged (`addEvent`). No behavior change.
   Future<bool> addEvent(
     ThreadEvent event, {
     required String from,
     bool outgoing = false,
-  }) => transaction(() async {
-    if (event.sender != from) return false;
-    final inserted = await customUpdate(
-      'INSERT OR IGNORE INTO msg_events (id, thread, sender, type, json, '
-      'sent_ms, received_ms, outgoing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      variables: [
-        Variable.withString(event.id),
-        Variable.withString(event.thread),
-        Variable.withString(event.sender),
-        Variable.withString(event.type.name),
-        Variable.withString(jsonEncode(event.toJson())),
-        Variable.withInt(event.sent.millisecondsSinceEpoch),
-        Variable.withInt(DateTime.now().millisecondsSinceEpoch),
-        Variable.withInt(outgoing ? 1 : 0),
-      ],
-      updateKind: UpdateKind.insert,
+  }) async {
+    final dbg = await SyncDbgScope.start(
+      this,
+      'addEvent',
+      detail:
+          'thread=${event.thread} type=${event.type.name} outgoing=$outgoing',
     );
-    if (inserted == 0) return false;
-    final current = await thread(event.thread);
-    // The usual case: a message in a thread its sender is in, after every
-    // change of members. Everything else replays the thread.
-    final last = await _lastChangeMs(event.thread);
-    if (event.type == EventType.text &&
-        current != null &&
-        current.isMember(event.sender) &&
-        event.sent.millisecondsSinceEpoch >= last &&
-        (event.text ?? '').trim().isNotEmpty) {
-      await customStatement('UPDATE msg_events SET accepted = 1 WHERE id = ?', [
-        event.id,
-      ]);
-      await customStatement(
-        'UPDATE msg_threads SET last_ms = max(last_ms, ?) WHERE id = ?',
-        [event.sent.millisecondsSinceEpoch, event.thread],
-      );
-    } else {
-      await _replay(event.thread);
+    try {
+      final result = await transaction(() async {
+        if (event.sender != from) return false;
+        final inserted = await customUpdate(
+          'INSERT OR IGNORE INTO msg_events (id, thread, sender, type, json, '
+          'sent_ms, received_ms, outgoing) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          variables: [
+            Variable.withString(event.id),
+            Variable.withString(event.thread),
+            Variable.withString(event.sender),
+            Variable.withString(event.type.name),
+            Variable.withString(jsonEncode(event.toJson())),
+            Variable.withInt(event.sent.millisecondsSinceEpoch),
+            Variable.withInt(DateTime.now().millisecondsSinceEpoch),
+            Variable.withInt(outgoing ? 1 : 0),
+          ],
+          updateKind: UpdateKind.insert,
+        );
+        if (inserted == 0) return false;
+        final current = await thread(event.thread);
+        // The usual case: a message in a thread its sender is in, after every
+        // change of members. Everything else replays the thread.
+        final last = await _lastChangeMs(event.thread);
+        if (event.type == EventType.text &&
+            current != null &&
+            current.isMember(event.sender) &&
+            event.sent.millisecondsSinceEpoch >= last &&
+            (event.text ?? '').trim().isNotEmpty) {
+          await customStatement(
+            'UPDATE msg_events SET accepted = 1 WHERE id = ?',
+            [event.id],
+          );
+          await customStatement(
+            'UPDATE msg_threads SET last_ms = max(last_ms, ?) WHERE id = ?',
+            [event.sent.millisecondsSinceEpoch, event.thread],
+          );
+        } else {
+          await _replay(event.thread);
+        }
+        return true;
+      });
+      dbg.finish();
+      return result;
+    } on Object catch (e, st) {
+      dbg.fail(e, st);
+      rethrow;
     }
-    return true;
-  });
+  }
 
   Future<int> _lastChangeMs(String thread) async =>
       (await customSelect(

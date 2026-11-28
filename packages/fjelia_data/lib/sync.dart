@@ -17,6 +17,7 @@ import 'package:fjelia_core/services/sync/sync_change.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 
 import 'database.dart';
+import 'sync_debug.dart';
 
 /// SQL for a random version 4 UUID, evaluated per row.
 const uuidSql =
@@ -814,93 +815,140 @@ extension SyncStore on AppDatabase {
   /// and the own one travels back on the next sync. A record that belongs
   /// to the device that recorded it ([SyncMerge.appendOnly]) always takes
   /// the received change.
+  ///
+  /// When `sync_debug.dart`'s `syncDebugEnabled` is on, concurrency is
+  /// logged: in-flight calls, `applying` re-entry, seq growth, no-op
+  /// re-applies and SQLite lock/busy errors. No behavior change.
   Future<int> applySyncChanges(
     List<SyncChange> changes, {
     required String fromDevice,
-  }) => transaction(() async {
-    await customStatement('UPDATE sync_state SET applying = 1');
-    final columns = <String, Set<String>>{};
-    var applied = 0;
-    for (final c in changes) {
-      final t = syncTableNamed(c.table);
-      if (t == null) continue; // a newer peer's table this version lacks
-      if (t.merge == SyncMerge.newestWins) {
-        final mine = await customSelect(
-          'SELECT changed_at_ms, origin_device FROM sync_changes '
-          'WHERE record_table = ? AND record_key = json(?)',
-          variables: [Variable(t.name), Variable(c.keyText)],
-        ).getSingleOrNull();
-        final origin = c.originDevice ?? fromDevice;
-        if (mine != null &&
-            mine.readNullable<String>('origin_device') != origin &&
-            mine.read<int>('changed_at_ms') >
-                c.changedAt.millisecondsSinceEpoch) {
-          continue;
+  }) async {
+    final dbg = await SyncDbgScope.start(
+      this,
+      'applySyncChanges',
+      detail: 'from=$fromDevice n=${changes.length}',
+    );
+    try {
+      final applied = await transaction(() async {
+        await customStatement('UPDATE sync_state SET applying = 1');
+        final columns = <String, Set<String>>{};
+        var applied = 0;
+        var noopReapply = 0;
+        for (final c in changes) {
+          final t = syncTableNamed(c.table);
+          if (t == null) continue; // a newer peer's table this version lacks
+          if (t.merge == SyncMerge.newestWins) {
+            final mine = await customSelect(
+              'SELECT changed_at_ms, origin_device FROM sync_changes '
+              'WHERE record_table = ? AND record_key = json(?)',
+              variables: [Variable(t.name), Variable(c.keyText)],
+            ).getSingleOrNull();
+            final origin = c.originDevice ?? fromDevice;
+            if (mine != null &&
+                mine.readNullable<String>('origin_device') != origin &&
+                mine.read<int>('changed_at_ms') >
+                    c.changedAt.millisecondsSinceEpoch) {
+              continue;
+            }
+            // Already have this exact change from this origin: applied again.
+            if (mine != null &&
+                mine.readNullable<String>('origin_device') == origin &&
+                mine.read<int>('changed_at_ms') ==
+                    c.changedAt.millisecondsSinceEpoch) {
+              noopReapply++;
+            }
+          }
+          applied++;
+          final local = columns[t.name] ??= {
+            for (final r in await customSelect(
+              'PRAGMA table_info("${t.name}")',
+            ).get())
+              r.read<String>('name'),
+          };
+          if (c.op == SyncOp.delete) {
+            await _deleteRow(t, c.key);
+          } else {
+            await _writeRow(t, c.key, c.row ?? const {}, local);
+          }
+          await customStatement(
+            'INSERT OR REPLACE INTO sync_changes (record_table, record_key, op, '
+            'category, athlete_id, origin_device, changed_at_ms) '
+            'VALUES (?, json(?), ?, ?, ?, ?, ?)',
+            [
+              t.name,
+              c.keyText,
+              c.op.name,
+              t.category.name,
+              c.athleteId,
+              c.originDevice ?? fromDevice,
+              c.changedAt.millisecondsSinceEpoch,
+            ],
+          );
         }
-      }
-      applied++;
-      final local = columns[t.name] ??= {
-        for (final r in await customSelect(
-          'PRAGMA table_info("${t.name}")',
-        ).get())
-          r.read<String>('name'),
-      };
-      if (c.op == SyncOp.delete) {
-        await _deleteRow(t, c.key);
-      } else {
-        await _writeRow(t, c.key, c.row ?? const {}, local);
-      }
-      await customStatement(
-        'INSERT OR REPLACE INTO sync_changes (record_table, record_key, op, '
-        'category, athlete_id, origin_device, changed_at_ms) '
-        'VALUES (?, json(?), ?, ?, ?, ?, ?)',
-        [
-          t.name,
-          c.keyText,
-          c.op.name,
-          t.category.name,
-          c.athleteId,
-          c.originDevice ?? fromDevice,
-          c.changedAt.millisecondsSinceEpoch,
-        ],
-      );
+        await customStatement('UPDATE sync_state SET applying = 0');
+        markTablesUpdated(allTables);
+        dbg.noopReapply = noopReapply;
+        dbg.tablesUpdated = allTables.length;
+        return applied;
+      });
+      dbg.finish(applied: applied);
+      return applied;
+    } on Object catch (e, st) {
+      dbg.fail(e, st);
+      rethrow;
     }
-    await customStatement('UPDATE sync_state SET applying = 0');
-    markTablesUpdated(allTables);
-    return applied;
-  });
+  }
 
   /// Removes synced records without logging it: every one, or with
   /// [origin] only those that came from that device. A computer does the
   /// latter when a phone starts a new log, which resends what it has but
   /// cannot name what it dropped; the computer's own records stay.
-  Future<void> clearSyncedData({String? origin}) => transaction(() async {
-    await customStatement('UPDATE sync_state SET applying = 1');
-    if (origin == null) {
-      for (final t in syncTables.reversed) {
-        await customStatement('DELETE FROM "${t.name}"');
-      }
-      await customStatement('DELETE FROM sync_row_ids');
-      await customStatement('DELETE FROM sync_changes');
-    } else {
-      final theirs = await customSelect(
-        'SELECT record_table, record_key, op FROM sync_changes '
-        'WHERE origin_device = ?',
-        variables: [Variable(origin)],
-      ).get();
-      for (final r in theirs) {
-        final t = syncTableNamed(r.read<String>('record_table'));
-        if (t == null || r.read<String>('op') != SyncOp.upsert.name) continue;
-        await _deleteRow(t, jsonDecode(r.read<String>('record_key')) as List);
-      }
-      await customStatement(
-        'DELETE FROM sync_changes WHERE origin_device = ?',
-        [origin],
-      );
+  Future<void> clearSyncedData({String? origin}) async {
+    final dbg = await SyncDbgScope.start(
+      this,
+      'clearSyncedData',
+      detail: 'origin=${origin ?? '<all>'}',
+    );
+    try {
+      await transaction(() async {
+        await customStatement('UPDATE sync_state SET applying = 1');
+        if (origin == null) {
+          for (final t in syncTables.reversed) {
+            await customStatement('DELETE FROM "${t.name}"');
+          }
+          await customStatement('DELETE FROM sync_row_ids');
+          await customStatement('DELETE FROM sync_changes');
+        } else {
+          final theirs = await customSelect(
+            'SELECT record_table, record_key, op FROM sync_changes '
+            'WHERE origin_device = ?',
+            variables: [Variable(origin)],
+          ).get();
+          for (final r in theirs) {
+            final t = syncTableNamed(r.read<String>('record_table'));
+            if (t == null || r.read<String>('op') != SyncOp.upsert.name) {
+              continue;
+            }
+            await _deleteRow(
+              t,
+              jsonDecode(r.read<String>('record_key')) as List,
+            );
+          }
+          await customStatement(
+            'DELETE FROM sync_changes WHERE origin_device = ?',
+            [origin],
+          );
+        }
+        await customStatement('UPDATE sync_state SET applying = 0');
+        markTablesUpdated(allTables);
+        dbg.tablesUpdated = allTables.length;
+      });
+      dbg.finish();
+    } on Object catch (e, st) {
+      dbg.fail(e, st);
+      rethrow;
     }
-    await customStatement('UPDATE sync_state SET applying = 0');
-    markTablesUpdated(allTables);
-  });
+  }
 
   Future<int?> _rowIdFor(String table, Object? syncId) async =>
       (await customSelect(

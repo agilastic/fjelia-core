@@ -44,14 +44,19 @@ class MessageRelay {
   /// Sends what waits, then takes what arrived. Returns the events taken.
   /// Throws [RelayError] or a socket error when the relay cannot be
   /// reached; nothing is lost, the next run goes on.
-  Future<int> run() async {
+  ///
+  /// [receiveWait] is HTTP long-polling for the final [receive]: hold until
+  /// an envelope for this device waits or [receiveWait] elapses
+  /// ([Duration.zero] = immediate, as before). `fjelia` and
+  /// `fjelia-desktop` share this; no app-local copy.
+  Future<int> run({Duration receiveWait = Duration.zero}) async {
     _lists.clear(); // a person's devices may have changed since
     await relay.uploadList(me.signedList);
     await relay.signIn(me);
     await send();
     await sendLinks();
     await sendChanges();
-    return receive();
+    return receive(wait: receiveWait);
   }
 
   /// What each link shares that the other person does not have yet.
@@ -213,11 +218,11 @@ class MessageRelay {
     }
   }
 
-  Future<int> receive() async {
+  Future<int> receive({Duration wait = Duration.zero}) async {
     var after = int.tryParse(await store.read(_taken) ?? '') ?? 0;
     var taken = 0;
     while (true) {
-      final page = await relay.fetch(after);
+      final page = await relay.fetch(after, wait: wait);
       for (final (id, envelope) in page.envelopes) {
         taken += await _take(envelope);
         after = id;
