@@ -354,7 +354,14 @@ void main() {
       await ana.run();
       expect(fake.seen.length, before, reason: 'no echo either way');
 
-      // Ana keeps her plan to herself from now on.
+      // An activity written in Kim's copy (a rewrite, an import there) is
+    // Ana's to record: it never goes back to her.
+    await run(coachCopy(), 'kim-made');
+    await mac.run();
+    await ana.run();
+    expect(await ana.db.getActivityById('kim-made'), isNull);
+
+    // Ana keeps her plan to herself from now on.
       await ana.book.changeSharing(link.id, {SyncCategory.activities});
       await run(ana.db, 'a2');
       await away(ana.db, 'injury');

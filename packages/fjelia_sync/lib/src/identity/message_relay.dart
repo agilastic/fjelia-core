@@ -45,6 +45,7 @@ class MessageRelay {
   /// Throws [RelayError] or a socket error when the relay cannot be
   /// reached; nothing is lost, the next run goes on.
   Future<int> run() async {
+    _lists.clear(); // a person's devices may have changed since
     await relay.uploadList(me.signedList);
     await relay.signIn(me);
     await send();
@@ -118,9 +119,17 @@ class MessageRelay {
     }
   }
 
-  /// The devices of [person]: their newest list from the relay, checked
-  /// against their person id, kept when newer than the one known.
-  Future<DeviceList?> devicesOf(String person) async {
+  /// Lists already fetched in this run: one look per person, not one per
+  /// envelope.
+  final _lists = <String, Future<DeviceList?>>{};
+
+  /// The devices of [person]: their newest list from the relay (once per
+  /// run), checked against their person id, kept when newer than the one
+  /// known.
+  Future<DeviceList?> devicesOf(String person) =>
+      _lists[person] ??= _devicesOf(person);
+
+  Future<DeviceList?> _devicesOf(String person) async {
     if (person == me.personId) return me.list;
     final known = (await db.people())
         .where((p) => p.person == person)

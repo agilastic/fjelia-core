@@ -14,6 +14,7 @@ library;
 import 'dart:convert';
 
 import 'package:fjelia_core/services/sync/sync_change.dart';
+import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart' show SyncStore;
 
@@ -63,12 +64,14 @@ class ChangeRelay {
       final theirs = await devicesOf(other);
       if (db == null || theirs == null) continue;
       final notBack = await _originsOf(other, theirs);
+      final categories = _sends(link);
+      if (categories.isEmpty) continue;
       while (true) {
         final after = await db.relayCursor(other);
         final page = await db.syncChangesSince(
           after,
           limit: pageSize,
-          categories: link.scopes,
+          categories: categories,
         );
         if (page.isEmpty) break;
         var changes = [
@@ -121,8 +124,9 @@ class ChangeRelay {
         .firstOrNull;
     final db = databaseOf(athlete);
     if (link == null || db == null) return 0;
-    // An assistant coach changes nothing of the athlete's.
-    if (link.assistant && athlete == me.personId) return 0;
+    // An assistant coach changes nothing of the athlete's, and a coach only
+    // their plan.
+    if (athlete == me.personId && link.assistant) return 0;
     final changes = <SyncChange>[];
     for (final c in raw) {
       if (c is! Map) continue;
@@ -132,7 +136,11 @@ class ChangeRelay {
       } on Object {
         continue;
       }
-      if (mayReceive(change, link)) changes.add(change);
+      if (!mayReceive(change, link)) continue;
+      if (athlete == me.personId && change.category != SyncCategory.plan) {
+        continue;
+      }
+      changes.add(change);
     }
     if (changes.isEmpty) return 0;
     final applied = await db.applySyncChanges(
@@ -141,6 +149,18 @@ class ChangeRelay {
     );
     await db.setRelayReceived(from);
     return applied;
+  }
+
+  /// What goes to the other person of [link]: an athlete sends what they
+  /// share; a coach only their changes to the athlete's plan (activities
+  /// and health are the athlete's own, and the coach's copy of them is never
+  /// sent back); an assistant coach nothing.
+  Set<SyncCategory> _sends(CoachLink link) {
+    if (link.athlete == me.personId) return link.scopes;
+    if (link.assistant) return const {};
+    return {
+      if (link.scopes.contains(SyncCategory.plan)) SyncCategory.plan,
+    };
   }
 
   /// Origins of changes that came from [person]: through the relay from
