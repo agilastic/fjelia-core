@@ -8,6 +8,7 @@ import 'package:fjelia_data/messages.dart';
 export 'package:fjelia_core/services/messaging/thread_event.dart'
     show
         EventType,
+        ThreadAbout,
         ThreadEvent,
         ThreadKind,
         ThreadMember,
@@ -76,6 +77,7 @@ Future<ThreadEvent> _write(
   String? text,
   String? title,
   List<ThreadMember> members = const [],
+  ThreadAbout? about,
 }) async {
   final e = ThreadEvent(
     id: _id(),
@@ -87,6 +89,7 @@ Future<ThreadEvent> _write(
     text: text,
     title: title,
     members: members,
+    about: about,
   );
   // The rules first, so nothing that would not count is sent.
   applyEvent(await db.thread(thread), e, me.person);
@@ -223,6 +226,66 @@ Future<void> sendText(AppDatabase db, String thread, String text) async {
     type: EventType.text,
     text: t,
   );
+}
+
+/// A comment on a session or activity ([about]) to [other], a coach or an
+/// athlete: a message in the direct thread with them that names it, so it
+/// shows with the session on both sides as well as in the thread.
+Future<void> sendComment(
+  AppDatabase db,
+  MessagePerson other,
+  ThreadAbout about,
+  String text,
+) async {
+  final t = text.trim();
+  if (t.isEmpty) return;
+  if (t.length > maxTextLength) {
+    throw ArgumentError('at most $maxTextLength characters');
+  }
+  final thread = await startDirect(db, other);
+  await _write(
+    db,
+    await _me(db),
+    thread: thread,
+    kind: ThreadKind.direct,
+    type: EventType.text,
+    text: t,
+    about: about,
+  );
+}
+
+/// A comment as a session or activity shows it.
+class Comment {
+  const Comment({
+    required this.text,
+    required this.author,
+    required this.mine,
+    required this.at,
+    required this.waiting,
+  });
+  final String text, author;
+  final bool mine;
+  final DateTime at;
+
+  /// Written here and not passed on yet.
+  final bool waiting;
+}
+
+/// The comments on the session or activity [id], oldest first, with their
+/// authors as this person knows them.
+Future<List<Comment>> loadComments(AppDatabase db, String id) async {
+  final me = await _me(db);
+  final people = {for (final p in await db.people()) p.person: p};
+  return [
+    for (final s in await db.eventsAbout(id))
+      Comment(
+        text: s.event.text ?? '',
+        author: people[s.event.sender]?.shownName ?? '?',
+        mine: s.event.sender == me.person,
+        at: s.event.sent.toLocal(),
+        waiting: s.outgoing && !s.relayed,
+      ),
+  ];
 }
 
 Future<void> addToGroup(

@@ -29,6 +29,46 @@ class ThreadMember {
   Map<String, String> toJson() => {'person': person, 'name': name};
 }
 
+/// What a message is about: a planned session or an activity, so it shows
+/// with it as a comment as well as in the thread.
+class ThreadAbout {
+  const ThreadAbout({
+    required this.kind,
+    required this.id,
+    required this.title,
+    required this.day,
+  });
+
+  static ThreadAbout? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final kind = j['kind'], id = j['id'], title = j['title'], day = j['day'];
+    if (kind is! String || !const {'session', 'activity'}.contains(kind)) {
+      return null;
+    }
+    if (id is! String || id.isEmpty || id.length > 80) return null;
+    if (title is! String || title.length > maxTitleLength) return null;
+    if (day is! String || DateTime.tryParse(day) == null) return null;
+    return ThreadAbout(kind: kind, id: id, title: title, day: day);
+  }
+
+  /// `session` or `activity`.
+  final String kind;
+
+  /// The session's or activity's id, the same on both people's devices.
+  final String id;
+  final String title;
+
+  /// Its day, `yyyy-mm-dd`.
+  final String day;
+
+  Map<String, String> toJson() => {
+    'kind': kind,
+    'id': id,
+    'title': title,
+    'day': day,
+  };
+}
+
 class ThreadEvent {
   const ThreadEvent({
     required this.id,
@@ -40,6 +80,7 @@ class ThreadEvent {
     this.text,
     this.title,
     this.members = const [],
+    this.about,
   });
 
   /// The event as it travels; null for anything malformed, of a later
@@ -70,6 +111,7 @@ class ThreadEvent {
         text: text,
         title: title,
         members: members,
+        about: ThreadAbout.fromJson(j['about']),
       );
     } on Object {
       return null;
@@ -91,6 +133,9 @@ class ThreadEvent {
   /// who joins at [EventType.added], who goes at [EventType.removed].
   final List<ThreadMember> members;
 
+  /// What a text is about, when it comments on a session or activity.
+  final ThreadAbout? about;
+
   Map<String, Object> toJson() => {
     'v': 1,
     'id': id,
@@ -102,6 +147,7 @@ class ThreadEvent {
     'text': ?text,
     'title': ?title,
     if (members.isNotEmpty) 'members': [for (final m in members) m.toJson()],
+    'about': ?about?.toJson(),
   };
 }
 

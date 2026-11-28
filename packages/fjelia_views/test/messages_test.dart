@@ -38,4 +38,24 @@ void main() {
     [row] = await loadThreads(db);
     expect(row.title, 'Ana – U23');
   });
+
+  test('a comment shows with the session and in the thread', () async {
+    final ana = (await db.people(role: PersonRole.athlete)).single;
+    const about = ThreadAbout(
+      kind: 'session',
+      id: 's-42',
+      title: 'Long run',
+      day: '2026-11-29',
+    );
+    await sendComment(db, ana, about, '  Keep it easy  ');
+    await sendComment(db, ana, about, '   ');
+    final [c] = await loadComments(db, 's-42');
+    expect(
+      (c.text, c.author, c.mine, c.waiting),
+      ('Keep it easy', 'Kim', true, true),
+    );
+    expect(await loadComments(db, 's-other'), isEmpty);
+    // The same message is in the thread with Ana.
+    expect((await loadThreads(db)).single.lastText, 'Keep it easy');
+  });
 }

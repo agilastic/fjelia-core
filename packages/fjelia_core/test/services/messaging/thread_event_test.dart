@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 import 'package:test/test.dart';
 
@@ -141,5 +143,34 @@ void main() {
       ThreadEvent.fromJson({...e.toJson(), 'text': 'x' * (maxTextLength + 1)}),
       isNull,
     );
+  });
+
+  test('a comment names the session it is about, and keeps to the limits', () {
+    final e = ThreadEvent(
+      id: 'c1',
+      thread: directThreadId('kim', 'ana'),
+      kind: ThreadKind.direct,
+      sender: 'kim',
+      type: EventType.text,
+      sent: DateTime.utc(2026, 11, 28),
+      text: 'Keep it easy',
+      about: const ThreadAbout(
+        kind: 'session',
+        id: 's-42',
+        title: 'Long run',
+        day: '2026-11-29',
+      ),
+    );
+    final back = ThreadEvent.fromJson(
+      jsonDecode(jsonEncode(e.toJson())) as Map<String, dynamic>,
+    )!;
+    expect(
+      (back.about!.kind, back.about!.id, back.about!.day),
+      ('session', 's-42', '2026-11-29'),
+    );
+    // Something else, or too long, is just a message.
+    final odd = e.toJson()..['about'] = {'kind': 'race', 'id': 'x'};
+    expect(ThreadEvent.fromJson(odd)!.about, isNull);
+    expect(ThreadEvent.fromJson(e.toJson()..remove('about'))!.about, isNull);
   });
 }

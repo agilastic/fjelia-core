@@ -378,6 +378,23 @@ extension MessageStore on AppDatabase {
       ),
   ];
 
+  /// The comments on the session or activity [id], in every thread, oldest
+  /// first.
+  Future<List<StoredEvent>> eventsAbout(String id) async => [
+    for (final r in await customSelect(
+      'SELECT json, outgoing, relayed FROM msg_events WHERE accepted = 1 '
+      "AND json_extract(json, '\$.about.id') = ? ORDER BY sent_ms, id",
+      variables: [Variable.withString(id)],
+    ).get())
+      StoredEvent(
+        ThreadEvent.fromJson(
+          jsonDecode(r.read<String>('json')) as Map<String, dynamic>,
+        )!,
+        outgoing: r.read<int>('outgoing') == 1,
+        relayed: r.read<int>('relayed') == 1,
+      ),
+  ];
+
   Future<void> markRead(String thread, {DateTime? at}) => customStatement(
     'UPDATE msg_threads SET read_ms = max(read_ms, ?) WHERE id = ?',
     [(at ?? DateTime.now()).millisecondsSinceEpoch, thread],
