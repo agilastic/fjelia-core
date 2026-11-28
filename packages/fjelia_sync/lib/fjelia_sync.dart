@@ -26,5 +26,6 @@ export 'src/identity/link_book.dart';
 export 'src/identity/message_relay.dart';
 export 'src/identity/person.dart' show PersonIdentity, recoveryLookup;
 export 'src/identity/recovery.dart';
-export 'src/identity/relay_client.dart' show RelayClient, RelayError;
+export 'src/identity/relay_client.dart'
+    show RelayClient, RelayError, RelayTransport;
 export 'src/server.dart';
