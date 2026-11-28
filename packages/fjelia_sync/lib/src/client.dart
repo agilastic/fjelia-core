@@ -10,6 +10,7 @@ import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
 
 import 'identity.dart';
+import 'identity/device_list.dart';
 import 'identity/introduce.dart';
 import 'protocol.dart';
 
@@ -161,9 +162,14 @@ class SyncClient {
       }
       var from = cursor['epoch'] == epoch ? cursor['seq'] as int : 0;
       var sent = 0;
+      // A link with the computer's person decides; as it was when the sync
+      // started, since a link made below applies from the next one.
+      final scopes = await db.syncScopesOf(
+        await db.syncPeer(peer.deviceId) ?? peer,
+      );
       final total = await db.syncPendingCount(
         from,
-        categories: peer.categories,
+        categories: scopes,
         exceptOrigin: peer.deviceId,
       );
       onProgress?.call(0, total);
@@ -171,7 +177,7 @@ class SyncClient {
         final page = await db.syncChangesSince(
           from,
           limit: pageSize,
-          categories: peer.categories,
+          categories: scopes,
           exceptOrigin: peer.deviceId,
         );
         if (page.isEmpty) break;
@@ -209,6 +215,13 @@ class SyncClient {
           );
           // A few rounds at most: joining, or proposing a link and taking
           // the coach's signature.
+          // The person whose device the computer is.
+          if (answer['list'] case final Map list) {
+            final of = DeviceList.verified(list.cast<String, dynamic>());
+            if (of != null && of.person != peer.person) {
+              await db.setSyncPeerPerson(peer.deviceId, of.person);
+            }
+          }
           var next = await person!.met(answer, sharing: peer.categories);
           for (var round = 0; next != null && round < 3; round++) {
             final reply = await _send(
@@ -235,7 +248,7 @@ class SyncClient {
       final ecg = [
         for (final id in (wanted['ecg'] as List? ?? const [])) '$id',
       ];
-      if (ecg.isNotEmpty) {
+      if (ecg.isNotEmpty && scopes.contains(SyncCategory.ecg)) {
         final extra = await db.syncChangesFor('ecg_sample_chunks', ecg);
         for (var i = 0; i < extra.length; i += pageSize) {
           await _send(client, 'POST', base.replace(path: extraPath), {
@@ -283,10 +296,10 @@ class SyncClient {
           await db.setSyncPeerSynced(peer.deviceId, DateTime.now());
           return SyncResult(sent: sent, received: received);
         }
-        received += await db.applySyncChanges(
-          changes,
-          fromDevice: peer.deviceId,
-        );
+        received += await db.applySyncChanges([
+          for (final c in changes)
+            if (scopes.contains(c.category)) c,
+        ], fromDevice: peer.deviceId);
         after = changes.last.seq;
         await db.setSyncPeerCursor(peer.deviceId, theirEpoch, after);
       }

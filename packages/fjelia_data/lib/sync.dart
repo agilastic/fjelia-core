@@ -534,6 +534,18 @@ extension SyncStore on AppDatabase {
     ],
   );
 
+  /// What [peer] may receive from this device, and what this device takes
+  /// from it: when the peer is a linked person's device, the newest link
+  /// decides (nothing once it ended); otherwise the pairing's categories.
+  Future<Set<SyncCategory>> syncScopesOf(SyncPeer peer) async {
+    final person = peer.person;
+    if (person == null) return peer.categories;
+    final links = await syncLinks(person: person);
+    if (links.isEmpty) return peer.categories;
+    final newest = links.first;
+    return newest.active ? newest.scopes : const {};
+  }
+
   /// Forgets a link, once the queues and data of it are gone too.
   Future<void> removeSyncLink(String id) =>
       customStatement('DELETE FROM sync_links WHERE link_id = ?', [id]);

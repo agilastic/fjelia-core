@@ -261,7 +261,11 @@ class SyncServer {
     final restarted =
         peer.peerLogEpoch != null && epoch != peer.peerLogEpoch && from == 0;
     if (restarted) await data.clearSyncedData(origin: peer.deviceId);
-    await data.applySyncChanges(changes, fromDevice: peer.deviceId);
+    final scopes = await db.syncScopesOf(peer);
+    await data.applySyncChanges([
+      for (final c in changes)
+        if (scopes.contains(c.category)) c,
+    ], fromDevice: peer.deviceId);
     // After the changes: a crash in between sends them again, and taking a
     // change twice changes nothing.
     await db.setSyncPeerCursor(
@@ -287,9 +291,14 @@ class SyncServer {
       for (final c in body['changes'] as List)
         SyncChange.fromJson((c as Map).cast<String, Object?>()),
     ];
-    await data.applySyncChanges(changes, fromDevice: peer.deviceId);
-    _events.add(ChangesReceived(peer, changes.length));
-    await writeJson(request.response, 200, {'taken': changes.length});
+    final scopes = await db.syncScopesOf(peer);
+    final taken = [
+      for (final c in changes)
+        if (scopes.contains(c.category)) c,
+    ];
+    await data.applySyncChanges(taken, fromDevice: peer.deviceId);
+    _events.add(ChangesReceived(peer, taken.length));
+    await writeJson(request.response, 200, {'taken': taken.length});
   }
 
   /// What this device has that [peer] does not: its own changes and those
@@ -304,7 +313,7 @@ class SyncServer {
     final changes = await data.syncChangesSince(
       after,
       limit: limit,
-      categories: peer.categories,
+      categories: await db.syncScopesOf(peer),
       exceptOrigin: peer.deviceId,
     );
     await writeJson(request.response, 200, {

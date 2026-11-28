@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:fjelia_data/database.dart';
+import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/messages.dart';
 import 'package:fjelia_sync/fjelia_sync.dart';
 import 'package:test/test.dart';
@@ -14,6 +15,7 @@ class Side {
   final db = AppDatabase(NativeDatabase.memory());
   final store = MemoryStore();
   PersonIdentity? me;
+  late PersonSide person;
 
   Future<PersonSide> start() async {
     me = (await PersonIdentity.create(
@@ -25,7 +27,7 @@ class Side {
     await db.savePerson(
       MessagePerson(person: me!.personId, name: name, role: PersonRole.self),
     );
-    return PersonSide(
+    return person = PersonSide(
       db: db,
       store: store,
       identity: () => me,
@@ -132,5 +134,79 @@ void main() {
     final version = phone.me!.list.version;
     await client.sync(peer);
     expect(phone.me!.list.version, version);
+  });
+
+  test('the link decides what passes, both ways, until it ends', () async {
+    final coach = Side('Kim'), ana = Side('Ana');
+    final (server, phone) = await connect(coach, ana);
+    final peer = await phone.pair(
+      await server.offerPairing(hosts: ['127.0.0.1'], role: PeerRole.athlete),
+    );
+    final day = DateTime.utc(2026, 11, 3);
+    Future<void> run(AppDatabase db, String id) => db
+        .into(db.activityRecords)
+        .insert(
+          ActivityRecordsCompanion.insert(
+            activityId: id,
+            name: id,
+            type: 'running',
+            startDate: day,
+            durationSeconds: 3600,
+          ),
+        );
+    Future<void> away(AppDatabase db, String kind) => db
+        .into(db.absences)
+        .insert(
+          AbsencesCompanion.insert(
+            kind: kind,
+            startDay: day,
+            endDay: day,
+            createdAt: day,
+          ),
+        );
+    Future<List<String>> absences(AppDatabase db) async => [
+      for (final a in await db.select(db.absences).get()) a.kind,
+    ];
+
+    await run(ana.db, 'a1');
+    await away(ana.db, 'vacation');
+    await phone.sync(peer);
+    expect(await coach.db.getActivityById('a1'), isNotNull);
+    expect(await absences(coach.db), ['vacation']);
+
+    // Ana keeps the plan to herself from now on.
+    final [link] = await ana.person.links();
+    final narrowed = await ana.person.changeSharing(link.id, {
+      SyncCategory.activities,
+    });
+    expect(narrowed!.scopes, {SyncCategory.activities});
+    expect(
+      await coach.person.changeSharing(link.id, {...shareableScopes}),
+      isNull,
+    );
+    await run(ana.db, 'a2');
+    await away(ana.db, 'injury');
+    await away(coach.db, 'camp');
+    await phone.sync(peer);
+    expect(await coach.db.getActivityById('a2'), isNotNull);
+    expect(await absences(coach.db), isNot(contains('injury')));
+    expect(await absences(ana.db), isNot(contains('camp')));
+    // The coach learnt the new sharing at that sync.
+    expect((await coach.db.syncLink(link.id))!.scopes, {
+      SyncCategory.activities,
+    });
+
+    // The coach ends it: nothing new passes, and the pairing does not
+    // start another link.
+    expect((await coach.person.endLink(link.id))!.active, isFalse);
+    await run(ana.db, 'a3');
+    await phone.sync(peer);
+    expect((await ana.db.syncLink(link.id))!.active, isFalse);
+    expect(await coach.db.getActivityById('a3'), isNull);
+    await run(ana.db, 'a4');
+    await phone.sync(peer);
+    expect(await coach.db.getActivityById('a4'), isNull);
+    expect(await ana.db.syncLinks(), hasLength(1));
+    expect(await coach.db.syncLinks(), hasLength(1));
   });
 }
