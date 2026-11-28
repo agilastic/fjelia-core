@@ -97,7 +97,8 @@ class FjeliaGroupMembers extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (title != null) Text(title!, style: Theme.of(context).textTheme.titleMedium),
+        if (title != null)
+          Text(title!, style: Theme.of(context).textTheme.titleMedium),
         Wrap(
           spacing: 8,
           runSpacing: 6,
@@ -105,7 +106,9 @@ class FjeliaGroupMembers extends StatelessWidget {
             for (final m in members)
               Chip(
                 avatar: CircleAvatar(
-                  backgroundImage: m.photo == null ? null : MemoryImage(m.photo!),
+                  backgroundImage: m.photo == null
+                      ? null
+                      : MemoryImage(m.photo!),
                   child: m.photo == null
                       ? Text(
                           m.name.trim().isEmpty

@@ -1,0 +1,5 @@
+/// Flutter widgets and platform actions shared by the Fjelia apps.
+library;
+
+export 'image_actions.dart';
+export 'image_viewer.dart';

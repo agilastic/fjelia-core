@@ -1,0 +1,19 @@
+name: fjelia_ui
+description: Flutter widgets and platform actions shared by the mobile and desktop apps (image viewer, sharing and saving images). fjelia_views stays free of Flutter.
+publish_to: 'none'
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  gal: ^3.0.1
+  path_provider: ^2.1.6
+  share_plus: ^13.3.1
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0
