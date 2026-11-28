@@ -115,16 +115,27 @@ class RelayClient {
   /// Wakes this device with a silent push (no content) when an envelope
   /// waits for it: its APNs [token] and [environment] (`production` or
   /// `sandbox`); an empty token stops it.
-  Future<void> registerWake(String token, {String environment = 'production'}) =>
+  Future<void> registerWake(
+    String token, {
+    String environment = 'production',
+  }) => _call(
+    'POST',
+    '/v1/relay/wake',
+    body: {'token': token, 'environment': environment},
+    signedIn: true,
+  );
+
+  ///
+  /// [alert]: the envelope holds a chat message, so the relay rings the
+  /// other people's phones with a push saying only that a message came (it
+  /// cannot read the envelope to know).
+  Future<void> send(Map<String, Object> envelope, {bool alert = false}) =>
       _call(
         'POST',
-        '/v1/relay/wake',
-        body: {'token': token, 'environment': environment},
+        alert ? '/v1/relay/envelopes?alert=1' : '/v1/relay/envelopes',
+        body: envelope,
         signedIn: true,
       );
-
-  Future<void> send(Map<String, Object> envelope) =>
-      _call('POST', '/v1/relay/envelopes', body: envelope, signedIn: true);
 
   /// Waiting envelopes after [after]: (id, envelope) pairs, and whether more
   /// wait. [wait] is HTTP long-polling: the relay holds the request until an

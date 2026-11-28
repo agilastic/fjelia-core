@@ -237,6 +237,8 @@ class MessageRelay {
             },
             recipients: recipients,
           ),
+          // Words (or a photo) ring; renames, joins and leaves do not.
+          alert: events.any((e) => e.type == EventType.text),
         );
       }
       await db.markRelayed(events.map((e) => e.id));

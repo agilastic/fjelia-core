@@ -21,6 +21,7 @@ class FakeRelay {
   List<(int, Map<String, dynamic>)> queue(String? d) => queues[d] ?? const [];
   final seen = <String>[];
   var listUploads = 0;
+  var alerts = 0;
   final recoveries = <String, Map<String, dynamic>>{};
   var _next = 1;
 
@@ -47,6 +48,7 @@ class FakeRelay {
         return (200, {'token': b!['device'], 'expires': 1 << 40});
       case ('POST', '/v1/relay/envelopes'):
         seen.add(jsonEncode(b));
+        if (url.queryParameters['alert'] == '1') alerts++;
         for (final r in b!['recipients'] as List) {
           (queues[r['device']] ??= []).add((_next++, b));
         }
@@ -325,6 +327,7 @@ void main() {
     expect(relay.seen.length, before, reason: 'listening sends nothing');
     await ana.relay.run(receive: false);
     expect(relay.seen.length, greaterThan(before));
+    expect(relay.alerts, 1, reason: 'a text rings, the thread start alone not');
     expect(await ana.db.outbox(), isEmpty);
     // Kim's listening takes it.
     expect(await coach.relay.listen(wait: Duration.zero), greaterThan(0));
