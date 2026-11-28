@@ -6,7 +6,7 @@ import 'package:basic_utils/basic_utils.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:pointycastle/export.dart';
 import 'package:fjelia_sync/src/identity/crypto.dart'
-    show canonicalJson, recoveryBytes, recoveryCode;
+    show canonicalJson, confirmCode, recoveryBytes, recoveryCode;
 import 'package:test/test.dart';
 
 /// docs/identity-and-sync-security.md, checked against vectors made by an
@@ -186,5 +186,13 @@ void main() {
     ).convert(utf8.encode(ids.join())).bytes;
     final n = ByteData.sublistView(Uint8List.fromList(mac), 0, 4).getUint32(0);
     expect((n % 1000000).toString().padLeft(6, '0'), s['code']);
+    expect(
+      confirmCode(
+        hex(s['token'] as String),
+        s['device_b'] as String,
+        s['device_a'] as String,
+      ),
+      s['code'],
+    );
   });
 }

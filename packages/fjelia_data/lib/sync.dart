@@ -57,6 +57,13 @@ const _schema = [
       'certificate_sha256 TEXT NOT NULL, paired_at_ms INTEGER NOT NULL, '
       'categories TEXT NOT NULL, peer_log_epoch TEXT, '
       'received_seq INTEGER NOT NULL DEFAULT 0)',
+  // Coach ↔ athlete links by person id, kept as the signed records
+  // (fjelia_sync `CoachLink`) and checked again when read; the columns
+  // beside them are for finding them.
+  'CREATE TABLE IF NOT EXISTS sync_links ('
+      'link_id TEXT PRIMARY KEY, coach TEXT NOT NULL, athlete TEXT NOT NULL, '
+      'since TEXT NOT NULL, scopes TEXT NOT NULL, ended TEXT, '
+      'agreement TEXT NOT NULL, sharing TEXT, end_record TEXT)',
   // Briefly a trigger did what _queueWatchCleanup does; it stood in the way
   // of migrations that rebuild workout_deliveries.
   'DROP TRIGGER IF EXISTS trg_synced_session_deleted_cleanup',
@@ -69,6 +76,7 @@ const _addedColumns = [
   ('sync_peers', 'role', "TEXT NOT NULL DEFAULT 'self'"),
   ('sync_peers', 'last_synced_ms', 'INTEGER'),
   ('sync_peers', 'pro_pass', 'TEXT'),
+  ('sync_peers', 'person_id', 'TEXT'),
 ];
 
 /// Whose device a peer is: the athlete's own, or (on a coach's computer)
@@ -90,9 +98,14 @@ class SyncPeer {
     this.role = PeerRole.self,
     this.lastSynced,
     this.proPass,
+    this.person,
   });
 
   final PeerRole role;
+
+  /// The person whose device this is, once the two have met
+  /// (fjelia_sync `PersonSide`).
+  final String? person;
 
   /// The FjeliaPro pass the peer last handed over, unchecked: check it with
   /// `verifyProPass` (fjelia_sync) before relying on it.
@@ -121,6 +134,35 @@ class SyncPeer {
   /// The peer's log epoch and the last `seq` of it this device has.
   final String? peerLogEpoch;
   final int receivedSeq;
+}
+
+/// A coach ↔ athlete link as kept: the signed records as JSON text, and
+/// what they say, for finding links without checking every signature. Only
+/// fjelia_sync's `CoachLink` makes these and trusts them, after checking.
+class StoredLink {
+  const StoredLink({
+    required this.id,
+    required this.coach,
+    required this.athlete,
+    required this.since,
+    required this.scopes,
+    required this.agreement,
+    this.ended,
+    this.sharing,
+    this.end,
+  });
+
+  final String id;
+
+  /// Person ids.
+  final String coach, athlete;
+  final String since;
+  final Set<SyncCategory> scopes;
+  final String? ended;
+  final String agreement;
+  final String? sharing, end;
+
+  bool get active => ended == null;
 }
 
 /// The identity of [t]'s row, as SQL over the row alias [r] (NEW, OLD or the
@@ -271,7 +313,7 @@ extension SyncStore on AppDatabase {
   Future<void> saveSyncPeer(SyncPeer peer) => customStatement(
     'INSERT OR REPLACE INTO sync_peers (device_id, name, certificate_sha256, '
     'paired_at_ms, categories, peer_log_epoch, received_seq, secret_sha256, '
-    'address, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'address, role, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       peer.deviceId,
       peer.name,
@@ -283,8 +325,15 @@ extension SyncStore on AppDatabase {
       peer.secretHash,
       peer.address,
       peer.role.name,
+      peer.person,
     ],
   );
+
+  Future<void> setSyncPeerPerson(String deviceId, String person) =>
+      customStatement(
+        'UPDATE sync_peers SET person_id = ? WHERE device_id = ?',
+        [person, deviceId],
+      );
 
   /// Records that the peer's log [epoch] has been received up to [seq].
   Future<void> setSyncPeerCursor(String deviceId, String epoch, int seq) =>
@@ -445,6 +494,63 @@ extension SyncStore on AppDatabase {
       final ms => DateTime.fromMillisecondsSinceEpoch(ms),
     },
     proPass: r.readNullable<String>('pro_pass'),
+    person: r.readNullable<String>('person_id'),
+  );
+
+  /// Links this device's person is in, the newest first.
+  Future<List<StoredLink>> syncLinks({String? person}) async => [
+    for (final r in await customSelect(
+      'SELECT * FROM sync_links '
+      '${person == null ? '' : 'WHERE coach = ?1 OR athlete = ?1 '}'
+      'ORDER BY since DESC',
+      variables: [if (person != null) Variable(person)],
+    ).get())
+      _link(r),
+  ];
+
+  Future<StoredLink?> syncLink(String id) async {
+    final r = await customSelect(
+      'SELECT * FROM sync_links WHERE link_id = ?',
+      variables: [Variable(id)],
+    ).getSingleOrNull();
+    return r == null ? null : _link(r);
+  }
+
+  /// Keeps [link] as it is now; a later sharing or end replaces the row.
+  Future<void> saveSyncLink(StoredLink link) => customStatement(
+    'INSERT OR REPLACE INTO sync_links (link_id, coach, athlete, since, '
+    'scopes, ended, agreement, sharing, end_record) '
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      link.id,
+      link.coach,
+      link.athlete,
+      link.since,
+      link.scopes.map((c) => c.name).join(','),
+      link.ended,
+      link.agreement,
+      link.sharing,
+      link.end,
+    ],
+  );
+
+  /// Forgets a link, once the queues and data of it are gone too.
+  Future<void> removeSyncLink(String id) =>
+      customStatement('DELETE FROM sync_links WHERE link_id = ?', [id]);
+
+  StoredLink _link(QueryRow r) => StoredLink(
+    id: r.read<String>('link_id'),
+    coach: r.read<String>('coach'),
+    athlete: r.read<String>('athlete'),
+    since: r.read<String>('since'),
+    scopes: {
+      for (final c in r.read<String>('scopes').split(','))
+        ?SyncCategory.values.asNameMap()[c],
+    },
+    ended: r.readNullable<String>('ended'),
+    agreement: r.read<String>('agreement'),
+    sharing: r.readNullable<String>('sharing'),
+    end: r.readNullable<String>('end_record'),
   );
 
   /// Up to [limit] changes after [afterSeq] in [categories], each upsert

@@ -357,4 +357,67 @@ void main() {
     expect(left.single.kind, 'injury');
     expect((await desktop.syncChangesSince(0)).single.row?['kind'], 'injury');
   });
+
+  test('links are kept by id and found by either person', () async {
+    await desktop.installSync();
+    const link = StoredLink(
+      id: 'l1',
+      coach: 'c',
+      athlete: 'a',
+      since: '2026-11-01T00:00:00Z',
+      scopes: {SyncCategory.plan, SyncCategory.activities},
+      agreement: '{}',
+    );
+    await desktop.saveSyncLink(link);
+    await desktop.saveSyncLink(
+      const StoredLink(
+        id: 'l2',
+        coach: 'c',
+        athlete: 'b',
+        since: '2026-11-02T00:00:00Z',
+        scopes: {},
+        agreement: '{}',
+      ),
+    );
+    expect([for (final l in await desktop.syncLinks()) l.id], ['l2', 'l1']);
+    expect(
+      [for (final l in await desktop.syncLinks(person: 'a')) l.id],
+      ['l1'],
+    );
+    await desktop.saveSyncLink(
+      StoredLink(
+        id: link.id,
+        coach: link.coach,
+        athlete: link.athlete,
+        since: link.since,
+        scopes: link.scopes,
+        agreement: link.agreement,
+        ended: '2026-11-05T00:00:00Z',
+        end: '{}',
+      ),
+    );
+    final ended = (await desktop.syncLink('l1'))!;
+    expect(ended.active, isFalse);
+    expect(ended.scopes, {SyncCategory.plan, SyncCategory.activities});
+    expect((await desktop.syncLink('l2'))!.scopes, isEmpty);
+    await desktop.removeSyncLink('l1');
+    expect(await desktop.syncLink('l1'), isNull);
+  });
+
+  test('a peer learns its person and keeps it', () async {
+    await desktop.installSync();
+    await desktop.saveSyncPeer(
+      SyncPeer(
+        deviceId: 'd1',
+        name: 'Phone',
+        fingerprint: 'f',
+        pairedAt: day,
+        categories: const {SyncCategory.plan},
+        role: PeerRole.athlete,
+      ),
+    );
+    expect((await desktop.syncPeer('d1'))!.person, isNull);
+    await desktop.setSyncPeerPerson('d1', 'p1');
+    expect((await desktop.syncPeer('d1'))!.person, 'p1');
+  });
 }

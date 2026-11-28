@@ -6,17 +6,21 @@
 /// The phone (the sync client) starts: it sends its person; the computer
 /// answers with its own and with what the pairing is to it. For the
 /// athlete's own computer the phone then adds it to the device list and
-/// hands over the person key.
+/// hands over the person key. With a coach, the phone then proposes a link
+/// that shares what the pairing shares today, and the computer signs it too
+/// (section 13).
 library;
 
 import 'dart:convert';
 
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/messages.dart';
-import 'package:fjelia_data/sync.dart' show PeerRole, SyncPeer;
+import 'package:fjelia_core/services/sync/sync_tables.dart';
+import 'package:fjelia_data/sync.dart' show PeerRole, SyncPeer, SyncStore;
 
 import '../identity.dart' show SecretStore;
 import 'device_list.dart';
+import 'link.dart';
 import 'person.dart';
 
 const personPath = '/v1/person';
@@ -63,6 +67,10 @@ class PersonSide {
     if (body['join'] case final Map join) {
       return {'joined': await _join(me, join)};
     }
+    if (body['link'] case final Map proposal) {
+      if (peer.role != PeerRole.athlete) return {'linked': false};
+      return await _countersign(me, proposal) ?? {'linked': false};
+    }
     final list = DeviceList.verified(
       (body['list'] as Map).cast<String, dynamic>(),
     );
@@ -77,17 +85,37 @@ class PersonSide {
   }
 
   /// What the phone makes of the computer's [answer]: the follow-up to send,
-  /// if any.
-  Future<Map<String, Object>?> met(Map answer) async {
+  /// if any. [sharing] is what the pairing sends the computer today, which a
+  /// link made from it keeps sharing.
+  Future<Map<String, Object>?> met(
+    Map answer, {
+    Set<SyncCategory>? sharing,
+  }) async {
     final me = identity();
     if (me == null) return null;
+    if (answer['link'] case final Map agreement) {
+      await _keepLink(me, agreement);
+      return null;
+    }
+    if (answer['list'] is! Map) return null; // joined, linked: nothing more
     final list = DeviceList.verified(
       (answer['list'] as Map).cast<String, dynamic>(),
     );
     if (list == null) return null;
     if (answer['role'] == 'coach') {
       await _keep(list, answer['list'], answer['name'], PersonRole.coach);
-      return null;
+      if (await _linked(coach: list.person, athlete: me.personId)) return null;
+      final record = CoachLink.record(
+        coach: list.person,
+        athlete: me.personId,
+        scopes: sharing ?? defaultLinkScopes,
+      );
+      return {
+        'link': {
+          'link': record,
+          'athlete_sig': CoachLink.sign(me.person, record),
+        },
+      };
     }
     if (answer['role'] != 'self' || list.person == me.personId) return null;
     final device = ListedDevice.fromJson(
@@ -119,6 +147,74 @@ class PersonSide {
       listVersion: list.version,
     ),
   );
+
+  Future<bool> _linked({
+    required String coach,
+    required String athlete,
+  }) async =>
+      (await db.syncLinks(person: athlete))
+          .any((l) => l.active && l.coach == coach && l.athlete == athlete);
+
+  /// The person key of someone met, from their kept device list.
+  Future<List<int>?> _keyOf(String person) async {
+    for (final p in await db.people()) {
+      if (p.person != person || p.deviceList == null) continue;
+      return DeviceList.verified(
+        jsonDecode(p.deviceList!) as Map<String, dynamic>,
+        person: person,
+      )?.personKey;
+    }
+    return null;
+  }
+
+  /// The coach's side: the athlete's proposal signed by the coach too, kept
+  /// and sent back; null when it is not a link of this coach with an athlete
+  /// met.
+  Future<Map<String, Object>?> _countersign(
+    PersonIdentity me,
+    Map proposal,
+  ) async {
+    final record = (proposal['link'] as Map).cast<String, dynamic>();
+    final athlete = record['athlete'];
+    if (athlete is! String) return null;
+    final athleteKey = await _keyOf(athlete);
+    if (athleteKey == null) return null;
+    for (final l in await db.syncLinks(person: athlete)) {
+      if (l.active && l.coach == me.personId) {
+        return {'link': jsonDecode(l.agreement) as Object};
+      }
+    }
+    final link = CoachLink.verified(
+      {
+        'link': record,
+        'athlete_sig': proposal['athlete_sig'],
+        'coach_sig': CoachLink.sign(me.person, record),
+      },
+      coachKey: me.person.spki,
+      athleteKey: athleteKey,
+    );
+    if (link == null) return null;
+    await db.saveSyncLink(link.toStored());
+    return {'link': link.agreement.cast<String, Object>()};
+  }
+
+  /// The athlete's side: the agreement the coach signed.
+  Future<void> _keepLink(PersonIdentity me, Map agreement) async {
+    final signed = agreement.cast<String, dynamic>();
+    final coach = (signed['link'] as Map?)?['coach'];
+    if (coach is! String) return;
+    final coachKey = await _keyOf(coach);
+    if (coachKey == null) return;
+    final link = CoachLink.verified(
+      signed,
+      coachKey: coachKey,
+      athleteKey: me.person.spki,
+    );
+    if (link == null || await _linked(coach: coach, athlete: me.personId)) {
+      return;
+    }
+    await db.saveSyncLink(link.toStored());
+  }
 
   Future<bool> _join(PersonIdentity me, Map join) async {
     final adopted = await me.adopt(

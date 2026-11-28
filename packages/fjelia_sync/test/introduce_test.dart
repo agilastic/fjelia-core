@@ -74,6 +74,38 @@ void main() {
     expect((kim.name, kim.person), ('Kim', coach.me!.personId));
   });
 
+  test('a coach and an athlete paired today become a link', () async {
+    final coach = Side('Kim'), ana = Side('Ana');
+    final (server, phone) = await connect(coach, ana);
+    final peer = await phone.pair(
+      await server.offerPairing(hosts: ['127.0.0.1'], role: PeerRole.athlete),
+    );
+    await phone.sync(peer);
+    final [atCoach] = await coach.db.syncLinks();
+    final [atAthlete] = await ana.db.syncLinks();
+    expect(atCoach.id, atAthlete.id);
+    expect(
+      (atCoach.coach, atCoach.athlete),
+      (coach.me!.personId, ana.me!.personId),
+    );
+    expect(atCoach.active, isTrue);
+    // It shares what the pairing shared before.
+    expect(atAthlete.scopes, peer.categories);
+    final link = CoachLink.fromStored(
+      atAthlete,
+      coachKey: coach.me!.person.spki,
+      athleteKey: ana.me!.person.spki,
+    )!;
+    expect(link.scopes, peer.categories);
+    // The computer knows whose device the phone is.
+    final [phoneAtMac] = await coach.db.syncPeers();
+    expect(phoneAtMac.person, ana.me!.personId);
+    // A second sync keeps the one link.
+    await phone.sync(peer);
+    expect(await coach.db.syncLinks(), hasLength(1));
+    expect(await ana.db.syncLinks(), hasLength(1));
+  });
+
   test('an athlete\'s own computer joins the phone\'s person', () async {
     final mac = Side('Ana'), phone = Side('Ana');
     final (server, client) = await connect(mac, phone);
@@ -88,6 +120,9 @@ void main() {
     expect(mac.me!.list.version, phone.me!.list.version);
     expect((await mac.db.self())!.person, phone.me!.personId);
     expect(await mac.db.people(), hasLength(1));
+    // One's own computer is no link.
+    expect(await mac.db.syncLinks(), isEmpty);
+    expect(await phone.db.syncLinks(), isEmpty);
     // It survives a restart.
     expect(
       (await PersonIdentity.load(mac.store))!.personId,

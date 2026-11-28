@@ -207,14 +207,18 @@ class SyncClient {
             hello,
             headers,
           );
-          if (await person!.met(answer) case final join?) {
-            await _send(
+          // A few rounds at most: joining, or proposing a link and taking
+          // the coach's signature.
+          var next = await person!.met(answer, sharing: peer.categories);
+          for (var round = 0; next != null && round < 3; round++) {
+            final reply = await _send(
               client,
               'POST',
               base.replace(path: personPath),
-              join,
+              next,
               headers,
             );
+            next = await person!.met(reply, sharing: peer.categories);
           }
         } on SyncRefused {
           // Older computer.

@@ -8,6 +8,7 @@ import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
 
 import 'identity.dart';
+import 'identity/device_list.dart';
 import 'identity/introduce.dart';
 import 'protocol.dart';
 
@@ -161,11 +162,15 @@ class SyncServer {
           await writeJson(request.response, 200, {'ok': true});
         case ('POST', personPath) when person != null:
           final body = await readJson(request, maxBytes: 64 * 1024) as Map;
-          await writeJson(
-            request.response,
-            200,
-            await person!.answer(peer, body),
-          );
+          final answer = await person!.answer(peer, body);
+          // The person whose device the peer is, once it says.
+          if (body['list'] case final Map list) {
+            final person = DeviceList.verified(list.cast<String, dynamic>());
+            if (person != null && person.person != peer.person) {
+              await db.setSyncPeerPerson(peer.deviceId, person.person);
+            }
+          }
+          await writeJson(request.response, 200, answer);
         case ('DELETE', pairPath):
           await db.removeSyncPeer(peer.deviceId);
           _events.add(PeerUnpaired(peer));

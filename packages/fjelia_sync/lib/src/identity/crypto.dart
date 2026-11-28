@@ -162,6 +162,19 @@ String canonicalJson(Object? value) => switch (value) {
   _ => jsonEncode(value),
 };
 
+/// The six-digit code both screens show before a device joins or a link
+/// counts (section 10): an HMAC of the two ids under the one-time [token].
+String confirmCode(List<int> token, String a, String b) {
+  final ids = [a, b]..sort();
+  final mac = hash.Hmac(hash.sha256, token).convert(utf8.encode(ids.join()));
+  final n = ByteData.sublistView(
+    Uint8List.fromList(mac.bytes),
+    0,
+    4,
+  ).getUint32(0);
+  return (n % 1000000).toString().padLeft(6, '0');
+}
+
 const _crockford = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /// 20 bytes as 32 Crockford base32 characters in groups of four.
