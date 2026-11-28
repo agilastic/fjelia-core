@@ -25,11 +25,14 @@ enum AthleteAlert {
 
 /// One day of an athlete's roster row.
 class RosterDay {
-  const RosterDay(this.date, this.compliance);
+  const RosterDay(this.date, this.compliance, [this.missed = const []]);
   final DateTime date;
 
   /// How each of the day's sessions and activities went, or will.
   final List<Compliance> compliance;
+
+  /// The titles of the day's missed sessions, to say which.
+  final List<String> missed;
 }
 
 /// One athlete in a coach's roster.
@@ -88,14 +91,25 @@ Future<AthleteSummary> loadAthleteSummary(
   );
   final days = [
     for (final d in view.weeks.expand((w) => w.days))
-      RosterDay(d.date, [
-        for (final e in d.entries)
-          ?switch (e) {
-            SessionEntry(:final compliance) => compliance,
-            ActivityEntry(:final compliance) => compliance,
-            _ => null,
-          },
-      ]),
+      RosterDay(
+        d.date,
+        [
+          for (final e in d.entries)
+            ?switch (e) {
+              SessionEntry(:final compliance) => compliance,
+              ActivityEntry(:final compliance) => compliance,
+              _ => null,
+            },
+        ],
+        [
+          for (final e in d.entries)
+            if (e case SessionEntry(
+              :final session,
+              compliance: Compliance.missed,
+            ))
+              session.title,
+        ],
+      ),
   ];
   final todayView = await loadToday(db, now: now);
   final notes = await loadDiary(db);
