@@ -188,15 +188,12 @@ class PlanEdits {
                 modifiedBy: const Value('coach'),
               ),
         );
-    final strength = await StrengthPlans(
-      source,
-    ).load(StrengthPlanOwner.session(session.id));
+    final strength = await StrengthPlans(source)
+        .load(StrengthPlanOwner.session(session.id));
     if (strength != null) {
-      await StrengthPlans(db).save(
-        StrengthPlanOwner.session(id),
-        strength.plan,
-        expectedRevision: 0,
-      );
+      await StrengthPlans(
+        db,
+      ).save(StrengthPlanOwner.session(id), strength.plan, expectedRevision: 0);
     }
     return this.session(id);
   }
