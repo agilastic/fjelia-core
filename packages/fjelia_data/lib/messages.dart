@@ -114,15 +114,19 @@ extension MessageStore on AppDatabase {
     for (final sql in _schema) {
       await customStatement(sql);
     }
-    for (final (table, column, type) in _addedColumns) {
-      final has = await customSelect(
-        'SELECT 1 FROM pragma_table_info(?) WHERE name = ?',
-        variables: [Variable(table), Variable(column)],
-      ).getSingleOrNull();
-      if (has == null) {
-        await customStatement('ALTER TABLE $table ADD COLUMN $column $type');
+    // In one transaction: callers at the same moment (the app opens
+    // messages from several places) take turns instead of both adding.
+    await transaction(() async {
+      for (final (table, column, type) in _addedColumns) {
+        final has = await customSelect(
+          'SELECT 1 FROM pragma_table_info(?) WHERE name = ?',
+          variables: [Variable(table), Variable(column)],
+        ).getSingleOrNull();
+        if (has == null) {
+          await customStatement('ALTER TABLE $table ADD COLUMN $column $type');
+        }
       }
-    }
+    });
   }
 
   Future<void> savePerson(MessagePerson p) => customStatement(

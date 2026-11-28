@@ -176,8 +176,9 @@ void main() {
     await old.customStatement(
       "INSERT INTO msg_people VALUES ('kim', 'Kim', 'coach', NULL, 0, 0)",
     );
+    // At the same moment, as the app does, and again later.
+    await Future.wait([old.installMessages(), old.installMessages()]);
     await old.installMessages();
-    await old.installMessages(); // safe to repeat
     final [kim] = await old.people();
     expect(
       (kim.name, kim.photo, kim.profileVersion, kim.nickname),
