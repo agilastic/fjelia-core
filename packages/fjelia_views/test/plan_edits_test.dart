@@ -208,6 +208,19 @@ void main() {
     final planned = await edits.planFromLibrary(id, DateTime(2026, 12, 1));
     expect(planned.title, 'Threshold 4 × 5 min');
     expect(planned.sessionDate, DateTime(2026, 12, 1));
+
+    // A coach's own library, planned into an athlete's database.
+    final athlete = AppDatabase(NativeDatabase.memory());
+    addTearDown(athlete.close);
+    final given = await PlanEdits(athlete)
+        .planFromLibrary(id, DateTime(2026, 12, 3), from: db);
+    expect(given.title, 'Threshold 4 × 5 min');
+    expect(await loadWorkoutLibrary(athlete), isEmpty);
+    expect(
+      (await db.select(db.workoutTemplates).getSingle()).usageCount,
+      2,
+      reason: 'counted in the library it came from',
+    );
   });
 
   test('a coach gives a session to another athlete\'s plan', () async {

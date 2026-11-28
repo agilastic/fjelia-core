@@ -521,13 +521,17 @@ class PlanEdits {
     return id;
   }
 
-  /// Plans the library workout [templateId] on [day].
+  /// Plans the library workout [templateId] on [day]; [from] is the
+  /// database whose library holds it (a coach's own, for an athlete's
+  /// plan), this one when left out.
   Future<TrainingSession> planFromLibrary(
     String templateId,
-    DateTime day,
-  ) async {
-    final t = await (db.select(
-      db.workoutTemplates,
+    DateTime day, {
+    AppDatabase? from,
+  }) async {
+    final library = from ?? db;
+    final t = await (library.select(
+      library.workoutTemplates,
     )..where((w) => w.id.equals(templateId))).getSingle();
     final made = await create(
       day,
@@ -535,7 +539,8 @@ class PlanEdits {
       title: t.name,
       draft: WorkoutDraft.fromStepsJson(t.stepsJson) ?? WorkoutDraft.starter,
     );
-    await (db.update(db.workoutTemplates)..where((w) => w.id.equals(t.id)))
+    await (library.update(library.workoutTemplates)
+          ..where((w) => w.id.equals(t.id)))
         .write(WorkoutTemplatesCompanion(usageCount: Value(t.usageCount + 1)));
     return made;
   }

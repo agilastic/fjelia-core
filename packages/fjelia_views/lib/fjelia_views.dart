@@ -33,6 +33,7 @@ export 'src/insights.dart';
 export 'src/lab_tests.dart';
 export 'src/messages.dart';
 export 'src/plan_edits.dart';
+export 'src/plan_templates.dart';
 export 'src/crew_card.dart';
 export 'src/race_course.dart';
 export 'src/roster.dart';
