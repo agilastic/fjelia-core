@@ -371,4 +371,64 @@ void main() {
       expect(await coachCopy().getActivityById('a3'), isNull);
     },
   );
+
+  test(
+    'an assistant coach sees the athlete\'s training, changes nothing',
+    () async {
+      final fake = FakeRelay();
+      final lee = await Device.make('Lee', fake);
+      final ana = await Device.make('Ana', fake);
+      await lee.run();
+      await ana.run();
+      final invite = await lee.book.invite('Lee', assistant: true);
+      final read = LinkInvite.parse(invite.toUri().toString())!;
+      expect(read.assistant, isTrue);
+      await ana.book.answer(
+        read,
+        (await ana.client.list(lee.me.personId))!,
+        name: 'Ana',
+      );
+      await ana.run();
+      await lee.run();
+      final link = (await lee.book.accept(
+        (await lee.book.requests()).single.token,
+      ))!;
+      expect(link.assistant, isTrue);
+      await lee.run();
+      await ana.run();
+      expect((await ana.book.links()).single.assistant, isTrue);
+
+      final day = DateTime.utc(2026, 11, 3);
+      await ana.db
+          .into(ana.db.activityRecords)
+          .insert(
+            ActivityRecordsCompanion.insert(
+              activityId: 'a1',
+              name: 'a1',
+              type: 'running',
+              startDate: day,
+              durationSeconds: 3600,
+            ),
+          );
+      await ana.run();
+      await lee.run();
+      final copy = lee.athleteDbs[ana.me.personId]!;
+      expect(await copy.getActivityById('a1'), isNotNull);
+
+      // Lee plans something in his copy: it does not reach Ana.
+      await copy
+          .into(copy.absences)
+          .insert(
+            AbsencesCompanion.insert(
+              kind: 'camp',
+              startDay: day,
+              endDay: day,
+              createdAt: day,
+            ),
+          );
+      await lee.run();
+      await ana.run();
+      expect(await ana.db.select(ana.db.absences).get(), isEmpty);
+    },
+  );
 }

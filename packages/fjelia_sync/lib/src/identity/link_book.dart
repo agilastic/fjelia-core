@@ -233,9 +233,17 @@ class LinkBook {
   // --- From afar: the coach ------------------------------------------------
 
   /// A new invitation from this person, named [name] for the athlete.
-  Future<LinkInvite> invite(String name, {DateTime? now}) async {
+  Future<LinkInvite> invite(
+    String name, {
+    bool assistant = false,
+    DateTime? now,
+  }) async {
     final me = identity() ?? (throw StateError('no identity'));
-    final invite = LinkInvite.create(coach: me.personId, name: name);
+    final invite = LinkInvite.create(
+      coach: me.personId,
+      name: name,
+      assistant: assistant,
+    );
     await db.saveSyncInvite(invite.token, now ?? DateTime.now());
     return invite;
   }
@@ -350,6 +358,7 @@ class LinkBook {
       coach: invite.coach,
       athlete: me.personId,
       scopes: scopes,
+      assistant: invite.assistant,
     );
     await _queue(
       {invite.coach},

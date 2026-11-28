@@ -64,6 +64,10 @@ class CoachLink {
 
   bool get active => ended == null;
 
+  /// An assistant coach: sees what the athlete shares, comments and writes,
+  /// but changes nothing of the athlete's (their changes are not taken).
+  bool get assistant => (agreement['link'] as Map?)?['role'] == 'assistant';
+
   /// The same for both sides and stable across sharing changes; a new link
   /// after an ended one has a new id.
   String get id => linkId(coach, athlete, since);
@@ -76,6 +80,7 @@ class CoachLink {
     required String coach,
     required String athlete,
     Set<SyncCategory> scopes = defaultLinkScopes,
+    bool assistant = false,
     DateTime? now,
   }) => {
     'v': 1,
@@ -83,6 +88,7 @@ class CoachLink {
     'athlete': athlete,
     'scopes': _names(scopes),
     'since': isoSeconds(now ?? DateTime.now()),
+    if (assistant) 'role': 'assistant',
   };
 
   /// [person]'s signature of [record].
@@ -103,6 +109,7 @@ class CoachLink {
         return null;
       }
       if (r['coach'] == r['athlete']) return null;
+      if (r['role'] != null && r['role'] != 'assistant') return null;
       final scopes = _scopes(r['scopes']);
       if (scopes == null || DateTime.tryParse(r['since'] as String) == null) {
         return null;
@@ -330,11 +337,23 @@ class LinkInvite {
     required this.coach,
     required this.name,
     required this.token,
+    this.assistant = false,
   });
 
   /// A new invitation from [coach].
-  factory LinkInvite.create({required String coach, required String name}) =>
-      LinkInvite(coach: coach, name: name, token: randomToken(16));
+  factory LinkInvite.create({
+    required String coach,
+    required String name,
+    bool assistant = false,
+  }) => LinkInvite(
+    coach: coach,
+    name: name,
+    token: randomToken(16),
+    assistant: assistant,
+  );
+
+  /// From an assistant coach, who sees but does not change the plan.
+  final bool assistant;
 
   static const version = 1;
 
@@ -354,6 +373,7 @@ class LinkInvite {
     'c': coach,
     'n': name,
     't': token,
+    if (assistant) 'r': 'a',
   };
 
   /// The invitation as the coach sends it: a web address any message or
@@ -392,6 +412,11 @@ class LinkInvite {
     final token = q['t'] ?? '';
     if (name.isEmpty || name.length > 80) return null;
     if (!RegExp(r'^[A-Za-z0-9_-]{16,64}$').hasMatch(token)) return null;
-    return LinkInvite(coach: q['c']!, name: name, token: token);
+    return LinkInvite(
+      coach: q['c']!,
+      name: name,
+      token: token,
+      assistant: q['r'] == 'a',
+    );
   }
 }

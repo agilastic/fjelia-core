@@ -121,6 +121,8 @@ class ChangeRelay {
         .firstOrNull;
     final db = databaseOf(athlete);
     if (link == null || db == null) return 0;
+    // An assistant coach changes nothing of the athlete's.
+    if (link.assistant && athlete == me.personId) return 0;
     final changes = <SyncChange>[];
     for (final c in raw) {
       if (c is! Map) continue;
