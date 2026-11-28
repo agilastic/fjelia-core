@@ -349,19 +349,43 @@ class LinkInvite {
   String code(String athlete) =>
       confirmCode(base64Url.decode(base64Url.normalize(token)), coach, athlete);
 
+  Map<String, String> get _fields => {
+    'v': '$version',
+    'c': coach,
+    'n': name,
+    't': token,
+  };
+
+  /// The invitation as the coach sends it: a web address any message or
+  /// mail app makes tappable. What follows `#` stays in the browser; the
+  /// page there opens Fjelia with [appUri].
   Uri toUri() => Uri(
-    scheme: 'fjelia',
-    host: 'link',
-    queryParameters: {'v': '$version', 'c': coach, 'n': name, 't': token},
+    scheme: 'https',
+    host: webHost,
+    path: '/link/',
+    fragment: Uri(queryParameters: _fields).query,
   );
 
-  /// The invitation in [text], or null when it is not one of this version.
+  /// The invitation as Fjelia opens it.
+  Uri appUri() => Uri(scheme: 'fjelia', host: 'link', queryParameters: _fields);
+
+  static const webHost = 'www.fjelia.com';
+
+  /// The invitation in [text] (either form), or null when it is not one of
+  /// this version.
   static LinkInvite? parse(String text) {
     final uri = Uri.tryParse(text.trim());
-    if (uri == null || uri.scheme != 'fjelia' || uri.host != 'link') {
+    if (uri == null) return null;
+    final Map<String, String> q;
+    if (uri.scheme == 'fjelia' && uri.host == 'link') {
+      q = uri.queryParameters;
+    } else if (uri.scheme == 'https' &&
+        uri.host == webHost &&
+        uri.path.startsWith('/link')) {
+      q = Uri.splitQueryString(uri.fragment);
+    } else {
       return null;
     }
-    final q = uri.queryParameters;
     if (q['v'] != '$version') return null;
     if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(q['c'] ?? '')) return null;
     final name = (q['n'] ?? '').trim();

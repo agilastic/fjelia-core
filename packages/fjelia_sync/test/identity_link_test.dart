@@ -193,7 +193,13 @@ void main() {
 
   test('an invitation travels as a link and gives both the same code', () {
     final invite = LinkInvite.create(coach: coach.id, name: 'Coach Sam');
-    final read = LinkInvite.parse(invite.toUri().toString())!;
+    final web = invite.toUri();
+    expect(web.toString(), startsWith('https://www.fjelia.com/link/#'));
+    // The coach and the token stay in the browser: nothing after '#'
+    // reaches the web server.
+    expect(web.query, isEmpty);
+    final read = LinkInvite.parse(web.toString())!;
+    expect(LinkInvite.parse(invite.appUri().toString())!.token, invite.token);
     expect(read.coach, coach.id);
     expect(read.name, 'Coach Sam');
     expect(read.code(athlete.id), invite.code(athlete.id));
