@@ -68,8 +68,13 @@ class LinkBook {
 
   /// The athlete shares [scopes] on the link [id] from now on; it reaches
   /// the coach at the next sync, nearby or through the relay. Null when
-  /// this person is not the athlete of an active link [id].
-  Future<CoachLink?> changeSharing(String id, Set<SyncCategory> scopes) async {
+  /// this person is not the athlete of an active link [id]. [ai]: whether
+  /// FjeliaAI may analyse it for the coach; null keeps what holds.
+  Future<CoachLink?> changeSharing(
+    String id,
+    Set<SyncCategory> scopes, {
+    bool? ai,
+  }) async {
     final me = identity();
     final stored = await db.syncLink(id);
     if (me == null || stored == null || stored.athlete != me.personId) {
@@ -77,7 +82,9 @@ class LinkBook {
     }
     final link = await _check(me, stored);
     final next = link?.takingSharing(
-      _roundTrip(link.signSharing(me.person, scopes)),
+      _roundTrip(
+        link.signSharing(me.person, scopes, ai: ai ?? link.aiAllowed),
+      ),
       me.person.spki,
     );
     if (next == null) return null;

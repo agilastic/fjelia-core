@@ -149,11 +149,26 @@ void main() {
     await mac.run();
     await ipad.run();
     for (final d in [mac, ipad]) {
-      expect(
-        (await d.book.links()).single.scopes,
-        contains(SyncCategory.health),
-      );
+      final l = (await d.book.links()).single;
+      expect(l.scopes, contains(SyncCategory.health));
+      expect(l.aiAllowed, isFalse, reason: 'off until the athlete says so');
     }
+
+    // Ana lets FjeliaAI analyse it for Kim; the scopes stay.
+    await ana.book.changeSharing(link.id, {
+      ...defaultLinkScopes,
+      SyncCategory.health,
+    }, ai: true);
+    await ana.run();
+    await mac.run();
+    final allowed = (await mac.book.links()).single;
+    expect(allowed.aiAllowed, isTrue);
+    expect(allowed.scopes, contains(SyncCategory.health));
+    // Narrowing the scopes later keeps her answer on AI.
+    await ana.book.changeSharing(link.id, defaultLinkScopes);
+    await ana.run();
+    await mac.run();
+    expect((await mac.book.links()).single.aiAllowed, isTrue);
 
     // The coach ends it from the iPad.
     expect((await ipad.book.endLink(link.id))!.active, isFalse);
@@ -355,13 +370,13 @@ void main() {
       expect(fake.seen.length, before, reason: 'no echo either way');
 
       // An activity written in Kim's copy (a rewrite, an import there) is
-    // Ana's to record: it never goes back to her.
-    await run(coachCopy(), 'kim-made');
-    await mac.run();
-    await ana.run();
-    expect(await ana.db.getActivityById('kim-made'), isNull);
+      // Ana's to record: it never goes back to her.
+      await run(coachCopy(), 'kim-made');
+      await mac.run();
+      await ana.run();
+      expect(await ana.db.getActivityById('kim-made'), isNull);
 
-    // Ana keeps her plan to herself from now on.
+      // Ana keeps her plan to herself from now on.
       await ana.book.changeSharing(link.id, {SyncCategory.activities});
       await run(ana.db, 'a2');
       await away(ana.db, 'injury');

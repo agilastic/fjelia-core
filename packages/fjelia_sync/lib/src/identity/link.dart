@@ -68,6 +68,11 @@ class CoachLink {
   /// but changes nothing of the athlete's (their changes are not taken).
   bool get assistant => (agreement['link'] as Map?)?['role'] == 'assistant';
 
+  /// Whether the athlete lets FjeliaAI analyse what they share with this
+  /// coach. Health data goes to an AI provider then, so it is the athlete's
+  /// own choice, off until they sign a sharing that says so.
+  bool get aiAllowed => (sharing?['sharing'] as Map?)?['ai'] == true;
+
   /// The same for both sides and stable across sharing changes; a new link
   /// after an ended one has a new id.
   String get id => linkId(coach, athlete, since);
@@ -158,16 +163,21 @@ class CoachLink {
   }
 
   /// The athlete's new sharing, signed with the athlete's person key.
+  ///
+  /// [ai] lets FjeliaAI analyse the shared data for the coach ([aiAllowed]);
+  /// left out, the sharing says no.
   Map<String, Object> signSharing(
     KeyPair athleteKey,
-    Set<SyncCategory> scopes,
-  ) {
+    Set<SyncCategory> scopes, {
+    bool ai = false,
+  }) {
     if (athleteKey.id != athlete) throw ArgumentError('not the athlete');
     final r = <String, Object>{
       'v': 1,
       'link': id,
       'version': sharingVersion + 1,
       'scopes': _names(scopes),
+      'ai': ?(ai ? true : null),
       'at': isoSeconds(DateTime.now()),
     };
     return {'sharing': r, 'sig': sign(athleteKey, r)};
