@@ -48,11 +48,17 @@ class SyncServer {
     this.databaseOf,
     this.wanted,
     this.person,
+    this.onProKey,
   });
 
   /// This device's person, for meeting the phones nearby; without it the
   /// computer takes no part in messages.
   final PersonSide? person;
+
+  /// The FjeliaPro AI key a phone handed over with its pass (only its own
+  /// person's computers get one); null when it no longer sends one. Kept by
+  /// the app in its keychain.
+  final Future<void> Function(SyncPeer peer, String? key)? onProKey;
 
   /// Content sent only on request that this device wants from [peer], by
   /// kind: `ecg` lists ECG recording ids whose waveforms to send. By
@@ -157,6 +163,11 @@ class SyncServer {
           await db.setSyncPeerProPass(
             peer.deviceId,
             pass is String && pass.length < 4096 ? pass : null,
+          );
+          final key = body['key'];
+          await onProKey?.call(
+            peer,
+            key is String && key.length < 512 ? key : null,
           );
           _events.add(ProPassReceived(peer));
           await writeJson(request.response, 200, {'ok': true});

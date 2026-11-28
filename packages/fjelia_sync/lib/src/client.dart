@@ -26,6 +26,7 @@ class SyncClient {
     this.timeout = const Duration(seconds: 4),
     this.locator,
     this.proPass,
+    this.proKey,
     this.person,
   });
 
@@ -34,6 +35,10 @@ class SyncClient {
 
   /// The FjeliaPro pass to hand to the computer, when this phone has one.
   final Future<String?> Function()? proPass;
+
+  /// The subscription's own key for FjeliaPro AI, for [peer]: only when it
+  /// is this person's own computer (never a coach's), else null.
+  final Future<String?> Function(SyncPeer peer)? proKey;
 
   final AppDatabase db;
   final DeviceIdentity identity;
@@ -233,6 +238,7 @@ class SyncClient {
         try {
           await _send(client, 'POST', base.replace(path: proPath), {
             'pass': pass,
+            'key': ?await proKey?.call(peer),
           }, headers);
         } on SyncRefused {
           // Older computer.

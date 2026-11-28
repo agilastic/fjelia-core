@@ -354,6 +354,43 @@ void main() {
     expect((await desktopDb.syncPeers()).single.proPass, 'a.b.c');
   });
 
+  test(
+    'the Pro AI key goes only where the phone says, kept by the app',
+    () async {
+      await server.stop();
+      final keys = <String, String?>{};
+      server = SyncServer(
+        db: desktopDb,
+        identity: desktopIdentity,
+        name: 'Studio Mac',
+        port: 0,
+        onProKey: (peer, key) async => keys[peer.deviceId] = key,
+      );
+      await server.start();
+      var own = true;
+      final withKey = SyncClient(
+        db: phoneDb,
+        identity: DeviceIdentity.generate(),
+        name: 'Phone',
+        secrets: MemoryStore(),
+        proPass: () async => 'a.b.c',
+        proKey: (peer) async => own ? 'sk-pro' : null,
+      );
+      final desktop = await withKey.pair(await offer());
+      await withKey.sync(desktop);
+      expect(keys.values.single, 'sk-pro');
+      // Not this person's computer: no key, and the one kept is dropped.
+      own = false;
+      await withKey.sync(desktop);
+      expect(keys.values.single, isNull);
+      expect(
+        (await desktopDb.syncPeers()).single.proPass,
+        'a.b.c',
+        reason: 'the pass still goes',
+      );
+    },
+  );
+
   test('unpairing ends it on both devices', () async {
     final desktop = await phone.pair(await offer());
     await phone.unpair(desktop);
