@@ -22,6 +22,7 @@ export 'src/protocol.dart'
         defaultSyncPort;
 export 'src/identity/introduce.dart' show PersonSide, personPath;
 export 'src/identity/link.dart';
+export 'src/identity/link_book.dart';
 export 'src/identity/message_relay.dart';
 export 'src/identity/person.dart' show PersonIdentity, recoveryLookup;
 export 'src/identity/recovery.dart';

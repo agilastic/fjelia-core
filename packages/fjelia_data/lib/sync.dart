@@ -64,6 +64,17 @@ const _schema = [
       'link_id TEXT PRIMARY KEY, coach TEXT NOT NULL, athlete TEXT NOT NULL, '
       'since TEXT NOT NULL, scopes TEXT NOT NULL, ended TEXT, '
       'agreement TEXT NOT NULL, sharing TEXT, end_record TEXT)',
+  // Invitations this device made for a link from afar, and the first
+  // answer each got: the athlete's signed proposal and device list, until
+  // the coach accepts or declines it.
+  'CREATE TABLE IF NOT EXISTS sync_invites ('
+      'token TEXT PRIMARY KEY, made_ms INTEGER NOT NULL, athlete TEXT, '
+      'name TEXT, proposal TEXT, list TEXT, answered_ms INTEGER, '
+      'done INTEGER NOT NULL DEFAULT 0)',
+  // Link records waiting to go through the relay to the people named.
+  'CREATE TABLE IF NOT EXISTS sync_link_outbox ('
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, people TEXT NOT NULL, '
+      'payload TEXT NOT NULL)',
   // Briefly a trigger did what _queueWatchCleanup does; it stood in the way
   // of migrations that rebuild workout_deliveries.
   'DROP TRIGGER IF EXISTS trg_synced_session_deleted_cleanup',
@@ -163,6 +174,31 @@ class StoredLink {
   final String? sharing, end;
 
   bool get active => ended == null;
+}
+
+/// An invitation this device made, with its answer once one came.
+class StoredInvite {
+  const StoredInvite({
+    required this.token,
+    required this.made,
+    this.athlete,
+    this.name,
+    this.proposal,
+    this.list,
+    this.answered,
+    this.done = false,
+  });
+
+  final String token;
+  final DateTime made;
+
+  /// The person who answered, the name they gave, their signed proposal and
+  /// device list (JSON text).
+  final String? athlete, name, proposal, list;
+  final DateTime? answered;
+
+  /// Accepted or declined.
+  final bool done;
 }
 
 /// The identity of [t]'s row, as SQL over the row alias [r] (NEW, OLD or the
@@ -545,6 +581,98 @@ extension SyncStore on AppDatabase {
     final newest = links.first;
     return newest.active ? newest.scopes : const {};
   }
+
+  Future<void> saveSyncInvite(String token, DateTime made) => customStatement(
+    'INSERT OR IGNORE INTO sync_invites (token, made_ms) VALUES (?, ?)',
+    [token, made.millisecondsSinceEpoch],
+  );
+
+  Future<StoredInvite?> syncInvite(String token) async {
+    final r = await customSelect(
+      'SELECT * FROM sync_invites WHERE token = ?',
+      variables: [Variable(token)],
+    ).getSingleOrNull();
+    return r == null ? null : _invite(r);
+  }
+
+  /// Invitations not accepted or declined yet, the newest first.
+  Future<List<StoredInvite>> openSyncInvites() async => [
+    for (final r in await customSelect(
+      'SELECT * FROM sync_invites WHERE done = 0 ORDER BY made_ms DESC',
+    ).get())
+      _invite(r),
+  ];
+
+  /// Keeps the first answer to the invitation [token]; false when it had
+  /// one already or is not open.
+  Future<bool> answerSyncInvite(
+    String token, {
+    required String athlete,
+    required String name,
+    required String proposal,
+    required String list,
+    DateTime? at,
+  }) async {
+    final changed = await customUpdate(
+      'UPDATE sync_invites SET athlete = ?, name = ?, proposal = ?, list = ?, '
+      'answered_ms = ? WHERE token = ? AND done = 0 AND answered_ms IS NULL',
+      variables: [
+        Variable(athlete),
+        Variable(name),
+        Variable(proposal),
+        Variable(list),
+        Variable((at ?? DateTime.now()).millisecondsSinceEpoch),
+        Variable(token),
+      ],
+      updates: const {},
+    );
+    return changed == 1;
+  }
+
+  Future<void> closeSyncInvite(String token) => customStatement(
+    'UPDATE sync_invites SET done = 1 WHERE token = ?',
+    [token],
+  );
+
+  StoredInvite _invite(QueryRow r) => StoredInvite(
+    token: r.read<String>('token'),
+    made: DateTime.fromMillisecondsSinceEpoch(r.read<int>('made_ms')),
+    athlete: r.readNullable<String>('athlete'),
+    name: r.readNullable<String>('name'),
+    proposal: r.readNullable<String>('proposal'),
+    list: r.readNullable<String>('list'),
+    answered: switch (r.readNullable<int>('answered_ms')) {
+      null => null,
+      final ms => DateTime.fromMillisecondsSinceEpoch(ms),
+    },
+    done: r.read<int>('done') == 1,
+  );
+
+  /// Queues [payload] (JSON text) for the relay to [people].
+  Future<void> queueLinkRecord(Set<String> people, String payload) =>
+      customStatement(
+        'INSERT INTO sync_link_outbox (people, payload) VALUES (?, ?)',
+        [
+          ([...people]..sort()).join(','),
+          payload,
+        ],
+      );
+
+  /// What waits for the relay, oldest first.
+  Future<List<({int id, Set<String> people, String payload})>>
+  linkOutbox() async => [
+    for (final r in await customSelect(
+      'SELECT * FROM sync_link_outbox ORDER BY id',
+    ).get())
+      (
+        id: r.read<int>('id'),
+        people: r.read<String>('people').split(',').toSet(),
+        payload: r.read<String>('payload'),
+      ),
+  ];
+
+  Future<void> linkRecordSent(int id) =>
+      customStatement('DELETE FROM sync_link_outbox WHERE id = ?', [id]);
 
   /// Forgets a link, once the queues and data of it are gone too.
   Future<void> removeSyncLink(String id) =>

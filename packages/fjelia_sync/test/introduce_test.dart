@@ -180,13 +180,13 @@ void main() {
     expect(await absences(coach.db), ['vacation']);
 
     // Ana keeps the plan to herself from now on.
-    final [link] = await ana.person.links();
-    final narrowed = await ana.person.changeSharing(link.id, {
+    final [link] = await ana.person.book.links();
+    final narrowed = await ana.person.book.changeSharing(link.id, {
       SyncCategory.activities,
     });
     expect(narrowed!.scopes, {SyncCategory.activities});
     expect(
-      await coach.person.changeSharing(link.id, {...shareableScopes}),
+      await coach.person.book.changeSharing(link.id, {...shareableScopes}),
       isNull,
     );
     await run(ana.db, 'a2');
@@ -203,7 +203,7 @@ void main() {
 
     // The coach ends it: nothing new passes, and the pairing does not
     // start another link.
-    expect((await coach.person.endLink(link.id))!.active, isFalse);
+    expect((await coach.person.book.endLink(link.id))!.active, isFalse);
     await run(ana.db, 'a3');
     await phone.sync(peer);
     expect((await ana.db.syncLink(link.id))!.active, isFalse);

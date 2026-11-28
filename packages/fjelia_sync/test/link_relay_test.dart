@@ -1,0 +1,189 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:fjelia_core/services/sync/sync_tables.dart';
+import 'package:fjelia_data/database.dart';
+import 'package:fjelia_data/messages.dart';
+import 'package:fjelia_data/sync.dart';
+import 'package:fjelia_sync/src/identity/link.dart';
+import 'package:fjelia_sync/src/identity/link_book.dart';
+import 'package:fjelia_sync/src/identity/message_relay.dart';
+import 'package:fjelia_sync/src/identity/person.dart';
+import 'package:fjelia_sync/src/identity/relay_client.dart';
+import 'package:test/test.dart';
+
+import 'identity_person_test.dart' show Memory;
+import 'message_relay_test.dart' show FakeRelay;
+
+/// One device of a person, with its links and the relay.
+class Device {
+  Device._(this.db, this.store, this.me, this.fake, this.name);
+  final AppDatabase db;
+  final Memory store;
+  PersonIdentity me;
+  final FakeRelay fake;
+  final String name;
+
+  late final book = LinkBook(db, () => me);
+  late final client = RelayClient(
+    Uri.parse('https://relay.test'),
+    transport: fake.call,
+  );
+  MessageRelay get relay => MessageRelay(db, me, client, store, links: book);
+
+  static Future<Device> make(String name, FakeRelay fake) async {
+    final store = Memory();
+    final me = (await PersonIdentity.create(
+      store,
+      deviceName: '$name device',
+      platform: 'ios',
+    )).identity;
+    final db = AppDatabase(NativeDatabase.memory());
+    await db.installMessages();
+    await db.installSync();
+    await db.savePerson(
+      MessagePerson(person: me.personId, name: name, role: PersonRole.self),
+    );
+    return Device._(db, store, me, fake, name);
+  }
+
+  /// A second device of this person, as joining nearby leaves it.
+  Future<Device> another() async {
+    final other = await Device.make(name, fake);
+    me.list = me.list.adding(
+      other.me.list.device(other.me.deviceId)!,
+      DateTime.now(),
+    );
+    await me.saveList(store);
+    other.me = (await other.me.adopt(
+      other.store,
+      personKey: me.person.scalarHex,
+      signed: me.signedList,
+    ))!;
+    await other.db.savePerson(
+      MessagePerson(person: me.personId, name: name, role: PersonRole.self),
+    );
+    return other;
+  }
+
+  Future<void> run() => relay.run();
+}
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  test('a coach links an athlete from afar, and both of the coach\'s '
+      'devices know it', () async {
+    final fake = FakeRelay();
+    final mac = await Device.make('Kim', fake);
+    final ipad = await mac.another();
+    final ana = await Device.make('Ana', fake);
+    final eve = await Device.make('Eve', fake);
+    for (final d in [mac, ipad, ana, eve]) {
+      await d.run(); // lists up
+    }
+
+    final invite = await mac.book.invite('Kim');
+    final read = LinkInvite.parse(invite.toUri().toString())!;
+    final coachList = (await ana.client.list(read.coach))!;
+    // A list that is not the inviting coach's is refused.
+    expect(await ana.book.answer(read, eve.me.signedList, name: 'Ana'), isNull);
+    final code = (await ana.book.answer(read, coachList, name: 'Ana'))!;
+    expect(code, matches(RegExp(r'^\d{6}$')));
+    await ana.run();
+    // Someone else who got hold of the invitation comes second.
+    await eve.book.answer(read, coachList, name: 'Eve');
+    await eve.run();
+
+    // Nothing is shared before the coach accepts.
+    expect(await ana.db.syncLinks(), isEmpty);
+    await mac.run();
+    final [request] = await mac.book.requests();
+    expect(request.athlete, ana.me.personId);
+    expect(request.name, 'Ana');
+    expect(request.code, code);
+    expect(request.scopes, defaultLinkScopes);
+    expect(await mac.db.syncLinks(), isEmpty);
+
+    final link = (await mac.book.accept(request.token))!;
+    expect(link.active, isTrue);
+    expect(await mac.book.requests(), isEmpty);
+    // The same invitation cannot be accepted twice.
+    expect(await mac.book.accept(request.token), isNull);
+    await mac.run();
+    await ana.run();
+    await ipad.run();
+    for (final d in [ana, mac, ipad]) {
+      final [l] = await d.book.links();
+      expect(l.id, link.id);
+      expect(l.scopes, defaultLinkScopes);
+    }
+    final [athlete] = await ipad.db.people(role: PersonRole.athlete);
+    expect(athlete.person, ana.me.personId);
+    final [kim] = await ana.db.people(role: PersonRole.coach);
+    expect((kim.person, kim.name), (mac.me.personId, 'Kim'));
+    expect(await eve.db.syncLinks(), isEmpty);
+
+    // Ana shares her health; both of the coach's devices learn it.
+    await ana.book.changeSharing(link.id, {
+      ...defaultLinkScopes,
+      SyncCategory.health,
+    });
+    await ana.run();
+    await mac.run();
+    await ipad.run();
+    for (final d in [mac, ipad]) {
+      expect(
+        (await d.book.links()).single.scopes,
+        contains(SyncCategory.health),
+      );
+    }
+
+    // The coach ends it from the iPad.
+    expect((await ipad.book.endLink(link.id))!.active, isFalse);
+    await ipad.run();
+    await ana.run();
+    await mac.run();
+    for (final d in [ana, mac, ipad]) {
+      expect((await d.book.links()).single.active, isFalse);
+    }
+  });
+
+  test('an old invitation cannot be answered', () async {
+    final fake = FakeRelay();
+    final coach = await Device.make('Kim', fake);
+    final ana = await Device.make('Ana', fake);
+    await coach.run();
+    await ana.run();
+    final invite = await coach.book.invite(
+      'Kim',
+      now: DateTime.now().subtract(const Duration(days: 15)),
+    );
+    await ana.book.answer(
+      invite,
+      (await ana.client.list(coach.me.personId))!,
+      name: 'Ana',
+    );
+    await ana.run();
+    await coach.run();
+    expect(await coach.book.requests(), isEmpty);
+  });
+
+  test('a stranger cannot write while no invitation waits', () async {
+    final fake = FakeRelay();
+    final coach = await Device.make('Kim', fake);
+    final eve = await Device.make('Eve', fake);
+    await coach.run();
+    await eve.run();
+    final invite = await coach.book.invite('Kim');
+    await coach.book.decline(invite.token);
+    await eve.book.answer(
+      invite,
+      (await eve.client.list(coach.me.personId))!,
+      name: 'Eve',
+    );
+    await eve.run();
+    await coach.run();
+    expect(await coach.book.requests(), isEmpty);
+    expect(await coach.book.expectsStrangers(), isFalse);
+  });
+}

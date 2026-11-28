@@ -420,4 +420,55 @@ void main() {
     await desktop.setSyncPeerPerson('d1', 'p1');
     expect((await desktop.syncPeer('d1'))!.person, 'p1');
   });
+
+  test('an invitation takes its first answer only', () async {
+    await desktop.installSync();
+    await desktop.saveSyncInvite('t1', day);
+    expect((await desktop.openSyncInvites()).single.answered, isNull);
+    expect(
+      await desktop.answerSyncInvite(
+        't1',
+        athlete: 'ana',
+        name: 'Ana',
+        proposal: '{}',
+        list: '{}',
+      ),
+      isTrue,
+    );
+    expect(
+      await desktop.answerSyncInvite(
+        't1',
+        athlete: 'eve',
+        name: 'Eve',
+        proposal: '{}',
+        list: '{}',
+      ),
+      isFalse,
+    );
+    expect(
+      await desktop.answerSyncInvite(
+        'nope',
+        athlete: 'eve',
+        name: 'Eve',
+        proposal: '{}',
+        list: '{}',
+      ),
+      isFalse,
+    );
+    expect((await desktop.syncInvite('t1'))!.athlete, 'ana');
+    await desktop.closeSyncInvite('t1');
+    expect(await desktop.openSyncInvites(), isEmpty);
+    expect((await desktop.syncInvite('t1'))!.done, isTrue);
+  });
+
+  test('link records wait in the outbox until sent', () async {
+    await desktop.installSync();
+    await desktop.queueLinkRecord({'b', 'a'}, '{"x":1}');
+    await desktop.queueLinkRecord({'c'}, '{"x":2}');
+    final [first, second] = await desktop.linkOutbox();
+    expect(first.people, {'a', 'b'});
+    expect(second.payload, '{"x":2}');
+    await desktop.linkRecordSent(first.id);
+    expect((await desktop.linkOutbox()).single.id, second.id);
+  });
 }

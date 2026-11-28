@@ -12,16 +12,20 @@ import 'package:fjelia_data/messages.dart';
 import '../identity.dart' show SecretStore;
 import 'device_list.dart';
 import 'envelope.dart';
+import 'link_book.dart';
 import 'person.dart';
 import 'relay_client.dart';
 
 class MessageRelay {
-  MessageRelay(this.db, this.me, this.relay, this.store);
+  MessageRelay(this.db, this.me, this.relay, this.store, {this.links});
 
   final AppDatabase db;
   final PersonIdentity me;
   final RelayClient relay;
   final SecretStore store;
+
+  /// Where link records go and come from; without it only messages pass.
+  final LinkBook? links;
 
   static const _taken = 'fjelia.identity.relay_taken';
 
@@ -32,7 +36,46 @@ class MessageRelay {
     await relay.uploadList(me.signedList);
     await relay.signIn(me);
     await send();
+    await sendLinks();
     return receive();
+  }
+
+  /// Link records (invitations answered, agreements, sharing, ends) to
+  /// every device of the people they are for; one whose people's devices
+  /// are not known yet waits.
+  Future<void> sendLinks() async {
+    final book = links;
+    if (book == null) return;
+    var seq = DateTime.now().millisecondsSinceEpoch;
+    for (final o in await book.outbox()) {
+      final recipients = <Recipient>[];
+      var unknown = false;
+      for (final person in o.people) {
+        final list = await devicesOf(person);
+        if (list == null) {
+          unknown = true;
+          break;
+        }
+        for (final d in list.devices) {
+          if (d.id != me.deviceId) {
+            recipients.add((device: d.id, encKey: d.encKey));
+          }
+        }
+      }
+      if (unknown) continue;
+      if (recipients.isNotEmpty) {
+        await relay.send(
+          sealEnvelope(
+            senderSign: me.deviceSign,
+            person: me.personId,
+            seq: seq++,
+            payload: {'link_record': o.record},
+            recipients: recipients,
+          ),
+        );
+      }
+      await book.sent(o.id);
+    }
   }
 
   /// The devices of [person]: their newest list from the relay, checked
@@ -141,7 +184,9 @@ class MessageRelay {
   Future<int> _take(Map<String, dynamic> envelope) async {
     final person = envelope['person'];
     if (person is! String) return 0;
-    if (!await _mayWrite(person)) return 0;
+    // A stranger only while an invitation waits for its answer.
+    final known = await _mayWrite(person);
+    if (!known && !(await links?.expectsStrangers() ?? false)) return 0;
     final list = await devicesOf(person);
     final Object? payload;
     try {
@@ -155,6 +200,10 @@ class MessageRelay {
     } on EnvelopeRejected {
       return 0;
     }
+    if (payload case {'link_record': final Map record}) {
+      return await links?.take(record, person) ?? false ? 1 : 0;
+    }
+    if (!known) return 0;
     if (payload is! Map || payload['messages'] is! List) return 0;
     var taken = 0;
     for (final m in payload['messages'] as List) {
