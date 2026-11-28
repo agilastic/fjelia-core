@@ -106,6 +106,10 @@ class MessageRelay {
             payload: payload,
             recipients: recipients,
           ),
+          // A coach's change to an athlete's plan rings the athlete.
+          alert: payload is Map && payload['athlete'] != me.personId
+              ? RelayAlert.plan
+              : RelayAlert.none,
         );
       },
     );
@@ -238,7 +242,9 @@ class MessageRelay {
             recipients: recipients,
           ),
           // Words (or a photo) ring; renames, joins and leaves do not.
-          alert: events.any((e) => e.type == EventType.text),
+          alert: events.any((e) => e.type == EventType.text)
+              ? RelayAlert.message
+              : RelayAlert.none,
         );
       }
       await db.markRelayed(events.map((e) => e.id));

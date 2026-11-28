@@ -7,6 +7,10 @@ import 'dart:io';
 import 'crypto.dart';
 import 'person.dart';
 
+/// What a visible push says for an envelope: a chat message, or a coach's
+/// change to the athlete's plan; nothing for everything else.
+enum RelayAlert { none, message, plan }
+
 /// One HTTP exchange: the status and the JSON answer (null when empty).
 typedef RelayTransport = Future<(int, Object?)> Function(
   String method,
@@ -126,16 +130,22 @@ class RelayClient {
   );
 
   ///
-  /// [alert]: the envelope holds a chat message, so the relay rings the
-  /// other people's phones with a push saying only that a message came (it
-  /// cannot read the envelope to know).
-  Future<void> send(Map<String, Object> envelope, {bool alert = false}) =>
-      _call(
-        'POST',
-        alert ? '/v1/relay/envelopes?alert=1' : '/v1/relay/envelopes',
-        body: envelope,
-        signedIn: true,
-      );
+  /// [alert]: what the envelope holds, so the relay rings the other
+  /// people's phones with a push saying only that (it cannot read the
+  /// envelope to know).
+  Future<void> send(
+    Map<String, Object> envelope, {
+    RelayAlert alert = RelayAlert.none,
+  }) => _call(
+    'POST',
+    switch (alert) {
+      RelayAlert.none => '/v1/relay/envelopes',
+      RelayAlert.message => '/v1/relay/envelopes?alert=1',
+      RelayAlert.plan => '/v1/relay/envelopes?alert=plan',
+    },
+    body: envelope,
+    signedIn: true,
+  );
 
   /// Waiting envelopes after [after]: (id, envelope) pairs, and whether more
   /// wait. [wait] is HTTP long-polling: the relay holds the request until an

@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'package:fjelia_core/services/sync/sync_change.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
+import 'package:fjelia_data/plan_news.dart';
 import 'package:fjelia_data/sync.dart' show SyncStore;
 
 import 'device_list.dart';
@@ -143,6 +144,8 @@ class ChangeRelay {
       changes.add(change);
     }
     if (changes.isEmpty) return 0;
+    // The coach changed this athlete's plan: say what, before it applies.
+    if (athlete == me.personId) await db.notePlanChanges(from, changes);
     final applied = await db.applySyncChanges(
       changes,
       fromDevice: relayOrigin(device),

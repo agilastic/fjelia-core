@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
+import 'package:fjelia_data/plan_news.dart';
 import 'package:fjelia_data/messages.dart';
 import 'package:fjelia_data/sync.dart';
 import 'package:fjelia_sync/src/identity/link.dart';
@@ -368,6 +369,51 @@ void main() {
       await mac.run();
       await ana.run();
       expect(fake.seen.length, before, reason: 'no echo either way');
+
+      // Kim adds a session, then moves it: Ana is told what changed, and
+      // her phone rang for it.
+      Future<void> plan(AppDatabase db, DateTime on) => db
+          .into(db.trainingSessions)
+          .insertOnConflictUpdate(
+            TrainingSessionsCompanion.insert(
+              id: 's1',
+              planId: 'p',
+              athleteId: 'self',
+              sessionDate: on,
+              sessionNumber: 1,
+              weekNumber: 1,
+              sport: 'running',
+              sessionType: 'intervals',
+              phase: 'build',
+              primaryZone: 4,
+              title: 'Hill repeats',
+              plannedDurationMin: 60,
+              plannedTrimp: 80,
+              sessionLevel: 3,
+            ),
+          );
+      final rang = fake.planAlerts;
+      await plan(coachCopy(), DateTime(2026, 12, 1));
+      await mac.run();
+      await ana.run();
+      expect(fake.planAlerts, greaterThan(rang));
+      final [added] = await ana.db.unseenPlanNews();
+      expect(
+        (added.kind, added.title, added.coach),
+        (PlanNewsKind.added, 'Hill repeats', mac.me.personId),
+      );
+      expect(added.to, DateTime(2026, 12, 1));
+      await ana.db.markPlanNewsSeen();
+      await plan(coachCopy(), DateTime(2026, 12, 2));
+      await mac.run();
+      await ana.run();
+      final [moved] = await ana.db.unseenPlanNews();
+      expect(
+        (moved.kind, moved.from, moved.to),
+        (PlanNewsKind.moved, DateTime(2026, 12, 1), DateTime(2026, 12, 2)),
+      );
+      // Ana's own changes never ring her coach as a plan change.
+      expect(await coachCopy().unseenPlanNews(), isEmpty);
 
       // An activity written in Kim's copy (a rewrite, an import there) is
       // Ana's to record: it never goes back to her.

@@ -29,5 +29,5 @@ export 'src/identity/profile.dart' show Profile, maxProfilePhotoBytes;
 export 'src/identity/person.dart' show PersonIdentity, recoveryLookup;
 export 'src/identity/recovery.dart';
 export 'src/identity/relay_client.dart'
-    show RelayClient, RelayError, RelayTransport;
+    show RelayAlert, RelayClient, RelayError, RelayTransport;
 export 'src/server.dart';

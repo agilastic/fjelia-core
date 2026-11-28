@@ -22,6 +22,7 @@ class FakeRelay {
   final seen = <String>[];
   var listUploads = 0;
   var alerts = 0;
+  var planAlerts = 0;
   final recoveries = <String, Map<String, dynamic>>{};
   var _next = 1;
 
@@ -49,6 +50,7 @@ class FakeRelay {
       case ('POST', '/v1/relay/envelopes'):
         seen.add(jsonEncode(b));
         if (url.queryParameters['alert'] == '1') alerts++;
+        if (url.queryParameters['alert'] == 'plan') planAlerts++;
         for (final r in b!['recipients'] as List) {
           (queues[r['device']] ??= []).add((_next++, b));
         }
