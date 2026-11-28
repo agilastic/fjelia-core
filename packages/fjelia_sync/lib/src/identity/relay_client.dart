@@ -112,6 +112,17 @@ class RelayClient {
     }
   }
 
+  /// Wakes this device with a silent push (no content) when an envelope
+  /// waits for it: its APNs [token] and [environment] (`production` or
+  /// `sandbox`); an empty token stops it.
+  Future<void> registerWake(String token, {String environment = 'production'}) =>
+      _call(
+        'POST',
+        '/v1/relay/wake',
+        body: {'token': token, 'environment': environment},
+        signedIn: true,
+      );
+
   Future<void> send(Map<String, Object> envelope) =>
       _call('POST', '/v1/relay/envelopes', body: envelope, signedIn: true);
 
