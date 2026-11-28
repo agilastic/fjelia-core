@@ -52,14 +52,15 @@ class PersonSide {
   /// This person's links with coaches or athletes.
   late final book = LinkBook(db, identity);
 
-  Map<String, Object> _hello(PersonIdentity me) => {
+  Future<Map<String, Object>> _hello(PersonIdentity me) async => {
     'v': 1,
     'list': me.signedList,
     'name': name(),
+    'profile': ?await book.ownProfile(),
   };
 
   /// The phone's first message.
-  Map<String, Object>? hello() {
+  Future<Map<String, Object>?> hello() async {
     final me = identity();
     return me == null ? null : _hello(me);
   }
@@ -85,11 +86,12 @@ class PersonSide {
     if (list == null) throw const FormatException('device list');
     if (peer.role == PeerRole.athlete) {
       await _keep(list, body['list'], body['name'], PersonRole.athlete);
-      return {..._hello(me), 'role': 'coach'};
+      await book.takeProfile(body['profile'], list.person);
+      return {...await _hello(me), 'role': 'coach'};
     }
     // The athlete's own phone: this computer becomes one of its devices.
     final device = me.list.device(me.deviceId)!;
-    return {..._hello(me), 'role': 'self', 'device': device.toJson()};
+    return {...await _hello(me), 'role': 'self', 'device': device.toJson()};
   }
 
   /// What the phone makes of the computer's [answer]: the follow-up to send,
@@ -116,6 +118,7 @@ class PersonSide {
     if (list == null) return null;
     if (answer['role'] == 'coach') {
       await _keep(list, answer['list'], answer['name'], PersonRole.coach);
+      await book.takeProfile(answer['profile'], list.person);
       return book.proposeTo(list.person, sharing);
     }
     if (answer['role'] != 'self' || list.person == me.personId) return null;

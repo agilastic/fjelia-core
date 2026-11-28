@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
@@ -8,6 +10,7 @@ import 'package:fjelia_sync/src/identity/link.dart';
 import 'package:fjelia_sync/src/identity/link_book.dart';
 import 'package:fjelia_sync/src/identity/message_relay.dart';
 import 'package:fjelia_sync/src/identity/person.dart';
+import 'package:fjelia_sync/src/identity/profile.dart';
 import 'package:fjelia_sync/src/identity/relay_client.dart';
 import 'package:test/test.dart';
 
@@ -185,5 +188,84 @@ void main() {
     await coach.run();
     expect(await coach.book.requests(), isEmpty);
     expect(await coach.book.expectsStrangers(), isFalse);
+  });
+
+  test('names and photos: each person\'s own, and the coach\'s private '
+      'names for athletes', () async {
+    final fake = FakeRelay();
+    final mac = await Device.make('Kims-MacBook-Pro', fake);
+    final ipad = await mac.another();
+    final ana = await Device.make('Ana', fake);
+    for (final d in [mac, ipad, ana]) {
+      await d.run();
+    }
+    final invite = await mac.book.invite('Kim');
+    await ana.book.answer(
+      invite,
+      (await ana.client.list(mac.me.personId))!,
+      name: 'Ana',
+    );
+    await ana.run();
+    await mac.run();
+    await mac.book.accept((await mac.book.requests()).single.token);
+    await mac.run();
+    await ana.run();
+    await mac.run();
+    // With the link, each side got the other's profile.
+    expect(
+      (await ana.db.people(role: PersonRole.coach)).single.name,
+      'Kims-MacBook-Pro',
+    );
+
+    // The coach names themself and adds a photo; Ana and the iPad see it.
+    final photo = Uint8List.fromList(List.filled(1000, 7));
+    await mac.book.publishProfile(name: 'Kim Berg', photo: photo);
+    await mac.run();
+    await ana.run();
+    await ipad.run();
+    final kim = (await ana.db.people(role: PersonRole.coach)).single;
+    expect((kim.name, kim.photo?.length), ('Kim Berg', 1000));
+    expect((await ipad.db.self())!.name, 'Kim Berg');
+    // Too big a photo is not made.
+    expect(
+      () => mac.book.publishProfile(
+        name: 'Kim',
+        photo: Uint8List(maxProfilePhotoBytes + 1),
+      ),
+      throwsArgumentError,
+    );
+
+    // The coach's own name for Ana reaches the iPad, not Ana.
+    await mac.book.setNickname(ana.me.personId, 'Ana – U23');
+    await mac.run();
+    await ipad.run();
+    await ana.run();
+    expect(
+      (await ipad.db.people(role: PersonRole.athlete)).single.shownName,
+      'Ana – U23',
+    );
+    expect((await ana.db.self())!.nickname, isNull);
+    expect((await mac.db.people(role: PersonRole.athlete)).single.name, 'Ana');
+
+    // Nobody else can sign a name for Kim.
+    final forged = Profile(
+      person: mac.me.personId,
+      name: 'Not Kim',
+      version: 1 << 50,
+    );
+    expect(() => forged.signed(ana.me.person), throwsArgumentError);
+    final signedByAna = {
+      ...forged.signed(mac.me.person),
+      'sig': (Profile(
+        person: ana.me.personId,
+        name: 'x',
+        version: 1,
+      ).signed(ana.me.person))['sig']!,
+    };
+    expect(await ana.book.takeProfile(signedByAna, mac.me.personId), isFalse);
+    expect(
+      (await ana.db.people(role: PersonRole.coach)).single.name,
+      'Kim Berg',
+    );
   });
 }

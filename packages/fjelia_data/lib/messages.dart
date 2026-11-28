@@ -37,6 +37,15 @@ const _schema = [
       'last_ms INTEGER NOT NULL, read_ms INTEGER NOT NULL DEFAULT 0)',
 ];
 
+/// Columns added to the people after they first shipped: their own name
+/// and photo as they signed it (a profile, from fjelia_sync), and the name
+/// this person gives them, which only their own devices see.
+const _addedColumns = [
+  ('msg_people', 'photo', 'BLOB'),
+  ('msg_people', 'profile_version', 'INTEGER NOT NULL DEFAULT 0'),
+  ('msg_people', 'nickname', 'TEXT'),
+];
+
 /// Who a person is to this device's person: themselves, their coach, an
 /// athlete they coach, or someone met only in a coach's group.
 enum PersonRole { self, coach, athlete, member }
@@ -48,14 +57,29 @@ class MessagePerson {
     required this.role,
     this.deviceList,
     this.listVersion = 0,
+    this.photo,
+    this.profileVersion = 0,
+    this.nickname,
   });
 
+  /// [name] is the one they gave themselves once a profile of theirs came
+  /// ([profileVersion] above 0); before that, the one they were met by.
   final String person, name;
   final PersonRole role;
 
   /// The signed device list (`{"list": …, "sig": …}`), as JSON text.
   final String? deviceList;
   final int listVersion;
+
+  /// Their photo (a small JPEG or PNG), from their profile.
+  final Uint8List? photo;
+  final int profileVersion;
+
+  /// What this person calls them; only this person's devices know it.
+  final String? nickname;
+
+  /// The name to show: this person's own for them, else theirs.
+  String get shownName => nickname ?? name;
 }
 
 /// One thread in the list of threads.
@@ -90,13 +114,24 @@ extension MessageStore on AppDatabase {
     for (final sql in _schema) {
       await customStatement(sql);
     }
+    for (final (table, column, type) in _addedColumns) {
+      final has = await customSelect(
+        'SELECT 1 FROM pragma_table_info(?) WHERE name = ?',
+        variables: [Variable(table), Variable(column)],
+      ).getSingleOrNull();
+      if (has == null) {
+        await customStatement('ALTER TABLE $table ADD COLUMN $column $type');
+      }
+    }
   }
 
   Future<void> savePerson(MessagePerson p) => customStatement(
     'INSERT INTO msg_people (person, name, role, device_list, list_version, '
     'updated_ms) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(person) DO UPDATE SET '
-    // Meeting someone in a group does not change who they are otherwise.
-    "name = CASE WHEN excluded.role = 'member' AND role != 'member' "
+    // Meeting someone in a group does not change who they are otherwise,
+    // and the name someone signed for themselves stays theirs.
+    'name = CASE WHEN profile_version > 0 THEN name '
+    "WHEN excluded.role = 'member' AND role != 'member' "
     'THEN name ELSE excluded.name END, '
     "role = CASE WHEN excluded.role = 'member' THEN role ELSE excluded.role END, "
     // A list only ever moves to a higher version.
@@ -114,6 +149,35 @@ extension MessageStore on AppDatabase {
     ],
   );
 
+  /// [person]'s own name and photo at [version]; false unless it is newer
+  /// than the one kept, or the person is not known here.
+  Future<bool> saveProfile(
+    String person, {
+    required String name,
+    required Uint8List? photo,
+    required int version,
+  }) async =>
+      await customUpdate(
+        'UPDATE msg_people SET name = ?, photo = ?, profile_version = ?, '
+        'updated_ms = ? WHERE person = ? AND profile_version < ?',
+        variables: [
+          Variable(name),
+          Variable(photo),
+          Variable(version),
+          Variable(DateTime.now().millisecondsSinceEpoch),
+          Variable(person),
+          Variable(version),
+        ],
+        updates: const {},
+      ) ==
+      1;
+
+  /// What this person calls [person]; null for their own name again.
+  Future<void> setNickname(String person, String? nickname) => customStatement(
+    'UPDATE msg_people SET nickname = ? WHERE person = ?',
+    [nickname, person],
+  );
+
   Future<void> forgetPerson(String person) =>
       customStatement('DELETE FROM msg_people WHERE person = ?', [person]);
 
@@ -129,6 +193,9 @@ extension MessageStore on AppDatabase {
         role: PersonRole.values.byName(r.read<String>('role')),
         deviceList: r.readNullable<String>('device_list'),
         listVersion: r.read<int>('list_version'),
+        photo: r.readNullable<Uint8List>('photo'),
+        profileVersion: r.read<int>('profile_version'),
+        nickname: r.readNullable<String>('nickname'),
       ),
   ];
 

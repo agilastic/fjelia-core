@@ -151,7 +151,7 @@ class SyncClient {
       // Meeting the computer's person first: it decides where the changes
       // go on a coach's computer and what a link shares. An older computer
       // does not know how.
-      if (person?.hello() case final hello?) {
+      if (await person?.hello() case final hello?) {
         try {
           final answer = await _send(
             client,

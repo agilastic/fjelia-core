@@ -79,6 +79,9 @@ void main() {
     expect(athlete.deviceList, isNotNull);
     final [kim] = await ana.db.people(role: PersonRole.coach);
     expect((kim.name, kim.person), ('Kim', coach.me!.personId));
+    // Each side's profile came along, signed.
+    expect(kim.profileVersion, greaterThan(0));
+    expect(athlete.profileVersion, greaterThan(0));
   });
 
   test('a coach and an athlete paired today become a link', () async {

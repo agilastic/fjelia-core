@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 import 'package:fjelia_data/database.dart';
@@ -120,5 +122,66 @@ void main() {
     final [p] = await db.people(role: PersonRole.coach);
     expect(p.name, 'Coach Kim');
     expect((p.deviceList, p.listVersion), ('v2', 2));
+  });
+
+  test(
+    'a person\'s own name and photo, newest first, kept over others\'',
+    () async {
+      await db.savePerson(
+        const MessagePerson(person: 'kim', name: 'Kim', role: PersonRole.coach),
+      );
+      final photo = Uint8List.fromList([1, 2, 3]);
+      expect(
+        await db.saveProfile('kim', name: 'Kim Berg', photo: photo, version: 5),
+        isTrue,
+      );
+      // An older one, or someone unknown, changes nothing.
+      expect(
+        await db.saveProfile('kim', name: 'Old', photo: null, version: 4),
+        isFalse,
+      );
+      expect(
+        await db.saveProfile('eve', name: 'Eve', photo: null, version: 9),
+        isFalse,
+      );
+      // Meeting Kim again by another name keeps the one Kim chose.
+      await db.savePerson(
+        const MessagePerson(
+          person: 'kim',
+          name: 'Kims-Mac',
+          role: PersonRole.coach,
+        ),
+      );
+      var [kim] = await db.people(role: PersonRole.coach);
+      expect((kim.name, kim.profileVersion), ('Kim Berg', 5));
+    expect(kim.photo, [1, 2, 3]);
+      expect(kim.shownName, 'Kim Berg');
+      await db.setNickname('kim', 'Coach K');
+      [kim] = await db.people(role: PersonRole.coach);
+      expect((kim.shownName, kim.name), ('Coach K', 'Kim Berg'));
+      await db.setNickname('kim', null);
+      [kim] = await db.people(role: PersonRole.coach);
+      expect(kim.shownName, 'Kim Berg');
+    },
+  );
+
+  test('a database from before profiles gets their columns', () async {
+    final old = AppDatabase(NativeDatabase.memory());
+    addTearDown(old.close);
+    await old.customStatement(
+      'CREATE TABLE msg_people (person TEXT PRIMARY KEY, name TEXT NOT NULL, '
+      'role TEXT NOT NULL, device_list TEXT, list_version INTEGER NOT NULL '
+      'DEFAULT 0, updated_ms INTEGER NOT NULL)',
+    );
+    await old.customStatement(
+      "INSERT INTO msg_people VALUES ('kim', 'Kim', 'coach', NULL, 0, 0)",
+    );
+    await old.installMessages();
+    await old.installMessages(); // safe to repeat
+    final [kim] = await old.people();
+    expect(
+      (kim.name, kim.photo, kim.profileVersion, kim.nickname),
+      ('Kim', null, 0, null),
+    );
   });
 }

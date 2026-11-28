@@ -11,6 +11,8 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' show max;
+import 'dart:typed_data';
 
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
@@ -21,6 +23,7 @@ import 'crypto.dart';
 import 'device_list.dart';
 import 'link.dart';
 import 'person.dart';
+import 'profile.dart';
 
 /// An answer to one of this coach's invitations, waiting to be accepted.
 class LinkRequest {
@@ -184,6 +187,7 @@ class LinkBook {
     if (holds) return null;
     await db.saveSyncLink(link.toStored());
     if (tell) await _tellOwnDevices(me, link);
+    await _sendProfileTo({link.other(me.personId)});
     return link;
   }
 
@@ -279,6 +283,7 @@ class LinkBook {
     );
     await db.saveSyncLink(link.toStored());
     await db.closeSyncInvite(token);
+    await _sendProfileTo({request.athlete});
     await _queue(
       {request.athlete, me.personId},
       {
@@ -386,7 +391,124 @@ class LinkBook {
     if (record['state'] case final Map state) {
       return await merge(state) != null;
     }
+    if (record['profile'] != null) {
+      return takeProfile(record['profile'], from);
+    }
+    if (record['nickname'] case final Map n when from == me.personId) {
+      final person = n['person'], nickname = n['nickname'];
+      if (person is! String || (nickname != null && nickname is! String)) {
+        return false;
+      }
+      await db.setNickname(person, nickname as String?);
+      return true;
+    }
     return false;
+  }
+
+  // --- Names and photos ----------------------------------------------------
+
+  /// This person's name and [photo] (small already: at most
+  /// [maxProfilePhotoBytes]) from now on, for everyone they are linked with
+  /// and for their own devices.
+  Future<void> publishProfile({required String name, Uint8List? photo}) async {
+    final me = identity() ?? (throw StateError('no identity'));
+    final clean = name.trim();
+    if (clean.isEmpty || clean.length > 80) {
+      throw ArgumentError.value(name, 'name');
+    }
+    if (photo != null && photo.length > maxProfilePhotoBytes) {
+      throw ArgumentError('photo too large');
+    }
+    final self = await db.self();
+    await db.savePerson(
+      MessagePerson(person: me.personId, name: clean, role: PersonRole.self),
+    );
+    final profile = Profile(
+      person: me.personId,
+      name: clean,
+      photo: photo,
+      version: max(
+        DateTime.now().millisecondsSinceEpoch,
+        (self?.profileVersion ?? 0) + 1,
+      ),
+    );
+    await db.saveProfile(
+      me.personId,
+      name: clean,
+      photo: photo,
+      version: profile.version,
+    );
+    await _queue(
+      {...await _linkedPeople(me), me.personId},
+      {'profile': profile.signed(me.person)},
+    );
+  }
+
+  /// This person's profile as it is now, signed; made from their name when
+  /// they never set one. Null before they have an identity.
+  Future<Map<String, Object>?> ownProfile() async {
+    final me = identity();
+    final self = await db.self();
+    if (me == null || self == null) return null;
+    final version = max(self.profileVersion, 1);
+    if (self.profileVersion == 0) {
+      await db.saveProfile(
+        me.personId,
+        name: self.name,
+        photo: null,
+        version: version,
+      );
+    }
+    return Profile(
+      person: me.personId,
+      name: self.name,
+      photo: self.photo,
+      version: version,
+    ).signed(me.person);
+  }
+
+  /// [signed], the profile of [from] (a person known here, or this one):
+  /// kept when its signature holds and it is newer.
+  Future<bool> takeProfile(Object? signed, String from) async {
+    final me = identity();
+    if (me == null || signed is! Map) return false;
+    final key = from == me.personId ? me.person.spki : await keyOf(from);
+    if (key == null) return false;
+    final profile = Profile.verified(signed, key);
+    if (profile == null) return false;
+    return db.saveProfile(
+      profile.person,
+      name: profile.name,
+      photo: profile.photo,
+      version: profile.version,
+    );
+  }
+
+  /// What this person calls [person] (null: their own name again); their
+  /// other devices learn it, nobody else.
+  Future<void> setNickname(String person, String? nickname) async {
+    final me = identity() ?? (throw StateError('no identity'));
+    final clean = nickname?.trim();
+    final value = clean == null || clean.isEmpty
+        ? null
+        : clean.substring(0, clean.length.clamp(0, 80));
+    await db.setNickname(person, value);
+    await _queue(
+      {me.personId},
+      {
+        'nickname': {'person': person, 'nickname': value},
+      },
+    );
+  }
+
+  Future<Set<String>> _linkedPeople(PersonIdentity me) async => {
+    for (final l in await db.syncLinks(person: me.personId))
+      if (l.active) l.coach == me.personId ? l.athlete : l.coach,
+  };
+
+  Future<void> _sendProfileTo(Set<String> people) async {
+    final profile = await ownProfile();
+    if (profile != null) await _queue(people, {'profile': profile});
   }
 
   Future<bool> _takeRequest(PersonIdentity me, Map r, String from) async {
