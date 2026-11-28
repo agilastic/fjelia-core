@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:fjelia_core/models/strength_workout.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_views/fjelia_views.dart';
 import 'package:test/test.dart';
@@ -207,5 +208,50 @@ void main() {
     final planned = await edits.planFromLibrary(id, DateTime(2026, 12, 1));
     expect(planned.title, 'Threshold 4 × 5 min');
     expect(planned.sessionDate, DateTime(2026, 12, 1));
+  });
+
+  test('a coach gives a session to another athlete\'s plan', () async {
+    final athlete = AppDatabase(NativeDatabase.memory());
+    addTearDown(athlete.close);
+    await athlete
+        .into(athlete.trainingPlans)
+        .insert(
+          TrainingPlansCompanion.insert(
+            id: 'ana-plan',
+            athleteId: 'self',
+            status: 'active',
+            startDate: DateTime(2026, 11, 2),
+            endDate: DateTime(2027, 3, 1),
+            generatedAt: DateTime(2026, 11, 1),
+          ),
+        );
+    final run = await session('s', DateTime(2026, 11, 26));
+    final copy = await PlanEdits(athlete)
+        .copyFrom(db, run, DateTime(2026, 11, 27));
+    expect(copy.id, isNot('s'));
+    expect(copy.planId, 'ana-plan');
+    expect(copy.sessionDate, DateTime(2026, 11, 27));
+    expect(copy.weekNumber, 4);
+    expect((copy.title, copy.plannedDurationMin), ('Session s', 50));
+    expect((copy.modifiedBy, copy.addedByAthlete), ('coach', false));
+    // The coach's own plan keeps its session.
+    expect((await edits.session('s')).sessionDate, DateTime(2026, 11, 26));
+
+    // A strength session brings its exercises.
+    final plan = const StrengthWorkoutPlan(blocks: [])
+        .addExercise(builtInStrengthVariants.first);
+    final lift = await edits.createStrength(
+      DateTime(2026, 11, 26),
+      title: 'Strength',
+      plan: plan,
+    );
+    final given = await PlanEdits(athlete)
+        .copyFrom(db, lift, DateTime(2026, 11, 28));
+    final theirs = await StrengthPlans(athlete)
+        .load(StrengthPlanOwner.session(given.id));
+    expect(
+      theirs!.plan.blocks.single.exercises.single.variantId,
+      builtInStrengthVariants.first.id,
+    );
   });
 }

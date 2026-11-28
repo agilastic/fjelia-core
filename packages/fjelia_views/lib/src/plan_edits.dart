@@ -144,6 +144,63 @@ class PlanEdits {
     return this.session(id);
   }
 
+  /// [session], from another database (the coach's own, or another
+  /// athlete's), planned on [day] in this database's active plan: a coach
+  /// giving one session to several athletes. A strength session brings its
+  /// exercises.
+  Future<TrainingSession> copyFrom(
+    AppDatabase source,
+    TrainingSession session,
+    DateTime day,
+  ) async {
+    final target = dayOf(day);
+    await checkDay(target);
+    final plan =
+        await (db.select(db.trainingPlans)
+              ..where(
+                (p) => p.athleteId.equals('self') & p.status.equals('active'),
+              )
+              ..orderBy([(p) => OrderingTerm.desc(p.generatedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    final id = _newId();
+    await db
+        .into(db.trainingSessions)
+        .insert(
+          session
+              .toCompanion(true)
+              .copyWith(
+                id: Value(id),
+                planId: Value(plan?.id ?? 'athlete'),
+                athleteId: const Value('self'),
+                sessionDate: Value(target),
+                weekNumber: Value(
+                  plan == null ? 1 : _weekFrom(plan.startDate, target),
+                ),
+                status: const Value('planned'),
+                sessionDateOriginal: const Value(null),
+                priorSessionDate: const Value(null),
+                isMovedFromDifferentWeek: const Value(false),
+                garminWorkoutId: const Value(null),
+                garminAlternativeId: const Value(null),
+                addedByAthlete: const Value(false),
+                dateModified: Value(DateTime.now()),
+                modifiedBy: const Value('coach'),
+              ),
+        );
+    final strength = await StrengthPlans(
+      source,
+    ).load(StrengthPlanOwner.session(session.id));
+    if (strength != null) {
+      await StrengthPlans(db).save(
+        StrengthPlanOwner.session(id),
+        strength.plan,
+        expectedRevision: 0,
+      );
+    }
+    return this.session(id);
+  }
+
   /// Removes a session, such as a copy the athlete made. A session the plan
   /// made is better marked as rest, so the plan knows it was let go.
   Future<void> delete(TrainingSession session) async {
