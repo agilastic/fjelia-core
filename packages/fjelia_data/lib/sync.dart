@@ -75,6 +75,11 @@ const _schema = [
   'CREATE TABLE IF NOT EXISTS sync_link_outbox ('
       'id INTEGER PRIMARY KEY AUTOINCREMENT, people TEXT NOT NULL, '
       'payload TEXT NOT NULL)',
+  // How far this database's log went to each linked person through the
+  // relay, and when something last came from them that way.
+  'CREATE TABLE IF NOT EXISTS sync_relay_cursors ('
+      'person TEXT PRIMARY KEY, epoch TEXT, seq INTEGER NOT NULL DEFAULT 0, '
+      'sent_ms INTEGER, received_ms INTEGER)',
   // Briefly a trigger did what _queueWatchCleanup does; it stood in the way
   // of migrations that rebuild workout_deliveries.
   'DROP TRIGGER IF EXISTS trg_synced_session_deleted_cleanup',
@@ -673,6 +678,60 @@ extension SyncStore on AppDatabase {
 
   Future<void> linkRecordSent(int id) =>
       customStatement('DELETE FROM sync_link_outbox WHERE id = ?', [id]);
+
+  /// How far this log went to [person] through the relay: the `seq` in
+  /// the log's current epoch, 0 when it never went or the log started
+  /// again.
+  Future<int> relayCursor(String person) async {
+    final r = await customSelect(
+      'SELECT epoch, seq FROM sync_relay_cursors WHERE person = ?',
+      variables: [Variable(person)],
+    ).getSingleOrNull();
+    if (r == null) return 0;
+    return r.readNullable<String>('epoch') == await syncLogEpoch()
+        ? r.read<int>('seq')
+        : 0;
+  }
+
+  Future<void> setRelayCursor(
+    String person,
+    int seq, {
+    DateTime? at,
+  }) async => customStatement(
+    'INSERT INTO sync_relay_cursors (person, epoch, seq, sent_ms) '
+    'VALUES (?, ?, ?, ?) ON CONFLICT(person) DO UPDATE SET '
+    'epoch = excluded.epoch, seq = excluded.seq, sent_ms = excluded.sent_ms',
+    [
+      person,
+      await syncLogEpoch(),
+      seq,
+      (at ?? DateTime.now()).millisecondsSinceEpoch,
+    ],
+  );
+
+  /// Something came from [person] through the relay.
+  Future<void> setRelayReceived(String person, {DateTime? at}) =>
+      customStatement(
+        'INSERT INTO sync_relay_cursors (person, received_ms) VALUES (?, ?) '
+        'ON CONFLICT(person) DO UPDATE SET received_ms = excluded.received_ms',
+        [person, (at ?? DateTime.now()).millisecondsSinceEpoch],
+      );
+
+  /// When this database last sent to and took from [person] through the
+  /// relay.
+  Future<({DateTime? sent, DateTime? received})> relayTimes(
+    String person,
+  ) async {
+    final r = await customSelect(
+      'SELECT sent_ms, received_ms FROM sync_relay_cursors WHERE person = ?',
+      variables: [Variable(person)],
+    ).getSingleOrNull();
+    DateTime? at(String c) => switch (r?.readNullable<int>(c)) {
+      null => null,
+      final ms => DateTime.fromMillisecondsSinceEpoch(ms),
+    };
+    return (sent: at('sent_ms'), received: at('received_ms'));
+  }
 
   /// Forgets a link, once the queues and data of it are gone too.
   Future<void> removeSyncLink(String id) =>

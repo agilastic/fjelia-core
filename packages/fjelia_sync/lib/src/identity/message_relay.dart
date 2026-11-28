@@ -11,13 +11,21 @@ import 'package:fjelia_data/messages.dart';
 
 import '../identity.dart' show SecretStore;
 import 'device_list.dart';
+import 'change_relay.dart';
 import 'envelope.dart';
 import 'link_book.dart';
 import 'person.dart';
 import 'relay_client.dart';
 
 class MessageRelay {
-  MessageRelay(this.db, this.me, this.relay, this.store, {this.links});
+  MessageRelay(
+    this.db,
+    this.me,
+    this.relay,
+    this.store, {
+    this.links,
+    this.changes,
+  });
 
   final AppDatabase db;
   final PersonIdentity me;
@@ -26,6 +34,10 @@ class MessageRelay {
 
   /// Where link records go and come from; without it only messages pass.
   final LinkBook? links;
+
+  /// The change log between linked people; without it no training data
+  /// passes.
+  final ChangeRelay? changes;
 
   static const _taken = 'fjelia.identity.relay_taken';
 
@@ -37,7 +49,35 @@ class MessageRelay {
     await relay.signIn(me);
     await send();
     await sendLinks();
+    await sendChanges();
     return receive();
+  }
+
+  /// What each link shares that the other person does not have yet.
+  Future<int> sendChanges() async {
+    final relayed = changes;
+    if (relayed == null) return 0;
+    var seq = DateTime.now().millisecondsSinceEpoch;
+    return relayed.sendAll(
+      devicesOf: devicesOf,
+      send: (people, payload) async {
+        final recipients = <Recipient>[
+          for (final person in people)
+            for (final d in (await devicesOf(person))?.devices ?? const [])
+              if (d.id != me.deviceId) (device: d.id, encKey: d.encKey),
+        ];
+        if (recipients.isEmpty) return;
+        await relay.send(
+          sealEnvelope(
+            senderSign: me.deviceSign,
+            person: me.personId,
+            seq: seq++,
+            payload: payload,
+            recipients: recipients,
+          ),
+        );
+      },
+    );
   }
 
   /// Link records (invitations answered, agreements, sharing, ends) to
@@ -204,6 +244,10 @@ class MessageRelay {
       return await links?.take(record, person) ?? false ? 1 : 0;
     }
     if (!known) return 0;
+    if (payload case {'changes': final Map c}) {
+      final from = envelope['from'];
+      return from is String ? await changes?.take(c, person, from) ?? 0 : 0;
+    }
     if (payload is! Map || payload['messages'] is! List) return 0;
     var taken = 0;
     for (final m in payload['messages'] as List) {

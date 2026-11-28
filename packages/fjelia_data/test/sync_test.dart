@@ -471,4 +471,18 @@ void main() {
     await desktop.linkRecordSent(first.id);
     expect((await desktop.linkOutbox()).single.id, second.id);
   });
+
+  test('how far the log went to each person through the relay', () async {
+    await desktop.installSync();
+    expect(await desktop.relayCursor('kim'), 0);
+    await desktop.setRelayCursor('kim', 12, at: day);
+    expect(await desktop.relayCursor('kim'), 12);
+    await desktop.setRelayReceived('kim', at: day);
+    final times = await desktop.relayTimes('kim');
+    expect((times.sent, times.received), (day.toLocal(), day.toLocal()));
+    expect(await desktop.relayCursor('kim'), 12);
+    // A log that started again sends everything again.
+    await desktop.customStatement("UPDATE sync_state SET log_epoch = 'new'");
+    expect(await desktop.relayCursor('kim'), 0);
+  });
 }

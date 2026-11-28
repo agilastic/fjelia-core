@@ -154,7 +154,7 @@ void main() {
       );
       var [kim] = await db.people(role: PersonRole.coach);
       expect((kim.name, kim.profileVersion), ('Kim Berg', 5));
-    expect(kim.photo, [1, 2, 3]);
+      expect(kim.photo, [1, 2, 3]);
       expect(kim.shownName, 'Kim Berg');
       await db.setNickname('kim', 'Coach K');
       [kim] = await db.people(role: PersonRole.coach);

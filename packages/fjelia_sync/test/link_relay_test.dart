@@ -7,6 +7,7 @@ import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/messages.dart';
 import 'package:fjelia_data/sync.dart';
 import 'package:fjelia_sync/src/identity/link.dart';
+import 'package:fjelia_sync/src/identity/change_relay.dart';
 import 'package:fjelia_sync/src/identity/link_book.dart';
 import 'package:fjelia_sync/src/identity/message_relay.dart';
 import 'package:fjelia_sync/src/identity/person.dart';
@@ -27,11 +28,24 @@ class Device {
   final String name;
 
   late final book = LinkBook(db, () => me);
+
+  /// On a coach's computer, each athlete's data in a database of its own.
+  final athleteDbs = <String, AppDatabase>{};
+  AppDatabase? databaseOf(String athlete) => athlete == me.personId
+      ? db
+      : athleteDbs[athlete] ??= AppDatabase(NativeDatabase.memory());
   late final client = RelayClient(
     Uri.parse('https://relay.test'),
     transport: fake.call,
   );
-  MessageRelay get relay => MessageRelay(db, me, client, store, links: book);
+  MessageRelay get relay => MessageRelay(
+    db,
+    me,
+    client,
+    store,
+    links: book,
+    changes: ChangeRelay(me: me, book: book, databaseOf: databaseOf),
+  );
 
   static Future<Device> make(String name, FakeRelay fake) async {
     final store = Memory();
@@ -268,4 +282,93 @@ void main() {
       'Kim Berg',
     );
   });
+
+  test(
+    'training data both ways through the relay, as the link shares it',
+    () async {
+      final fake = FakeRelay();
+      final mac = await Device.make('Kim', fake);
+      final ana = await Device.make('Ana', fake);
+      await mac.run();
+      await ana.run();
+      final invite = await mac.book.invite('Kim');
+      await ana.book.answer(
+        invite,
+        (await ana.client.list(mac.me.personId))!,
+        name: 'Ana',
+      );
+      await ana.run();
+      await mac.run();
+      final link = (await mac.book.accept(
+        (await mac.book.requests()).single.token,
+      ))!;
+      await mac.run();
+      await ana.run();
+
+      final day = DateTime.utc(2026, 11, 3);
+      Future<void> run(AppDatabase db, String id) => db
+          .into(db.activityRecords)
+          .insert(
+            ActivityRecordsCompanion.insert(
+              activityId: id,
+              name: id,
+              type: 'running',
+              startDate: day,
+              durationSeconds: 3600,
+            ),
+          );
+      Future<void> away(AppDatabase db, String kind) => db
+          .into(db.absences)
+          .insert(
+            AbsencesCompanion.insert(
+              kind: kind,
+              startDay: day,
+              endDay: day,
+              createdAt: day,
+            ),
+          );
+      Future<List<String>> absences(AppDatabase db) async => [
+        for (final a in await db.select(db.absences).get()) a.kind,
+      ];
+      AppDatabase coachCopy() => mac.athleteDbs[ana.me.personId]!;
+
+      // Ana's run and her week off reach Kim's copy of her data.
+      await run(ana.db, 'a1');
+      await away(ana.db, 'vacation');
+      await ana.run();
+      await mac.run();
+      expect(await coachCopy().getActivityById('a1'), isNotNull);
+      expect(await absences(coachCopy()), ['vacation']);
+      expect(
+        (await coachCopy().relayTimes(ana.me.personId)).received,
+        isNotNull,
+      );
+
+      // Kim plans a camp for her; it reaches Ana, and nothing comes back.
+      await away(coachCopy(), 'camp');
+      await mac.run();
+      final before = fake.seen.length;
+      await ana.run();
+      expect(await absences(ana.db), containsAll(['vacation', 'camp']));
+      await mac.run();
+      await ana.run();
+      expect(fake.seen.length, before, reason: 'no echo either way');
+
+      // Ana keeps her plan to herself from now on.
+      await ana.book.changeSharing(link.id, {SyncCategory.activities});
+      await run(ana.db, 'a2');
+      await away(ana.db, 'injury');
+      await ana.run();
+      await mac.run();
+      expect(await coachCopy().getActivityById('a2'), isNotNull);
+      expect(await absences(coachCopy()), isNot(contains('injury')));
+
+      // Once it ended, nothing new passes.
+      await ana.book.endLink(link.id);
+      await run(ana.db, 'a3');
+      await ana.run();
+      await mac.run();
+      expect(await coachCopy().getActivityById('a3'), isNull);
+    },
+  );
 }
