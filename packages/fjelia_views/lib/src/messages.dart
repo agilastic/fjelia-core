@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 import 'package:fjelia_data/database.dart';
@@ -28,6 +29,7 @@ class ThreadRow {
     required this.mine,
     this.lastText,
     this.lastSender,
+    this.photo,
   });
 
   final String id;
@@ -35,6 +37,9 @@ class ThreadRow {
 
   /// The group's title, or the other person's name.
   final String title;
+
+  /// The other person's photo in a direct thread, when they set one.
+  final Uint8List? photo;
   final List<ThreadMember> members;
   final DateTime lastAt;
   final int unread;
@@ -90,27 +95,39 @@ Future<ThreadEvent> _write(
 }
 
 /// The threads, latest first.
+///
+/// People are named as this person knows them now (their own name, or this
+/// person's name for them), not as they were when the thread began.
 Future<List<ThreadRow>> loadThreads(AppDatabase db) async {
   final me = await _me(db);
+  final people = {for (final p in await db.people()) p.person: p};
+  String nameOf(ThreadMember m) => people[m.person]?.shownName ?? m.name;
   return [
     for (final t in await db.threads())
-      ThreadRow(
-        id: t.state.id,
-        kind: t.state.kind,
-        title: t.state.kind == ThreadKind.group
-            ? t.state.title ?? 'Group'
-            : t.state.members.values
-                      .where((m) => m.person != me.person)
-                      .firstOrNull
-                      ?.name ??
-                  'Direct',
-        members: t.state.members.values.toList(),
-        lastAt: t.lastAt,
-        unread: t.unread,
-        mine: t.state.creator == me.person && t.state.kind == ThreadKind.group,
-        lastText: t.lastText,
-        lastSender: t.state.members[t.lastSender]?.name,
-      ),
+      if (t.state.members.values.where((m) => m.person != me.person).firstOrNull
+          case final other)
+        ThreadRow(
+          id: t.state.id,
+          kind: t.state.kind,
+          title: t.state.kind == ThreadKind.group
+              ? t.state.title ?? 'Group'
+              : other == null
+              ? 'Direct'
+              : nameOf(other),
+          photo: t.state.kind == ThreadKind.direct && other != null
+              ? people[other.person]?.photo
+              : null,
+          members: t.state.members.values.toList(),
+          lastAt: t.lastAt,
+          unread: t.unread,
+          mine:
+              t.state.creator == me.person && t.state.kind == ThreadKind.group,
+          lastText: t.lastText,
+          lastSender: switch (t.state.members[t.lastSender]) {
+            null => null,
+            final m => nameOf(m),
+          },
+        ),
   ];
 }
 
