@@ -45,18 +45,43 @@ class MessageRelay {
   /// Throws [RelayError] or a socket error when the relay cannot be
   /// reached; nothing is lost, the next run goes on.
   ///
-  /// [receiveWait] is HTTP long-polling for the final [receive]: hold until
-  /// an envelope for this device waits or [receiveWait] elapses
-  /// ([Duration.zero] = immediate, as before). `fjelia` and
-  /// `fjelia-desktop` share this; no app-local copy.
-  Future<int> run({Duration receiveWait = Duration.zero}) async {
+  /// [receiveWait] is HTTP long-polling for the final receive ([Duration.zero]
+  /// returns at once). With [receive] false only what waits here goes out:
+  /// for an app whose [listen] loop does the receiving meanwhile, so a
+  /// message written now goes out now, not after the poll.
+  Future<int> run({
+    Duration receiveWait = Duration.zero,
+    bool receive = true,
+  }) async {
     _lists.clear(); // a person's devices may have changed since
-    await relay.uploadList(me.signedList);
+    await _uploadListIfNew();
     await relay.signIn(me);
     await send();
     await sendLinks();
     await sendChanges();
-    return receive(wait: receiveWait);
+    return receive ? this.receive(wait: receiveWait) : 0;
+  }
+
+  /// Only takes what arrives, holding up to [wait] for it (HTTP
+  /// long-polling): what an open app repeats, without sending or uploading
+  /// anything each time.
+  Future<int> listen({Duration wait = const Duration(seconds: 25)}) async {
+    _lists.clear();
+    await _uploadListIfNew();
+    await relay.signIn(me);
+    return receive(wait: wait);
+  }
+
+  static const _uploaded = 'fjelia.identity.relay_list_uploaded';
+
+  /// The device list goes up when it changed, and once a day besides (so a
+  /// relay that lost it gets it back); not on every run.
+  Future<void> _uploadListIfNew() async {
+    final day = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+    final mark = '${me.personId}:${me.list.version}:$day';
+    if (await store.read(_uploaded) == mark) return;
+    await relay.uploadList(me.signedList);
+    await store.write(_uploaded, mark);
   }
 
   /// What each link shares that the other person does not have yet.

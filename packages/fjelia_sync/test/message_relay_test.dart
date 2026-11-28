@@ -20,6 +20,7 @@ class FakeRelay {
   final queues = <String, List<(int, Map<String, dynamic>)>>{};
   List<(int, Map<String, dynamic>)> queue(String? d) => queues[d] ?? const [];
   final seen = <String>[];
+  var listUploads = 0;
   final recoveries = <String, Map<String, dynamic>>{};
   var _next = 1;
 
@@ -33,6 +34,7 @@ class FakeRelay {
     final device = headers['authorization']?.substring(7);
     switch ((method, url.path)) {
       case ('POST', '/v1/relay/lists'):
+        listUploads++;
         final list = DeviceList.verified(b!)!;
         final had = lists[list.person];
         if (had == null || (had['list'] as Map)['version'] < list.version) {
@@ -302,4 +304,30 @@ void main() {
       );
     },
   );
+
+  test('the list goes up once, and listening sends nothing', () async {
+    final relay = FakeRelay();
+    final coach = await Person.make('Kim', relay);
+    final ana = await Person.make('Ana', relay);
+    await ana.knows(coach, PersonRole.coach);
+    await coach.knows(ana, PersonRole.athlete);
+    await coach.relay.run();
+    await ana.relay.run();
+    await ana.relay.run();
+    await ana.relay.listen(wait: Duration.zero);
+    expect(relay.listUploads, 2, reason: 'one per person, not per run');
+
+    // Ana writes while her app listens: sending alone puts it out now.
+    final dm = await startDirect(ana.db, coach.as(PersonRole.coach));
+    await sendText(ana.db, dm, 'On my way');
+    final before = relay.seen.length;
+    await ana.relay.listen(wait: Duration.zero);
+    expect(relay.seen.length, before, reason: 'listening sends nothing');
+    await ana.relay.run(receive: false);
+    expect(relay.seen.length, greaterThan(before));
+    expect(await ana.db.outbox(), isEmpty);
+    // Kim's listening takes it.
+    expect(await coach.relay.listen(wait: Duration.zero), greaterThan(0));
+    expect(await coach.texts(dm), contains('On my way'));
+  });
 }
