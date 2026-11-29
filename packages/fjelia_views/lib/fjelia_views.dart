@@ -30,6 +30,7 @@ export 'src/fuel.dart';
 export 'src/gear.dart';
 export 'src/blood_pressure_days.dart';
 export 'src/health.dart';
+export 'src/today_weather.dart';
 export 'src/insights.dart';
 export 'src/lab_tests.dart';
 export 'src/messages.dart';
