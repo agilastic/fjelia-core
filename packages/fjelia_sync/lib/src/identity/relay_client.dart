@@ -250,7 +250,12 @@ class RelayClient {
   );
 }
 
-final _client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+// Idle connections close before the proxy's keep-alive (5 s) does: reusing
+// one it already closed failed with "Connection closed before full header"
+// (an ack after a long page, then the same page again and again).
+final _client = HttpClient()
+  ..connectionTimeout = const Duration(seconds: 15)
+  ..idleTimeout = const Duration(seconds: 3);
 
 Future<(int, Object?)> _http(
   String method,
