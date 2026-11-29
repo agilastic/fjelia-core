@@ -11,6 +11,9 @@ import 'link.dart' show LinkInvite;
 
 const maxListingAbout = 600;
 
+/// Licences, certifications and qualifications, as the coach states them.
+const maxListingQualifications = 2000;
+
 class CoachListing {
   const CoachListing({
     required this.person,
@@ -23,6 +26,7 @@ class CoachListing {
     this.about = '',
     this.price = '',
     this.taking = true,
+    this.qualifications = '',
     this.at,
   });
 
@@ -42,6 +46,11 @@ class CoachListing {
 
   /// Whether they take new athletes now.
   final bool taking;
+
+  /// Licences, certifications and qualifications in the coach's words
+  /// ("DOSB Trainer B – Triathlon", "B.Sc. Sports Science", …); Fjelia
+  /// does not check them.
+  final String qualifications;
   final DateTime? at;
 
   LinkInvite get invite => LinkInvite(coach: person, name: name, token: token);
@@ -61,6 +70,9 @@ class CoachListing {
       'about': about.trim(),
       'price': price.trim(),
       'taking': taking,
+      'qualifications': ?(qualifications.trim().isEmpty
+          ? null
+          : qualifications.trim()),
       'at': isoSeconds(now ?? DateTime.now()),
     };
     return {
@@ -81,7 +93,11 @@ class CoachListing {
       ].take(12).toList();
       final name = (r['name'] as String).trim();
       final about = (r['about'] as String? ?? '').trim();
-      if (name.isEmpty || name.length > 80 || about.length > maxListingAbout) {
+      final qualifications = (r['qualifications'] as String? ?? '').trim();
+      if (name.isEmpty ||
+          name.length > 80 ||
+          about.length > maxListingAbout ||
+          qualifications.length > maxListingQualifications) {
         return null;
       }
       return CoachListing(
@@ -95,6 +111,7 @@ class CoachListing {
         about: about,
         price: (r['price'] as String? ?? '').trim(),
         taking: r['taking'] != false,
+        qualifications: qualifications,
         at: DateTime.tryParse('${r['at']}'),
       );
     } on Object {
@@ -133,6 +150,7 @@ class CoachListing {
       name,
       region,
       about,
+      qualifications,
       ...sports,
     ].any((t) => t.toLowerCase().contains(q));
   }

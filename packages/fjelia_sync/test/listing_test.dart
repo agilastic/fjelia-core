@@ -13,6 +13,7 @@ void main() {
     region: 'Hannover',
     about: 'Marathon and 70.3.',
     price: '€80–120 a month',
+    qualifications: 'DOSB Trainer B – Triathlon\nB.Sc. Sports Science',
   );
 
   test('only the coach can list themselves, and nobody can change it', () {
@@ -20,6 +21,7 @@ void main() {
     final back = CoachListing.verified(signed, kim.spki)!;
     expect((back.name, back.region, back.taking), ('Kim', 'Hannover', true));
     expect(back.sports, ['running', 'triathlon']);
+    expect(back.qualifications, contains('DOSB Trainer B'));
     expect(back.invite.coach, kim.id);
     expect(CoachListing.verified(signed, eve.spki), isNull);
     final changed = {
@@ -37,5 +39,6 @@ void main() {
     expect(l.matches(sport: 'swimming'), isFalse);
     expect(l.matches(language: 'fr'), isFalse);
     expect(l.matches(query: 'yoga'), isFalse);
+    expect(l.matches(query: 'dosb'), isTrue, reason: 'qualifications too');
   });
 }
