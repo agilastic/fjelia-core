@@ -485,4 +485,56 @@ void main() {
     await desktop.customStatement("UPDATE sync_state SET log_epoch = 'new'");
     expect(await desktop.relayCursor('kim'), 0);
   });
+
+  test(
+    'a row whose reference is not here is left out, the rest comes',
+    () async {
+      await desktop.installSync();
+      final at = DateTime(2026, 11, 1);
+      SyncChange change(String table, Map<String, Object?> row, int seq) =>
+          SyncChange(
+            seq: seq,
+            table: table,
+            key: [row['activity_id']],
+            op: SyncOp.upsert,
+            category: SyncCategory.activities,
+            athleteId: 'self',
+            changedAt: at,
+            row: row,
+          );
+      final taken = await desktop.applySyncChanges([
+        // Its zone definition is health data, not shared here.
+        change('hr_zone_summaries', {
+          'activity_id': 'a1',
+          'definition_id': 'def-not-here',
+          'algorithm_version': 1,
+          'sport': 'running',
+          'start_date': at.millisecondsSinceEpoch ~/ 1000,
+          'elapsed_seconds': 3600.0,
+          'covered_seconds': 3600.0,
+          'zone_seconds_json': '{}',
+          'duplicate': 0,
+          'computed_at': at.millisecondsSinceEpoch ~/ 1000,
+        }, 1),
+        change('activity_titles', {
+          'activity_id': 'a1',
+          'title': 'Hill run',
+          'original_name': 'Run',
+          'edited_at': at.millisecondsSinceEpoch ~/ 1000,
+        }, 2),
+      ], fromDevice: 'phone');
+      expect(taken, greaterThan(0));
+      expect(
+        await desktop.customSelect('SELECT * FROM hr_zone_summaries').get(),
+        isEmpty,
+      );
+      expect(
+        (await desktop
+                .customSelect('SELECT title FROM activity_titles')
+                .getSingle())
+            .read<String>('title'),
+        'Hill run',
+      );
+    },
+  );
 }

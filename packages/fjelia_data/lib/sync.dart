@@ -1043,7 +1043,12 @@ extension SyncStore on AppDatabase {
     if (row.isEmpty) return;
     for (final MapEntry(key: column, value: target) in t.localRefs.entries) {
       if (row.containsKey(column)) {
-        row[column] = await _rowIdFor(target, row[column]);
+        final ref = row[column];
+        row[column] = await _rowIdFor(target, ref);
+        // What it refers to is not here (not shared with this device, a
+        // coach without health data): the row means nothing without it, and
+        // writing it would fail the whole batch, so it is left out.
+        if (ref != null && row[column] == null) return;
       }
     }
     final names = row.keys.map((c) => '"$c"').join(', ');
