@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:fjelia_sync/fjelia_sync.dart';
 import 'package:fjelia_sync/src/identity/crypto.dart';
-import 'package:fjelia_sync/src/identity/link.dart';
 import 'package:test/test.dart';
 
 void main() {
