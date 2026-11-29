@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'dart:io';
 
 import 'crypto.dart';
+import 'device_list.dart' show DeviceList;
+import 'listing.dart';
 import 'person.dart';
 
 /// What a visible push says for an envelope: a chat message, or a coach's
@@ -57,7 +59,7 @@ class RelayClient {
       _call('POST', '/v1/relay/lists', body: signed);
 
   /// [person]'s latest signed list, or null when the relay has none.
-  /// Lists this person in the coach directory with [signed] (a signed
+  /// Makes this coach findable by their code with [signed] (a signed
   /// [CoachListing]); a newer one replaces it.
   /// [photo] goes with it when the listing names its hash; it is served
   /// on its own ([listingPhoto]).
@@ -83,44 +85,47 @@ class RelayClient {
     }
   }
 
-  /// Takes this person out of the coach directory.
+  /// Makes this coach no longer findable by their code.
   Future<void> removeListing() =>
       _call('POST', '/v1/directory/listings/remove', signedIn: true);
-
-  /// An athlete's review of their coach ([signReview]); one per athlete
-  /// and coach, a newer one replaces it.
-  Future<void> postReview(Map<String, Object> signed) =>
-      _call('POST', '/v1/directory/reviews', body: signed, signedIn: true);
-
-  /// What athletes wrote about [coach], newest first.
-  Future<List<Map<String, dynamic>>> reviews(String coach) async {
-    final a = await _call('GET', '/v1/directory/reviews/$coach') as Map;
-    return [
-      for (final r in a['reviews'] as List? ?? const [])
-        if (r is Map) r.cast<String, dynamic>(),
-    ];
-  }
 
   /// Asks Fjelia to check this coach's identity and certificates for the
   /// verified badge.
   Future<void> requestVerification() =>
       _call('POST', '/v1/directory/verification', signedIn: true);
 
-  /// Reports [person]'s listing for a person at Fjelia to look at.
+  /// Reports [person]'s profile for a person at Fjelia to look at.
   Future<void> reportListing(String person, String reason) => _call(
     'POST',
     '/v1/directory/report',
     body: {'person': person, 'reason': reason},
   );
 
-  /// The whole directory, signed listings as their coaches made them; the
-  /// app searches it, so the relay never learns what anyone looks for.
-  Future<List<Map<String, dynamic>>> listings() async {
-    final answer = await _call('GET', '/v1/directory/listings') as Map;
-    return [
-      for (final l in answer['listings'] as List? ?? const [])
-        if (l is Map) l.cast<String, dynamic>(),
-    ];
+  /// The coach whose code is [typed] ([normalCoachCode]): their profile,
+  /// checked against their signed device list and against the code, so the
+  /// relay cannot hand out somebody else. Null when no coach has the code.
+  Future<CoachListing?> coachByCode(String typed) async {
+    final code = normalCoachCode(typed);
+    if (code == null) return null;
+    final signed = await _listingByCode(code);
+    final person = signed == null ? null : CoachListing.read(signed)?.person;
+    if (person == null || coachCode(person) != code) return null;
+    final list = await this.list(person);
+    final devices = list == null
+        ? null
+        : DeviceList.verified(list, person: person);
+    if (devices == null) return null;
+    return CoachListing.verified(signed!, devices.personKey);
+  }
+
+  Future<Map<String, dynamic>?> _listingByCode(String code) async {
+    try {
+      final a = await _call('GET', '/v1/directory/code/$code') as Map;
+      return (a['listing'] as Map).cast<String, dynamic>();
+    } on RelayError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>?> list(String person) async {
