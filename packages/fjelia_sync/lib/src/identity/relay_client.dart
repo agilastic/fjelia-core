@@ -240,7 +240,9 @@ Future<(int, Object?)> _http(
 ) async {
   final request = await _client.openUrl(method, url);
   headers.forEach(request.headers.set);
-  if (body != null) request.write(jsonEncode(body));
+  // UTF-8 bytes: write() would encode as Latin-1 (no charset given) and
+  // fail on €, dashes or emoji in a listing or profile.
+  if (body != null) request.add(utf8.encode(jsonEncode(body)));
   final response = await request.close().timeout(const Duration(seconds: 45));
   final text = await response.transform(utf8.decoder).join();
   return (response.statusCode, text.isEmpty ? null : jsonDecode(text));
