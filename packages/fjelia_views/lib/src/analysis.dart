@@ -274,6 +274,11 @@ Map<int, double> bestOf(Iterable<Map<int, double>> curves) {
   return best;
 }
 
+/// The best ride power per duration this year and last, as of [now]: the
+/// same curve on the phone and the computer.
+Future<PowerCurve> loadPowerCurve(AppDatabase db, {DateTime? now}) =>
+    _powerCurve(db, dayOf(now ?? DateTime.now()));
+
 Future<PowerCurve> _powerCurve(AppDatabase db, DateTime today) async {
   final rides = await rideCurvesSince(db, DateTime(today.year - 1));
   return PowerCurve(

@@ -31,6 +31,13 @@ const rideEffortDistances = [
   ('180K', 180000.0),
 ];
 
+/// A duration of the power curve as its axis shows it: 5 s, 3 min, 1 h.
+String curveDurationLabel(int seconds) => seconds < 60
+    ? '$seconds s'
+    : seconds < 3600
+    ? '${seconds ~/ 60} min'
+    : '${seconds ~/ 3600} h';
+
 /// The durations of the power curve, seconds.
 const powerCurveDurations = [
   5,

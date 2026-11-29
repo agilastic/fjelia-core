@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:fjelia_data/database.dart';
+import 'package:fjelia_core/services/best_efforts.dart' show curveDurationLabel;
 import 'package:fjelia_views/fjelia_views.dart';
 import 'package:test/test.dart';
 
@@ -106,6 +107,16 @@ void main() {
     expect(view.powerCurve.thisYear[1200], 250);
     expect(view.powerCurve.lastYear[1200], 280);
     expect(view.powerCurve.thisYear.containsKey(3600), isFalse);
+    // The phone's card asks for the curve alone: the same numbers.
+    final curve = await loadPowerCurve(db, now: now);
+    expect(curve.thisYear, view.powerCurve.thisYear);
+    expect(curve.lastYear, view.powerCurve.lastYear);
+    expect(
+      [
+        for (final d in [5, 180, 1200, 7200]) curveDurationLabel(d),
+      ],
+      ['5 s', '3 min', '20 min', '2 h'],
+    );
     final week = view.zoneWeeks.firstWhere(
       (w) => w.start == DateTime(2026, 11, 16),
     );
