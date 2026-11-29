@@ -107,7 +107,8 @@ class LinkBook {
   }
 
   /// Ends the link [id] from this side; nothing new passes from now on.
-  Future<CoachLink?> endLink(String id) async {
+  /// [forget]: as the athlete, ask the coach to delete this athlete's data.
+  Future<CoachLink?> endLink(String id, {bool forget = false}) async {
     final me = identity();
     final stored = await db.syncLink(id);
     if (me == null || stored == null) return null;
@@ -116,7 +117,7 @@ class LinkBook {
     final (coachKey, athleteKey) = await _keys(me, link.coach, link.athlete);
     if (coachKey == null || athleteKey == null) return null;
     final next = link.takingEnd(
-      _roundTrip(link.signEnd(me.person)),
+      _roundTrip(link.signEnd(me.person, forget: forget)),
       coachKey: coachKey,
       athleteKey: athleteKey,
     );

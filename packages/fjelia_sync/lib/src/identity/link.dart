@@ -58,6 +58,13 @@ class CoachLink {
   /// When either side ended it; null while it holds.
   final String? ended;
 
+  /// Whether the athlete ended it asking the coach to delete their data:
+  /// part of the athlete's signed end, so nobody else can ask.
+  bool get forgetAsked {
+    final r = end?['end'];
+    return r is Map && r['forget'] == true && r['by'] == athlete;
+  }
+
   /// The signed records, as they travel and are kept.
   final Map<String, Object?> agreement;
   final Map<String, Object?>? sharing, end;
@@ -238,8 +245,14 @@ class CoachLink {
     }
   }
 
-  /// The end of this link, signed by [person] (either side).
-  Map<String, Object> signEnd(KeyPair person, {DateTime? now}) {
+  /// The end of this link, signed by [person] (either side). [forget]:
+  /// the athlete asks the coach to delete their data ([forgetAsked]); only
+  /// the athlete can.
+  Map<String, Object> signEnd(
+    KeyPair person, {
+    bool forget = false,
+    DateTime? now,
+  }) {
     if (person.id != coach && person.id != athlete) {
       throw ArgumentError('not a person of this link');
     }
@@ -248,6 +261,7 @@ class CoachLink {
       'link': id,
       'by': person.id,
       'ended': isoSeconds(now ?? DateTime.now()),
+      'forget': ?(forget && person.id == athlete ? true : null),
     };
     return {'end': r, 'sig': sign(person, r)};
   }

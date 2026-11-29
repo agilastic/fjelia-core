@@ -173,7 +173,9 @@ void main() {
     expect((await mac.book.links()).single.aiAllowed, isTrue);
 
     // The coach ends it from the iPad.
-    expect((await ipad.book.endLink(link.id))!.active, isFalse);
+    final ended = (await ipad.book.endLink(link.id, forget: true))!;
+    // Only an athlete can ask for their data to be deleted.
+    expect((ended.active, ended.forgetAsked), (false, false));
     await ipad.run();
     await ana.run();
     await mac.run();
@@ -544,12 +546,15 @@ void main() {
       expect(await coachCopy().getActivityById('a2'), isNotNull);
       expect(await absences(coachCopy()), isNot(contains('injury')));
 
-      // Once it ended, nothing new passes.
-      await ana.book.endLink(link.id);
+      // Once it ended, nothing new passes; Ana asked Kim to delete her
+      // data, and Kim's side sees that she did (signed by her).
+      await ana.book.endLink(link.id, forget: true);
       await run(ana.db, 'a3');
       await ana.run();
       await mac.run();
       expect(await coachCopy().getActivityById('a3'), isNull);
+      final ended = (await mac.book.links()).single;
+      expect((ended.active, ended.forgetAsked), (false, true));
     },
   );
 
