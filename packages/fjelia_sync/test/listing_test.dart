@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:fjelia_sync/fjelia_sync.dart';
 import 'package:fjelia_sync/src/identity/crypto.dart';
+import 'package:fjelia_sync/src/identity/link.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -155,6 +156,53 @@ void main() {
       matchCoaches(all, const CoachMatchQuery(gender: 'female'), day),
       isEmpty,
     );
+  });
+  test('payments, the badge and the rating; the badge is not the coach\'s', () {
+    final signed = CoachListing(
+      person: kim.id,
+      name: 'Kim',
+      token: 't',
+      payments: const ['paypal', 'transfer'],
+    ).signed(kim);
+    final listed = {
+      ...signed,
+      'verified': true,
+      'rating': {'avg': 4.5, 'count': 2},
+    };
+    final l = CoachListing.read(listed)!;
+    expect(l.payments, ['paypal', 'transfer']);
+    expect((l.fjeliaVerified, l.rating, l.reviews), (true, 4.5, 2));
+    // Signed without them, so still the coach's own.
+    expect(CoachListing.verified(listed, kim.spki), isNotNull);
+    expect(CoachListing.read(signed)!.fjeliaVerified, isFalse);
+  });
+
+  test('a review carries the agreement both signed', () {
+    final ana = KeyPair.generate();
+    final record = CoachLink.record(
+      coach: kim.id,
+      athlete: ana.id,
+      now: DateTime.utc(2026, 9, 1),
+    );
+    final agreement = {
+      'link': record,
+      'athlete_sig': CoachLink.sign(ana, record),
+      'coach_sig': CoachLink.sign(kim, record),
+    };
+    final r = signReview(
+      ana,
+      agreement: agreement,
+      coach: kim.id,
+      stars: 7,
+      text: 'Clear plans, quick answers.',
+    );
+    final body = r['review'] as Map;
+    expect(
+      (body['stars'], body['athlete'], body['coach']),
+      (5, ana.id, kim.id),
+    );
+    expect(body['link'], agreement);
+    expect(r['sig'], isA<String>());
   });
 }
 

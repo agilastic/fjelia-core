@@ -87,6 +87,25 @@ class RelayClient {
   Future<void> removeListing() =>
       _call('POST', '/v1/directory/listings/remove', signedIn: true);
 
+  /// An athlete's review of their coach ([signReview]); one per athlete
+  /// and coach, a newer one replaces it.
+  Future<void> postReview(Map<String, Object> signed) =>
+      _call('POST', '/v1/directory/reviews', body: signed, signedIn: true);
+
+  /// What athletes wrote about [coach], newest first.
+  Future<List<Map<String, dynamic>>> reviews(String coach) async {
+    final a = await _call('GET', '/v1/directory/reviews/$coach') as Map;
+    return [
+      for (final r in a['reviews'] as List? ?? const [])
+        if (r is Map) r.cast<String, dynamic>(),
+    ];
+  }
+
+  /// Asks Fjelia to check this coach's identity and certificates for the
+  /// verified badge.
+  Future<void> requestVerification() =>
+      _call('POST', '/v1/directory/verification', signedIn: true);
+
   /// Reports [person]'s listing for a person at Fjelia to look at.
   Future<void> reportListing(String person, String reason) => _call(
     'POST',

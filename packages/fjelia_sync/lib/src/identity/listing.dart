@@ -32,6 +32,14 @@ const listingFocus = {
   'cycling': ['road', 'gravel', 'mtb', 'cx'],
 };
 
+/// How a coach takes payment, all directly between athlete and coach:
+/// Fjelia handles no money. PayPal (goods and services) and card come with
+/// buyer protection.
+const listingPayments = ['paypal', 'card', 'transfer', 'invoice', 'other'];
+
+/// Methods with buyer protection, recommended to athletes.
+const protectedPayments = {'paypal', 'card'};
+
 const listingServices = [
   'plans',
   'coaching',
@@ -66,6 +74,10 @@ class CoachListing {
     this.currency = 'EUR',
     this.gender = '',
     this.photoSha256,
+    this.payments = const [],
+    this.fjeliaVerified = false,
+    this.rating,
+    this.reviews = 0,
     this.at,
   });
 
@@ -115,6 +127,19 @@ class CoachListing {
 
   /// The photo's SHA-256 (hex): signed here, served on its own.
   final String? photoSha256;
+
+  /// [listingPayments] the coach takes.
+  final List<String> payments;
+
+  /// Set by Fjelia's directory after checking identity and certificates;
+  /// not part of what the coach signs, so no coach can give it to
+  /// themselves.
+  final bool fjeliaVerified;
+
+  /// Average stars from athletes coached at least 8 weeks, and how many
+  /// reviews; from the directory.
+  final double? rating;
+  final int reviews;
   final DateTime? at;
 
   LinkInvite get invite => LinkInvite(coach: person, name: name, token: token);
@@ -153,6 +178,7 @@ class CoachListing {
       'currency': ?(priceFrom == null && priceTo == null ? null : currency),
       'gender': ?text(gender),
       'photo_sha256': ?photoSha256,
+      'payments': ?list(payments),
       'at': isoSeconds(now ?? DateTime.now()),
     };
     return {
@@ -184,6 +210,7 @@ class CoachListing {
       final name = text('name', 80);
       if (name.isEmpty) return null;
       final photo = r['photo_sha256'];
+      final rating = signed['rating'];
       return CoachListing(
         person: r['person'] as String,
         name: name,
@@ -211,6 +238,14 @@ class CoachListing {
             photo is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(photo)
             ? photo
             : null,
+        payments: names(r['payments']),
+        fjeliaVerified: signed['verified'] == true,
+        rating: rating is Map && rating['avg'] is num
+            ? (rating['avg'] as num).toDouble()
+            : null,
+        reviews: rating is Map && rating['count'] is int
+            ? rating['count'] as int
+            : 0,
         at: DateTime.tryParse('${r['at']}'),
       );
     } on Object {
@@ -388,4 +423,63 @@ List<CoachMatch> matchCoaches(
     final c = b.score.compareTo(a.score);
     return c != 0 ? c : order[a]!.compareTo(order[b]!);
   });
+}
+
+/// How long an athlete must have been coached before reviewing the coach.
+const reviewAfter = Duration(days: 56);
+
+const maxReviewText = 500;
+
+/// An athlete's review of their coach: signed by the athlete, with the
+/// agreement both signed, so the directory can check it comes from
+/// someone really coached for at least eight weeks.
+Map<String, Object> signReview(
+  KeyPair athlete, {
+  required Map<String, Object?> agreement,
+  required String coach,
+  required int stars,
+  String text = '',
+  DateTime? now,
+}) {
+  final record = <String, Object>{
+    'v': 1,
+    'coach': coach,
+    'athlete': athlete.id,
+    'stars': stars.clamp(1, 5),
+    'text': ?(text.trim().isEmpty
+        ? null
+        : text.trim().substring(0, text.trim().length.clamp(0, maxReviewText))),
+    'link': agreement,
+    'at': isoSeconds(now ?? DateTime.now()),
+  };
+  return {
+    'review': record,
+    'sig': base64.encode(athlete.sign(utf8.encode(canonicalJson(record)))),
+  };
+}
+
+/// A review as the directory shows it: no athlete id, only since when
+/// they were coached.
+class CoachReview {
+  const CoachReview({
+    required this.stars,
+    required this.text,
+    required this.at,
+    required this.since,
+  });
+  final int stars;
+  final String text;
+  final DateTime at, since;
+
+  static CoachReview? read(Map j) {
+    final stars = j['stars'], at = DateTime.tryParse('${j['at']}');
+    final since = DateTime.tryParse('${j['since']}');
+    if (stars is! int || at == null || since == null) return null;
+    return CoachReview(
+      stars: stars,
+      text: '${j['text'] ?? ''}',
+      at: at,
+      since: since,
+    );
+  }
 }
