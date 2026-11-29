@@ -24,6 +24,7 @@ export 'src/identity/introduce.dart' show PersonSide, personPath;
 export 'src/identity/change_relay.dart' show ChangeRelay;
 export 'src/identity/link.dart';
 export 'src/identity/link_book.dart';
+export 'src/identity/listing.dart';
 export 'src/identity/message_relay.dart';
 export 'src/identity/profile.dart' show Profile, maxProfilePhotoBytes;
 export 'src/identity/person.dart' show PersonIdentity, recoveryLookup;

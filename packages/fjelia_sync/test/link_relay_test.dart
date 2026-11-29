@@ -181,6 +181,49 @@ void main() {
     }
   });
 
+  test('a listed coach: anyone may ask, each asking waits for a yes', () async {
+    final fake = FakeRelay();
+    final kim = await Device.make('Kim', fake);
+    final ana = await Device.make('Ana', fake);
+    final ben = await Device.make('Ben', fake);
+    final eve = await Device.make('Eve', fake);
+    for (final d in [kim, ana, ben, eve]) {
+      await d.run();
+    }
+    final listed = await kim.book.standingInvite('Kim');
+    expect((await kim.book.standingInvite('Kim')).token, listed.token);
+    for (final (d, name) in [(ana, 'Ana'), (ben, 'Ben')]) {
+      await d.book.answer(
+        listed,
+        (await d.client.list(kim.me.personId))!,
+        name: name,
+      );
+      await d.run();
+    }
+    await kim.run();
+    final asked = await kim.book.requests();
+    expect({for (final r in asked) r.name}, {'Ana', 'Ben'});
+    // Each sees the same code as the coach.
+    final anaAsked = asked.firstWhere((r) => r.name == 'Ana');
+    expect(anaAsked.code, listed.code(ana.me.personId));
+    expect(await kim.book.accept(anaAsked.token), isNotNull);
+    await kim.run();
+    await ana.run();
+    expect((await ana.book.links()).single.active, isTrue);
+    expect((await kim.book.requests()).single.name, 'Ben');
+
+    // Unlisted: nobody new gets through; Ben's asking still waits.
+    await kim.book.endStandingInvite();
+    await eve.book.answer(
+      listed,
+      (await eve.client.list(kim.me.personId))!,
+      name: 'Eve',
+    );
+    await eve.run();
+    await kim.run();
+    expect({for (final r in await kim.book.requests()) r.name}, {'Ben'});
+  });
+
   test('an old invitation cannot be answered', () async {
     final fake = FakeRelay();
     final coach = await Device.make('Kim', fake);

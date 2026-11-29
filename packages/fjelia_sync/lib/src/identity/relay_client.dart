@@ -56,6 +56,25 @@ class RelayClient {
       _call('POST', '/v1/relay/lists', body: signed);
 
   /// [person]'s latest signed list, or null when the relay has none.
+  /// Lists this person in the coach directory with [signed] (a signed
+  /// [CoachListing]); a newer one replaces it.
+  Future<void> publishListing(Map<String, Object> signed) =>
+      _call('POST', '/v1/directory/listings', body: signed, signedIn: true);
+
+  /// Takes this person out of the coach directory.
+  Future<void> removeListing() =>
+      _call('POST', '/v1/directory/listings/remove', signedIn: true);
+
+  /// The whole directory, signed listings as their coaches made them; the
+  /// app searches it, so the relay never learns what anyone looks for.
+  Future<List<Map<String, dynamic>>> listings() async {
+    final answer = await _call('GET', '/v1/directory/listings') as Map;
+    return [
+      for (final l in answer['listings'] as List? ?? const [])
+        if (l is Map) l.cast<String, dynamic>(),
+    ];
+  }
+
   Future<Map<String, dynamic>?> list(String person) async {
     try {
       return await _call('GET', '/v1/relay/lists/$person')

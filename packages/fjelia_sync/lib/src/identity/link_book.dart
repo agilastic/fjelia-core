@@ -255,6 +255,52 @@ class LinkBook {
     return invite;
   }
 
+  static const _standingSchema =
+      'CREATE TABLE IF NOT EXISTS coach_standing_invite ('
+      'token TEXT PRIMARY KEY, name TEXT NOT NULL)';
+
+  /// The invitation a coach listed in the directory: any athlete may answer
+  /// it, each answer waiting to be accepted like any other; it holds until
+  /// [endStandingInvite]. The same one each time.
+  Future<LinkInvite> standingInvite(String name) async {
+    final me = identity() ?? (throw StateError('no identity'));
+    await db.customStatement(_standingSchema);
+    final row = await db
+        .customSelect('SELECT token FROM coach_standing_invite')
+        .getSingleOrNull();
+    if (row != null) {
+      await db.customStatement('UPDATE coach_standing_invite SET name = ?', [
+        name,
+      ]);
+      return LinkInvite(
+        coach: me.personId,
+        name: name,
+        token: row.read<String>('token'),
+      );
+    }
+    final invite = LinkInvite.create(coach: me.personId, name: name);
+    await db.customStatement(
+      'INSERT INTO coach_standing_invite (token, name) VALUES (?, ?)',
+      [invite.token, name],
+    );
+    return invite;
+  }
+
+  /// No more answers to the standing invitation (the listing came down);
+  /// those that came already still wait.
+  Future<void> endStandingInvite() async {
+    await db.customStatement(_standingSchema);
+    await db.customStatement('DELETE FROM coach_standing_invite');
+  }
+
+  Future<String?> _standingToken() async {
+    await db.customStatement(_standingSchema);
+    return (await db
+            .customSelect('SELECT token FROM coach_standing_invite')
+            .getSingleOrNull())
+        ?.read<String>('token');
+  }
+
   /// Answers to this person's invitations, waiting to be accepted.
   Future<List<LinkRequest>> requests() async {
     final me = identity();
@@ -317,7 +363,13 @@ class LinkBook {
     if (athlete == null || i.proposal == null || i.answered == null) {
       return null;
     }
-    final invite = LinkInvite(coach: me.personId, name: '', token: i.token);
+    // An answer to the standing invitation is kept as `token.athlete`; its
+    // code is the standing invitation's.
+    final invite = LinkInvite(
+      coach: me.personId,
+      name: '',
+      token: i.token.split('.').first,
+    );
     final record =
         (jsonDecode(i.proposal!) as Map)['link'] as Map<String, dynamic>;
     return LinkRequest(
@@ -387,6 +439,7 @@ class LinkBook {
   /// Whether someone this person does not know yet may write: only while an
   /// invitation is open, and then only to answer it.
   Future<bool> expectsStrangers() async =>
+      await _standingToken() != null ||
       (await db.openSyncInvites()).any((i) => i.answered == null);
 
   /// Takes a link record that came through the relay from [from] (the
@@ -528,11 +581,17 @@ class LinkBook {
   }
 
   Future<bool> _takeRequest(PersonIdentity me, Map r, String from) async {
-    final token = r['token'], name = r['name'];
-    if (token is! String || name is! String) return false;
+    final given = r['token'], name = r['name'];
+    if (given is! String || name is! String) return false;
+    // The standing invitation: a waiting answer of its own per athlete.
+    final standing = given == await _standingToken();
+    final token = standing ? '$given.$from' : given;
+    if (standing) await db.saveSyncInvite(token, DateTime.now());
     final invite = await db.syncInvite(token);
     if (invite == null || invite.done || invite.answered != null) return false;
-    if (DateTime.now().difference(invite.made) > inviteLifetime) return false;
+    if (!standing && DateTime.now().difference(invite.made) > inviteLifetime) {
+      return false;
+    }
     final record = r['link'];
     if (record is! Map || r['list'] is! Map) return false;
     if (record['coach'] != me.personId || record['athlete'] != from) {
