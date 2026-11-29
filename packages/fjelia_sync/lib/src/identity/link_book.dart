@@ -82,6 +82,7 @@ class LinkBook {
     String id,
     Set<SyncCategory> scopes, {
     bool? ai,
+    Set<SyncCategory>? writes,
   }) async {
     final me = identity();
     final stored = await db.syncLink(id);
@@ -90,7 +91,14 @@ class LinkBook {
     }
     final link = await _check(me, stored);
     final next = link?.takingSharing(
-      _roundTrip(link.signSharing(me.person, scopes, ai: ai ?? link.aiAllowed)),
+      _roundTrip(
+        link.signSharing(
+          me.person,
+          scopes,
+          ai: ai ?? link.aiAllowed,
+          writes: writes ?? link.writes,
+        ),
+      ),
       me.person.spki,
     );
     if (next == null) return null;

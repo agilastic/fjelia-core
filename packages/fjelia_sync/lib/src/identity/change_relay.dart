@@ -77,7 +77,10 @@ class ChangeRelay {
         if (page.isEmpty) break;
         var changes = [
           for (final c in page)
-            if (mayReceive(c, link) && !notBack.contains(c.originDevice)) c,
+            if (mayReceive(c, link) &&
+                !notBack.contains(c.originDevice) &&
+                (link.athlete == me.personId || coachMayWrite(c, link)))
+              c,
         ];
         // A page too large for one envelope goes as smaller ones.
         var last = page.last.seq;
@@ -138,7 +141,7 @@ class ChangeRelay {
         continue;
       }
       if (!mayReceive(change, link)) continue;
-      if (athlete == me.personId && change.category != SyncCategory.plan) {
+      if (athlete == me.personId && !coachMayWrite(change, link)) {
         continue;
       }
       changes.add(change);
@@ -160,8 +163,7 @@ class ChangeRelay {
   /// sent back); an assistant coach nothing.
   Set<SyncCategory> _sends(CoachLink link) {
     if (link.athlete == me.personId) return link.scopes;
-    if (link.assistant) return const {};
-    return {if (link.scopes.contains(SyncCategory.plan)) SyncCategory.plan};
+    return link.writes;
   }
 
   /// Origins of changes that came from [person]: through the relay from

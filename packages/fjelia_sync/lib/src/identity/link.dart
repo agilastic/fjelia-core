@@ -73,6 +73,21 @@ class CoachLink {
   /// own choice, off until they sign a sharing that says so.
   bool get aiAllowed => (sharing?['sharing'] as Map?)?['ai'] == true;
 
+  /// What the coach may change, of what is shared: the athlete's choice in
+  /// the signed sharing; until they choose, the plan and their activities'
+  /// titles, sports and strength logs. An assistant coach changes nothing.
+  Set<SyncCategory> get writes {
+    if (assistant) return const {};
+    final named = (sharing?['sharing'] as Map?)?['write'];
+    final chosen = named is List
+        ? _scopes(named) ?? const <SyncCategory>{}
+        : defaultCoachWrites;
+    return {
+      for (final c in chosen)
+        if (scopes.contains(c) && coachWritable.containsKey(c)) c,
+    };
+  }
+
   /// The same for both sides and stable across sharing changes; a new link
   /// after an ended one has a new id.
   String get id => linkId(coach, athlete, since);
@@ -165,11 +180,13 @@ class CoachLink {
   /// The athlete's new sharing, signed with the athlete's person key.
   ///
   /// [ai] lets FjeliaAI analyse the shared data for the coach ([aiAllowed]);
-  /// left out, the sharing says no.
+  /// left out, the sharing says no. [writes]: what the coach may change
+  /// ([CoachLink.writes]); left out, the default.
   Map<String, Object> signSharing(
     KeyPair athleteKey,
     Set<SyncCategory> scopes, {
     bool ai = false,
+    Set<SyncCategory>? writes,
   }) {
     if (athleteKey.id != athlete) throw ArgumentError('not the athlete');
     final r = <String, Object>{
@@ -178,6 +195,12 @@ class CoachLink {
       'version': sharingVersion + 1,
       'scopes': _names(scopes),
       'ai': ?(ai ? true : null),
+      'write': ?(writes == null
+          ? null
+          : [
+              for (final c in SyncCategory.values)
+                if (writes.contains(c) && coachWritable.containsKey(c)) c.name,
+            ]),
       'at': isoSeconds(DateTime.now()),
     };
     return {'sharing': r, 'sig': sign(athleteKey, r)};
@@ -337,6 +360,36 @@ String linkId(String coach, String athlete, String since) => idOf(
 /// athlete only while the plan is shared.
 bool mayReceive(SyncChange change, CoachLink link) =>
     link.active && link.scopes.contains(change.category);
+
+/// What a coach may ever change, by area: the plan whole; of activities
+/// only titles, sports and strength logs; of health only zones and
+/// thresholds. Never a recording, a measurement or a deletion.
+const coachWritable = <SyncCategory, Set<String>?>{
+  SyncCategory.plan: null,
+  SyncCategory.activities: {
+    'activity_titles',
+    'activity_sports',
+    'strength_activity_logs',
+    'strength_performed_exercises',
+    'strength_performed_sets',
+  },
+  SyncCategory.health: {
+    'hr_zone_definitions',
+    'threshold_records',
+    'athlete_thresholds',
+  },
+};
+
+/// What a coach may change until the athlete chooses.
+const defaultCoachWrites = {SyncCategory.plan, SyncCategory.activities};
+
+/// Whether [change] is one the coach of [link] may make to the athlete's
+/// data.
+bool coachMayWrite(SyncChange change, CoachLink link) {
+  if (!link.active || !link.writes.contains(change.category)) return false;
+  final tables = coachWritable[change.category];
+  return tables == null || tables.contains(change.table);
+}
 
 /// What a coach sends an athlete to start a link from afar, however they
 /// like (a message, an email): who the coach is and a one-time token. The

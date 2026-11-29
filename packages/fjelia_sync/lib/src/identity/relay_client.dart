@@ -271,8 +271,11 @@ Future<(int, Object?)> _http(
     // new connection. The relay takes the same request twice without harm.
     final closed = switch (e) {
       HttpException(:final message) => message.contains('Connection closed'),
-      SocketException(:final osError) =>
-        const {32, 54, 104}.contains(osError?.errorCode),
+      SocketException(:final osError) => const {
+        32,
+        54,
+        104,
+      }.contains(osError?.errorCode),
       _ => false,
     };
     if (!closed) rethrow;

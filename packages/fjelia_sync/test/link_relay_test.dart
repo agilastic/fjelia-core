@@ -471,6 +471,38 @@ void main() {
       await ana.run();
       expect(await ana.db.getActivityById('kim-made'), isNull);
 
+      // Kim may correct the title of Ana's run (activities may change by
+      // default); once Ana keeps her activities to herself, not any more.
+      Future<void> title(String text) => coachCopy()
+          .into(coachCopy().activityTitles)
+          .insertOnConflictUpdate(
+            ActivityTitlesCompanion.insert(
+              activityId: 'a1',
+              title: text,
+              originalName: 'a1',
+              editedAt: DateTime.now(),
+            ),
+          );
+      Future<String?> anasTitle() async => (await (ana.db.select(
+        ana.db.activityTitles,
+      )..where((t) => t.activityId.equals('a1'))).getSingleOrNull())?.title;
+      await title('Hill repeats');
+      await mac.run();
+      await ana.run();
+      expect(await anasTitle(), 'Hill repeats');
+      await ana.book.changeSharing(
+        link.id,
+        {...defaultLinkScopes},
+        writes: {SyncCategory.plan},
+      );
+      await ana.run();
+      await mac.run();
+      expect((await mac.book.links()).single.writes, {SyncCategory.plan});
+      await title('Something else');
+      await mac.run();
+      await ana.run();
+      expect(await anasTitle(), 'Hill repeats');
+
       // Ana keeps her plan to herself from now on.
       await ana.book.changeSharing(link.id, {SyncCategory.activities});
       await run(ana.db, 'a2');
