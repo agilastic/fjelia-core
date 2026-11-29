@@ -145,13 +145,18 @@ class RelayClient {
   /// Wakes this device with a silent push (no content) when an envelope
   /// waits for it: its APNs [token] and [environment] (`production` or
   /// `sandbox`); an empty token stops it.
+  ///
+  /// [unread]: how many messages this device has not read, so a "new
+  /// message" push can show the right number on the app icon while the app
+  /// cannot (swiped away).
   Future<void> registerWake(
     String token, {
     String environment = 'production',
+    int? unread,
   }) => _call(
     'POST',
     '/v1/relay/wake',
-    body: {'token': token, 'environment': environment},
+    body: {'token': token, 'environment': environment, 'unread': ?unread},
     signedIn: true,
   );
 
