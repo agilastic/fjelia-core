@@ -265,10 +265,17 @@ Future<(int, Object?)> _http(
 ) async {
   try {
     return await _once(method, url, body, headers);
-  } on HttpException catch (e) {
-    // A connection the network or the proxy closed under us: once more on
-    // a new one. The relay takes the same request twice without harm.
-    if (!e.message.contains('Connection closed')) rethrow;
+  } on IOException catch (e) {
+    // A kept connection the relay or the proxy closed under us (after long
+    // work that kept the idle timer from closing it first): once more, on a
+    // new connection. The relay takes the same request twice without harm.
+    final closed = switch (e) {
+      HttpException(:final message) => message.contains('Connection closed'),
+      SocketException(:final osError) =>
+        const {32, 54, 104}.contains(osError?.errorCode),
+      _ => false,
+    };
+    if (!closed) rethrow;
     return _once(method, url, body, headers);
   }
 }
