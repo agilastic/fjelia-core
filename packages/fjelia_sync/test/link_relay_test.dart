@@ -197,6 +197,7 @@ void main() {
         listed,
         (await d.client.list(kim.me.personId))!,
         name: name,
+        note: name == 'Ana' ? 'First 70.3 in June' : '',
       );
       await d.run();
     }
@@ -205,6 +206,8 @@ void main() {
     expect({for (final r in asked) r.name}, {'Ana', 'Ben'});
     // Each sees the same code as the coach.
     final anaAsked = asked.firstWhere((r) => r.name == 'Ana');
+    expect(anaAsked.note, 'First 70.3 in June');
+    expect(asked.firstWhere((r) => r.name == 'Ben').note, isEmpty);
     expect(anaAsked.code, listed.code(ana.me.personId));
     expect(await kim.book.accept(anaAsked.token), isNotNull);
     await kim.run();

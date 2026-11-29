@@ -161,9 +161,7 @@ class ChangeRelay {
   Set<SyncCategory> _sends(CoachLink link) {
     if (link.athlete == me.personId) return link.scopes;
     if (link.assistant) return const {};
-    return {
-      if (link.scopes.contains(SyncCategory.plan)) SyncCategory.plan,
-    };
+    return {if (link.scopes.contains(SyncCategory.plan)) SyncCategory.plan};
   }
 
   /// Origins of changes that came from [person]: through the relay from

@@ -25,6 +25,9 @@ import 'link.dart';
 import 'person.dart';
 import 'profile.dart';
 
+/// How much an athlete may write with a request.
+const maxRequestNote = 500;
+
 /// An answer to one of this coach's invitations, waiting to be accepted.
 class LinkRequest {
   const LinkRequest({
@@ -34,6 +37,7 @@ class LinkRequest {
     required this.code,
     required this.scopes,
     required this.answered,
+    this.note = '',
   });
 
   final String token, athlete, name;
@@ -44,6 +48,10 @@ class LinkRequest {
   /// What the athlete offers to share.
   final Set<SyncCategory> scopes;
   final DateTime answered;
+
+  /// What the athlete wrote with it (their goal, their experience); empty
+  /// without.
+  final String note;
 }
 
 class LinkBook {
@@ -82,9 +90,7 @@ class LinkBook {
     }
     final link = await _check(me, stored);
     final next = link?.takingSharing(
-      _roundTrip(
-        link.signSharing(me.person, scopes, ai: ai ?? link.aiAllowed),
-      ),
+      _roundTrip(link.signSharing(me.person, scopes, ai: ai ?? link.aiAllowed)),
       me.person.spki,
     );
     if (next == null) return null;
@@ -370,8 +376,8 @@ class LinkBook {
       name: '',
       token: i.token.split('.').first,
     );
-    final record =
-        (jsonDecode(i.proposal!) as Map)['link'] as Map<String, dynamic>;
+    final proposal = jsonDecode(i.proposal!) as Map;
+    final record = proposal['link'] as Map<String, dynamic>;
     return LinkRequest(
       token: i.token,
       athlete: athlete,
@@ -382,6 +388,7 @@ class LinkBook {
           ?SyncCategory.values.asNameMap()[n],
       },
       answered: i.answered!,
+      note: proposal['note'] as String? ?? '',
     );
   }
 
@@ -396,9 +403,11 @@ class LinkBook {
     Map<String, dynamic> coachList, {
     required String name,
     Set<SyncCategory> scopes = defaultLinkScopes,
+    String note = '',
   }) async {
     final me = identity() ?? (throw StateError('no identity'));
     if (invite.coach == me.personId) return null;
+    final said = note.trim();
     final list = DeviceList.verified(coachList, person: invite.coach);
     if (list == null) return null;
     final known = (await db.people())
@@ -428,6 +437,9 @@ class LinkBook {
           'athlete_sig': CoachLink.sign(me.person, record),
           'name': name,
           'list': me.signedList,
+          'note': ?(said.isEmpty
+              ? null
+              : said.substring(0, said.length.clamp(0, maxRequestNote))),
         },
       },
     );
@@ -610,11 +622,16 @@ class LinkBook {
     );
     if (!signed) return false;
     final clean = name.trim();
+    final note = r['note'] is String ? (r['note'] as String).trim() : '';
     return db.answerSyncInvite(
       token,
       athlete: from,
       name: clean.isEmpty || clean.length > 80 ? 'Unknown' : clean,
-      proposal: jsonEncode({'link': record, 'athlete_sig': sig}),
+      proposal: jsonEncode({
+        'link': record,
+        'athlete_sig': sig,
+        if (note.isNotEmpty && note.length <= maxRequestNote) 'note': note,
+      }),
       list: jsonEncode(r['list']),
     );
   }

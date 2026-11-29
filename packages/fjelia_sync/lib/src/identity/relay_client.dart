@@ -61,15 +61,16 @@ class RelayClient {
   /// [CoachListing]); a newer one replaces it.
   /// [photo] goes with it when the listing names its hash; it is served
   /// on its own ([listingPhoto]).
-  Future<void> publishListing(
-    Map<String, Object> signed, {
-    Uint8List? photo,
-  }) => _call(
-    'POST',
-    '/v1/directory/listings',
-    body: {...signed, 'photo': ?(photo == null ? null : base64.encode(photo))},
-    signedIn: true,
-  );
+  Future<void> publishListing(Map<String, Object> signed, {Uint8List? photo}) =>
+      _call(
+        'POST',
+        '/v1/directory/listings',
+        body: {
+          ...signed,
+          'photo': ?(photo == null ? null : base64.encode(photo)),
+        },
+        signedIn: true,
+      );
 
   /// [person]'s listing photo, or null without one.
   Future<Uint8List?> listingPhoto(String person) async {
