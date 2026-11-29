@@ -50,17 +50,20 @@ class MessageRelay {
   /// [receiveWait] is HTTP long-polling for the final receive ([Duration.zero]
   /// returns at once). With [receive] false only what waits here goes out:
   /// for an app whose [listen] loop does the receiving meanwhile, so a
-  /// message written now goes out now, not after the poll.
+  /// message written now goes out now, not after the poll. With [data]
+  /// false the training data of the change log waits (for an app that sends
+  /// it after its sync); asks for recordings and their answers still go.
   Future<int> run({
     Duration receiveWait = Duration.zero,
     bool receive = true,
+    bool data = true,
   }) async {
     _lists.clear(); // a person's devices may have changed since
     await _uploadListIfNew();
     await relay.signIn(me);
     await send();
     await sendLinks();
-    await sendChanges();
+    await sendChanges(data: data);
     return receive ? this.receive(wait: receiveWait) : 0;
   }
 
@@ -86,43 +89,44 @@ class MessageRelay {
     await store.write(_uploaded, mark);
   }
 
-  /// What each link shares that the other person does not have yet.
-  Future<int> sendChanges() async {
+  /// What each link shares that the other person does not have yet
+  /// ([data] false: only asks for recordings and their answers).
+  Future<int> sendChanges({bool data = true}) async {
     final relayed = changes;
     if (relayed == null) return 0;
     var seq = DateTime.now().millisecondsSinceEpoch;
-    return relayed.sendAll(
-      devicesOf: devicesOf,
-      send: (people, payload) async {
-        final recipients = <Recipient>[
-          for (final person in people)
-            for (final d in (await devicesOf(person))?.devices ?? const [])
-              if (d.id != me.deviceId) (device: d.id, encKey: d.encKey),
-        ];
-        if (recipients.isEmpty) return;
-        // Sealed in an isolate of its own: a first share is pages of
-        // 100 KB, and encrypting them here would stall the app's frames.
-        final sealed = await _sealApart(
-          senderSign: me.deviceSign,
-          person: me.personId,
-          seq: seq++,
-          payload: payload,
-          recipients: recipients,
-        );
-        // A coach's change to an athlete's plan rings the athlete; the
-        // athlete's own data never does.
-        final athlete = switch (payload) {
-          {'changes': {'athlete': final String a}} => a,
-          _ => null,
-        };
-        await relay.send(
-          sealed,
-          alert: athlete != null && athlete != me.personId
-              ? RelayAlert.plan
-              : RelayAlert.none,
-        );
-      },
-    );
+    Future<void> sendOne(Set<String> people, Object payload) async {
+      final recipients = <Recipient>[
+        for (final person in people)
+          for (final d in (await devicesOf(person))?.devices ?? const [])
+            if (d.id != me.deviceId) (device: d.id, encKey: d.encKey),
+      ];
+      if (recipients.isEmpty) return;
+      // Sealed in an isolate of its own: a first share is pages of
+      // 100 KB, and encrypting them here would stall the app's frames.
+      final sealed = await _sealApart(
+        senderSign: me.deviceSign,
+        person: me.personId,
+        seq: seq++,
+        payload: payload,
+        recipients: recipients,
+      );
+      // A coach's change to an athlete's plan rings the athlete; the
+      // athlete's own data never does.
+      final athlete = switch (payload) {
+        {'changes': {'athlete': final String a}} => a,
+        _ => null,
+      };
+      await relay.send(
+        sealed,
+        alert: athlete != null && athlete != me.personId
+            ? RelayAlert.plan
+            : RelayAlert.none,
+      );
+    }
+
+    await relayed.sendWants(sendOne);
+    return relayed.sendAll(devicesOf: devicesOf, send: sendOne, data: data);
   }
 
   /// Link records (invitations answered, agreements, sharing, ends) to
@@ -301,6 +305,9 @@ class MessageRelay {
       return await links?.take(record, person) ?? false ? 1 : 0;
     }
     if (!known) return 0;
+    if (payload case {'want': final Map w}) {
+      return await changes?.takeWant(w, person) ?? false ? 1 : 0;
+    }
     if (payload case {'changes': final Map c}) {
       final from = envelope['from'];
       return from is String ? await changes?.take(c, person, from) ?? 0 : 0;

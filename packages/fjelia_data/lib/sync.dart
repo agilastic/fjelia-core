@@ -1051,6 +1051,8 @@ extension SyncStore on AppDatabase {
         if (ref != null && row[column] == null) return;
       }
     }
+    // A coach gets summaries ([coachLeavesOut]): an update with what was
+    // left out keeps what is here (only the given columns are set).
     final names = row.keys.map((c) => '"$c"').join(', ');
     final marks = List.filled(row.length, '?').join(', ');
     if (!t.hasSyncId) {
@@ -1086,3 +1088,14 @@ extension SyncStore on AppDatabase {
     );
   }
 }
+
+/// What a coach does not get with an athlete's data until they ask for it:
+/// the recordings (samples and the route). The summary (duration, distance,
+/// heart rate, load, zones) is enough to coach; a recording comes when the
+/// coach opens it.
+const coachLeavesOut = <String, Set<String>>{
+  'activity_records': {'metrics_json', 'gpx_json'},
+};
+
+/// Tables a coach gets only when asking ([coachLeavesOut] for whole rows).
+const coachOnRequest = {'dfa_alpha1_results'};

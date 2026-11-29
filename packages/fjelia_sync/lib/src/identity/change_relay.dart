@@ -17,7 +17,9 @@ import 'package:fjelia_core/services/sync/sync_change.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/plan_news.dart';
-import 'package:fjelia_data/sync.dart' show SyncStore;
+import 'package:fjelia_data/relay_wants.dart';
+import 'package:fjelia_data/sync.dart'
+    show SyncStore, coachLeavesOut, coachOnRequest;
 
 import 'device_list.dart';
 import 'link.dart';
@@ -56,6 +58,7 @@ class ChangeRelay {
   Future<int> sendAll({
     required Future<DeviceList?> Function(String person) devicesOf,
     required Future<void> Function(Set<String> people, Object payload) send,
+    bool data = true,
   }) async {
     var sent = 0;
     for (final link in await book.links()) {
@@ -67,7 +70,11 @@ class ChangeRelay {
       final notBack = await _originsOf(other, theirs);
       final categories = _sends(link);
       if (categories.isEmpty) continue;
-      while (true) {
+      // To a coach: summaries, recordings when asked ([coachLeavesOut]).
+      final toCoach = link.athlete == me.personId;
+      // A first share goes over several runs, not in one long burst.
+      var pages = data ? 0 : maxPagesPerRun;
+      while (pages++ < maxPagesPerRun) {
         final after = await db.relayCursor(other);
         final page = await db.syncChangesSince(
           after,
@@ -79,8 +86,9 @@ class ChangeRelay {
           for (final c in page)
             if (mayReceive(c, link) &&
                 !notBack.contains(c.originDevice) &&
-                (link.athlete == me.personId || coachMayWrite(c, link)))
-              c,
+                (link.athlete == me.personId || coachMayWrite(c, link)) &&
+                !(toCoach && coachOnRequest.contains(c.table)))
+              toCoach ? summaryOf(c) : c,
         ];
         // A page too large for one envelope goes as smaller ones.
         var last = page.last.seq;
@@ -107,8 +115,114 @@ class ChangeRelay {
         }
         await db.setRelayCursor(other, last);
       }
+      if (toCoach) sent += await _answerWants(db, link, other, send);
     }
     return sent;
+  }
+
+  /// The recordings [coach] asked for, whole, a few per envelope.
+  Future<int> _answerWants(
+    AppDatabase db,
+    CoachLink link,
+    String coach,
+    Future<void> Function(Set<String> people, Object payload) send,
+  ) async {
+    final wanted = await db.wantsIn(coach);
+    var sent = 0;
+    for (var i = 0; i < wanted.length; i += 3) {
+      final ids = wanted.sublist(i, (i + 3).clamp(0, wanted.length));
+      final changes = [
+        for (final table in ['activity_records', 'dfa_alpha1_results'])
+          ...await db.syncChangesFor(table, ids),
+      ];
+      final shared = [
+        for (final c in changes)
+          if (mayReceive(c, link)) c,
+      ];
+      if (shared.isNotEmpty) {
+        await send(
+          {coach},
+          {
+            'changes': {
+              'athlete': link.athlete,
+              'epoch': await db.syncLogEpoch(),
+              'changes': [for (final c in shared) c.toJson()],
+            },
+          },
+        );
+        sent += shared.length;
+      }
+      await db.wantsAnswered(coach, ids);
+    }
+    return sent;
+  }
+
+  /// This coach's asks for recordings, to each athlete.
+  Future<void> sendWants(
+    Future<void> Function(Set<String> people, Object payload) send,
+  ) async {
+    for (final MapEntry(key: athlete, value: ids)
+        in (await book.db.wantsOut()).entries) {
+      final link = (await book.links())
+          .where(
+            (l) => l.active && l.athlete == athlete && l.coach == me.personId,
+          )
+          .firstOrNull;
+      if (link != null) {
+        await send(
+          {athlete},
+          {
+            'want': {'athlete': athlete, 'activities': ids},
+          },
+        );
+      }
+      await book.db.wantsSent(athlete, ids);
+    }
+  }
+
+  /// A coach's ask for recordings of this athlete: answered with the next
+  /// run, when the link holds and shares activities.
+  Future<bool> takeWant(Map want, String from) async {
+    final ids = want['activities'];
+    if (want['athlete'] != me.personId || ids is! List) return false;
+    final link = (await book.links())
+        .where((l) => l.active && l.athlete == me.personId && l.coach == from)
+        .firstOrNull;
+    final db = databaseOf(me.personId);
+    if (link == null ||
+        db == null ||
+        !link.scopes.contains(SyncCategory.activities)) {
+      return false;
+    }
+    await db.wantedBy(from, [
+      for (final id in ids.take(50))
+        if (id is String) id,
+    ]);
+    return true;
+  }
+
+  /// At most this many pages a run per link: a first share spreads out.
+  static const maxPagesPerRun = 10;
+
+  /// [c] as a coach gets it: without the recordings ([coachLeavesOut]).
+  static SyncChange summaryOf(SyncChange c) {
+    final out = coachLeavesOut[c.table];
+    final row = c.row;
+    if (out == null || row == null) return c;
+    return SyncChange(
+      seq: c.seq,
+      table: c.table,
+      key: c.key,
+      op: c.op,
+      category: c.category,
+      athleteId: c.athleteId,
+      changedAt: c.changedAt,
+      originDevice: c.originDevice,
+      row: {
+        for (final e in row.entries)
+          if (!out.contains(e.key)) e.key: e.value,
+      },
+    );
   }
 
   /// Changes from [from] (the envelope's person, already checked) sent by

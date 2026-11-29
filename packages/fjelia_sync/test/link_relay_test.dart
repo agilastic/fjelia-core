@@ -1,9 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
+import 'package:fjelia_data/relay_wants.dart';
 import 'package:fjelia_data/plan_news.dart';
 import 'package:fjelia_data/messages.dart';
 import 'package:fjelia_data/sync.dart';
@@ -408,6 +409,37 @@ void main() {
         (await coachCopy().relayTimes(ana.me.personId)).received,
         isNotNull,
       );
+
+      // A recording reaches Kim only when Kim asks for it: the summary
+      // first, the samples and the route when opened.
+      await ana.db
+          .into(ana.db.activityRecords)
+          .insert(
+            ActivityRecordsCompanion.insert(
+              activityId: 'a9',
+              name: 'Long run',
+              type: 'running',
+              startDate: day,
+              durationSeconds: 7200,
+              metricsJson: const Value('{"hr":[120,130]}'),
+              gpxJson: const Value('[[47.1,11.2]]'),
+            ),
+          );
+      await ana.run();
+      await mac.run();
+      final summary = (await coachCopy().getActivityById('a9'))!;
+      expect(summary.durationSeconds, 7200);
+      expect(summary.metricsJson, isNull);
+      expect(summary.gpxJson, isNull);
+      await mac.book.db.wantRecording(ana.me.personId, 'a9');
+      await mac.run();
+      await ana.run(); // takes the ask
+      await ana.run(); // answers it
+      await mac.run();
+      final whole = (await coachCopy().getActivityById('a9'))!;
+      expect(whole.metricsJson, '{"hr":[120,130]}');
+      expect(whole.gpxJson, '[[47.1,11.2]]');
+      expect(await ana.db.wantsIn(mac.me.personId), isEmpty);
 
       // Kim plans a camp for her; it reaches Ana, and nothing comes back.
       await away(coachCopy(), 'camp');
