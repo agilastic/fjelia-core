@@ -394,10 +394,13 @@ void main() {
       ];
       AppDatabase coachCopy() => mac.athleteDbs[ana.me.personId]!;
 
-      // Ana's run and her week off reach Kim's copy of her data.
+      // Ana's run and her week off reach Kim's copy of her data, and her
+      // own data never rings anyone as a plan change.
       await run(ana.db, 'a1');
       await away(ana.db, 'vacation');
+      final quiet = fake.planAlerts;
       await ana.run();
+      expect(fake.planAlerts, quiet);
       await mac.run();
       expect(await coachCopy().getActivityById('a1'), isNotNull);
       expect(await absences(coachCopy()), ['vacation']);

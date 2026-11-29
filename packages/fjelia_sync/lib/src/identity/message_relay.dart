@@ -4,6 +4,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 import 'package:fjelia_data/database.dart';
@@ -12,6 +13,7 @@ import 'package:fjelia_data/messages.dart';
 import '../identity.dart' show SecretStore;
 import 'device_list.dart';
 import 'change_relay.dart';
+import 'crypto.dart' show KeyPair;
 import 'envelope.dart';
 import 'link_book.dart';
 import 'person.dart';
@@ -98,16 +100,24 @@ class MessageRelay {
               if (d.id != me.deviceId) (device: d.id, encKey: d.encKey),
         ];
         if (recipients.isEmpty) return;
+        // Sealed in an isolate of its own: a first share is pages of
+        // 100 KB, and encrypting them here would stall the app's frames.
+        final sealed = await _sealApart(
+          senderSign: me.deviceSign,
+          person: me.personId,
+          seq: seq++,
+          payload: payload,
+          recipients: recipients,
+        );
+        // A coach's change to an athlete's plan rings the athlete; the
+        // athlete's own data never does.
+        final athlete = switch (payload) {
+          {'changes': {'athlete': final String a}} => a,
+          _ => null,
+        };
         await relay.send(
-          sealEnvelope(
-            senderSign: me.deviceSign,
-            person: me.personId,
-            seq: seq++,
-            payload: payload,
-            recipients: recipients,
-          ),
-          // A coach's change to an athlete's plan rings the athlete.
-          alert: payload is Map && payload['athlete'] != me.personId
+          sealed,
+          alert: athlete != null && athlete != me.personId
               ? RelayAlert.plan
               : RelayAlert.none,
         );
@@ -358,3 +368,21 @@ class MessageRelay {
     }
   }
 }
+
+/// [sealEnvelope] in an isolate of its own. Top level, so the closure
+/// carries only these values to it (not the caller's pending futures).
+Future<Map<String, Object>> _sealApart({
+  required KeyPair senderSign,
+  required String person,
+  required int seq,
+  required Object payload,
+  required List<Recipient> recipients,
+}) => Isolate.run(
+  () => sealEnvelope(
+    senderSign: senderSign,
+    person: person,
+    seq: seq,
+    payload: payload,
+    recipients: recipients,
+  ),
+);
