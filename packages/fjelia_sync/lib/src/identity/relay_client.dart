@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:io';
 
 import 'crypto.dart';
@@ -58,8 +59,28 @@ class RelayClient {
   /// [person]'s latest signed list, or null when the relay has none.
   /// Lists this person in the coach directory with [signed] (a signed
   /// [CoachListing]); a newer one replaces it.
-  Future<void> publishListing(Map<String, Object> signed) =>
-      _call('POST', '/v1/directory/listings', body: signed, signedIn: true);
+  /// [photo] goes with it when the listing names its hash; it is served
+  /// on its own ([listingPhoto]).
+  Future<void> publishListing(
+    Map<String, Object> signed, {
+    Uint8List? photo,
+  }) => _call(
+    'POST',
+    '/v1/directory/listings',
+    body: {...signed, 'photo': ?(photo == null ? null : base64.encode(photo))},
+    signedIn: true,
+  );
+
+  /// [person]'s listing photo, or null without one.
+  Future<Uint8List?> listingPhoto(String person) async {
+    try {
+      final a = await _call('GET', '/v1/directory/photos/$person') as Map;
+      return base64.decode(a['photo'] as String);
+    } on RelayError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
 
   /// Takes this person out of the coach directory.
   Future<void> removeListing() =>
