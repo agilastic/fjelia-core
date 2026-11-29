@@ -65,6 +65,13 @@ class RelayClient {
   Future<void> removeListing() =>
       _call('POST', '/v1/directory/listings/remove', signedIn: true);
 
+  /// Reports [person]'s listing for a person at Fjelia to look at.
+  Future<void> reportListing(String person, String reason) => _call(
+    'POST',
+    '/v1/directory/report',
+    body: {'person': person, 'reason': reason},
+  );
+
   /// The whole directory, signed listings as their coaches made them; the
   /// app searches it, so the relay never learns what anyone looks for.
   Future<List<Map<String, dynamic>>> listings() async {
