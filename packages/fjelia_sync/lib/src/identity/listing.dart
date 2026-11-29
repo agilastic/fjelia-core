@@ -460,8 +460,8 @@ Map<String, Object> signReview(
 
 /// A review as the directory shows it: no athlete id, only since when
 /// they were coached.
-class CoachReview {
-  const CoachReview({
+class ListingReview {
+  const ListingReview({
     required this.stars,
     required this.text,
     required this.at,
@@ -471,11 +471,11 @@ class CoachReview {
   final String text;
   final DateTime at, since;
 
-  static CoachReview? read(Map j) {
+  static ListingReview? read(Map j) {
     final stars = j['stars'], at = DateTime.tryParse('${j['at']}');
     final since = DateTime.tryParse('${j['since']}');
     if (stars is! int || at == null || since == null) return null;
-    return CoachReview(
+    return ListingReview(
       stars: stars,
       text: '${j['text'] ?? ''}',
       at: at,
