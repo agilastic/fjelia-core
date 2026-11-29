@@ -28,6 +28,7 @@ export 'src/diary.dart';
 export 'src/ecg.dart';
 export 'src/fuel.dart';
 export 'src/gear.dart';
+export 'src/blood_pressure_days.dart';
 export 'src/health.dart';
 export 'src/insights.dart';
 export 'src/lab_tests.dart';

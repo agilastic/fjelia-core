@@ -317,6 +317,43 @@ class BodyBatteryReport {
     this.drained,
   });
 
+  /// The curve as Fjelia stores it (`[[timestampMs, level], …]`, in the
+  /// wellness records); null when it holds no reading.
+  static BodyBatteryReport? fromStored(
+    DateTime date,
+    String json, {
+    int? charged,
+    int? drained,
+  }) {
+    final samples = <BodyBatterySample>[];
+    try {
+      for (final e in jsonDecode(json) as List) {
+        if (e is! List || e.length < 2) continue;
+        final v = (e[1] as num).toDouble();
+        if (v < 0 || v > 100) continue;
+        samples.add(
+          BodyBatterySample(
+            DateTime.fromMillisecondsSinceEpoch(
+              (e[0] as num).toInt(),
+              isUtc: true,
+            ),
+            v.round(),
+          ),
+        );
+      }
+    } on Object {
+      return null;
+    }
+    if (samples.isEmpty) return null;
+    samples.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    return BodyBatteryReport(
+      date: date,
+      samples: samples,
+      charged: charged,
+      drained: drained,
+    );
+  }
+
   /// Parses `bodyBatteryValuesArray` entries `[timestampMs, status, level, …]`.
   factory BodyBatteryReport.fromGarminJson(Map<String, dynamic> json) {
     final samples = <BodyBatterySample>[];

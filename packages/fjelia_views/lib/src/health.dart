@@ -1,7 +1,12 @@
 import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/readiness.dart';
 import 'package:fjelia_data/database.dart';
+import 'package:fjelia_core/models/garmin_data.dart'
+    show BodyBatteryReport, SleepData;
+import 'package:fjelia_core/services/score_calculator.dart';
 import 'package:fjelia_core/utils/days.dart';
+
+import 'blood_pressure_days.dart';
 
 /// A value per day, oldest first.
 typedef DailySeries = List<(DateTime, double)>;
@@ -83,6 +88,75 @@ class EcgItem {
 }
 
 /// Everything the Health screen shows.
+/// The energy curve of the newest day that has one (Garmin Body Battery).
+class EnergyDay {
+  const EnergyDay({
+    required this.date,
+    required this.samples,
+    this.charged,
+    this.drained,
+  });
+  final DateTime date;
+
+  /// Local time and level 0–100, oldest first.
+  final List<(DateTime, int)> samples;
+  final int? charged, drained;
+  int get current => samples.last.$2;
+}
+
+/// The newest scale reading with everything the scale measured.
+class BodyComposition {
+  const BodyComposition({
+    required this.at,
+    this.bmi,
+    this.bodyWater,
+    this.muscleMass,
+    this.boneMass,
+    this.visceralFat,
+    this.protein,
+    this.bodyAge,
+    this.bmr,
+    this.leanBodyMass,
+  });
+  final DateTime at;
+
+  /// kg for masses, % for water and protein, kcal for the BMR, years for
+  /// body age, the scale's index for visceral fat.
+  final double? bmi, bodyWater, muscleMass, boneMass, visceralFat;
+  final double? protein, bodyAge, bmr, leanBodyMass;
+}
+
+/// Blood pressure through the day over the last weeks: the average by hour
+/// of the day, and how far it falls at night.
+class BloodPressureRhythm {
+  const BloodPressureRhythm({required this.byHour, this.nightDip});
+
+  /// Hour of the day (0–23), average systolic and diastolic.
+  final List<(int, double, double)> byHour;
+
+  /// The night's systolic below the day's, in percent, averaged over the
+  /// days measured both by day and by night; more than 10 is healthy.
+  final double? nightDip;
+}
+
+/// Last night against the sleep needed, scored as on the phone.
+class SleepNeed {
+  const SleepNeed({
+    required this.date,
+    required this.slept,
+    required this.need,
+    required this.score,
+    required this.deepPercent,
+  });
+  final DateTime date;
+  final Duration slept, need;
+  final double score, deepPercent;
+
+  /// Slept as a share of the need, in percent.
+  int get performance =>
+      (slept.inMinutes / need.inMinutes * 100).round().clamp(0, 999);
+}
+
 class HealthView {
   const HealthView({
     required this.days,
@@ -97,7 +171,16 @@ class HealthView {
     required this.bloodPressure,
     required this.readiness,
     required this.ecg,
+    this.energy,
+    this.body,
+    this.rhythm,
+    this.sleepNeed,
   });
+
+  final EnergyDay? energy;
+  final BodyComposition? body;
+  final BloodPressureRhythm? rhythm;
+  final SleepNeed? sleepNeed;
 
   final int days;
   final HealthMetric hrv;
@@ -119,6 +202,8 @@ class HealthView {
   final List<EcgItem> ecg;
 
   bool get isEmpty =>
+      energy == null &&
+      body == null &&
       hrv.isEmpty &&
       restingHr.isEmpty &&
       sleepHours.isEmpty &&
@@ -197,6 +282,61 @@ Future<HealthView> loadHealth(
       readiness[dayOf(r.date.toLocal())] = level;
     }
   }
+  // Energy: the newest of the last three days with a curve.
+  EnergyDay? energy;
+  for (final w
+      in await (db.select(db.wellnessRecords)
+            ..where(
+              (t) =>
+                  t.date.isBiggerOrEqualValue(
+                    DateTime(today.year, today.month, today.day - 2),
+                  ) &
+                  t.bodyBatteryJson.isNotNull(),
+            )
+            ..orderBy([(t) => OrderingTerm.desc(t.date)])
+            ..limit(1))
+          .get()) {
+    final r = BodyBatteryReport.fromStored(
+      dayOf(w.date.toLocal()),
+      w.bodyBatteryJson!,
+      charged: w.bodyBatteryCharged,
+      drained: w.bodyBatteryDrained,
+    );
+    if (r != null) {
+      energy = EnergyDay(
+        date: r.date,
+        samples: [for (final s in r.samples) (s.timestamp.toLocal(), s.value)],
+        charged: r.charged,
+        drained: r.drained,
+      );
+    }
+  }
+  final newestScale =
+      await (db.select(db.renphoRecords)
+            ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)])
+            ..limit(1))
+          .getSingleOrNull();
+  final rhythm = await _rhythm(db, today);
+  final lastSleep =
+      await (db.select(db.sleepRecords)
+            ..where((t) => t.totalSleepSeconds.isBiggerThanValue(0))
+            ..orderBy([(t) => OrderingTerm.desc(t.date)])
+            ..limit(1))
+          .getSingleOrNull();
+  final scored = lastSleep == null
+      ? null
+      : const ScoreCalculator().calculateSleep(
+          SleepData(
+            date: lastSleep.date,
+            totalSleep: Duration(seconds: lastSleep.totalSleepSeconds),
+            deepSleep: Duration(seconds: lastSleep.deepSleepSeconds),
+            remSleep: Duration(seconds: lastSleep.remSleepSeconds),
+            lightSleep: Duration(seconds: lastSleep.lightSleepSeconds),
+            awakeSleep: Duration(seconds: lastSleep.awakeSleepSeconds),
+            sleepScore: lastSleep.sleepScore,
+            sleepNeedSeconds: lastSleep.sleepNeedSeconds,
+          ),
+        );
   final ecg =
       await (db.select(db.ecgRecordings)
             ..orderBy([(t) => OrderingTerm.desc(t.recordedAt)])
@@ -252,6 +392,31 @@ Future<HealthView> loadHealth(
             b.count,
           ),
     ],
+    energy: energy,
+    body: newestScale == null
+        ? null
+        : BodyComposition(
+            at: newestScale.measuredAt.toLocal(),
+            bmi: newestScale.bmi,
+            bodyWater: newestScale.bodyWater,
+            muscleMass: newestScale.muscleMass,
+            boneMass: newestScale.boneMass,
+            visceralFat: newestScale.visceralFat,
+            protein: newestScale.protein,
+            bodyAge: newestScale.bodyAge,
+            bmr: newestScale.bmr,
+            leanBodyMass: newestScale.leanBodyMass,
+          ),
+    rhythm: rhythm,
+    sleepNeed: scored == null
+        ? null
+        : SleepNeed(
+            date: dayOf(lastSleep!.date.toLocal()),
+            slept: scored.duration,
+            need: scored.need,
+            score: scored.score,
+            deepPercent: scored.deepPercent,
+          ),
     readiness: readiness,
     ecg: [
       for (final e in ecg)
@@ -268,3 +433,44 @@ Future<HealthView> loadHealth(
 }
 
 Duration? _seconds(int? s) => s == null || s <= 0 ? null : Duration(seconds: s);
+
+/// The last 30 days of readings by hour of the day, and the night dip of
+/// each day measured by day and by night ([buildBpSummaryFromRecords]).
+Future<BloodPressureRhythm?> _rhythm(AppDatabase db, DateTime today) async {
+  final rows =
+      await (db.select(db.bpMeasurements)..where(
+            (t) => t.measuredAt.isBiggerOrEqualValue(
+              DateTime(today.year, today.month, today.day - 29),
+            ),
+          ))
+          .get();
+  final valid = [
+    for (final r in rows)
+      if (r.systolic > r.diastolic) r,
+  ];
+  if (valid.isEmpty) return null;
+  final byHour = <int, List<BpMeasurement>>{};
+  final byDay = <DateTime, List<BpMeasurement>>{};
+  for (final r in valid) {
+    final at = r.measuredAt.toLocal();
+    (byHour[at.hour] ??= []).add(r);
+    (byDay[dayOf(at)] ??= []).add(r);
+  }
+  final dips = [
+    for (final MapEntry(key: day, value: readings) in byDay.entries)
+      ?buildBpSummaryFromRecords(day, readings)?.nightDippingPercent,
+  ];
+  double mean(Iterable<num> v) =>
+      v.fold<double>(0, (sum, x) => sum + x) / v.length;
+  return BloodPressureRhythm(
+    byHour: [
+      for (final h in byHour.keys.toList()..sort())
+        (
+          h,
+          mean(byHour[h]!.map((r) => r.systolic)),
+          mean(byHour[h]!.map((r) => r.diastolic)),
+        ),
+    ],
+    nightDip: dips.isEmpty ? null : mean(dips),
+  );
+}
