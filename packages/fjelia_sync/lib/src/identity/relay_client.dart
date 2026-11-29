@@ -263,7 +263,24 @@ Future<(int, Object?)> _http(
   Object? body,
   Map<String, String> headers,
 ) async {
+  try {
+    return await _once(method, url, body, headers);
+  } on HttpException catch (e) {
+    // A connection the network or the proxy closed under us: once more on
+    // a new one. The relay takes the same request twice without harm.
+    if (!e.message.contains('Connection closed')) rethrow;
+    return _once(method, url, body, headers);
+  }
+}
+
+Future<(int, Object?)> _once(
+  String method,
+  Uri url,
+  Object? body,
+  Map<String, String> headers,
+) async {
   final request = await _client.openUrl(method, url);
+  request.persistentConnection = method == 'GET';
   headers.forEach(request.headers.set);
   // UTF-8 bytes: write() would encode as Latin-1 (no charset given) and
   // fail on €, dashes or emoji in a listing or profile.
