@@ -115,13 +115,21 @@ Future<Uint8List?> crewCardPdf(
           pw.Text(
             [
               day.format(view.goal.raceDate),
-              if (view.startAt case final s?)
-                texts.start(DateFormat.Hm(locale).format(s)),
-              texts.finishRange(
-                formatHoursMinutes(plan.seconds),
-                formatHoursMinutes(plan.fastest),
-                formatHoursMinutes(plan.slowest),
-              ),
+              if (view.startAt case final s?) ...[
+                texts.start(DateFormat('EEE d MMM HH:mm', locale).format(s)),
+                texts.finishRange(
+                  DateFormat('EEE d MMM HH:mm', locale).format(
+                    s.add(Duration(seconds: plan.seconds.round())),
+                  ),
+                  formatHoursMinutes(plan.seconds),
+                  '${formatHoursMinutes(plan.fastest)}–${formatHoursMinutes(plan.slowest)}',
+                ),
+              ] else
+                texts.finishRange(
+                  formatHoursMinutes(plan.seconds),
+                  formatHoursMinutes(plan.fastest),
+                  formatHoursMinutes(plan.slowest),
+                ),
             ].join(' · '),
             style: pw.TextStyle(font: font, fontSize: 11),
           ),
