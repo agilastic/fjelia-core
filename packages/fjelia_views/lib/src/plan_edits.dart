@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 import 'package:fjelia_core/models/strength_workout.dart';
 import 'package:fjelia_core/models/workout_draft.dart';
 import 'package:fjelia_core/services/plan_workout_builder.dart';
@@ -10,9 +11,16 @@ import 'package:fjelia_core/services/strength/strength_plan_edits.dart';
 import 'package:fjelia_core/services/workout_semantics.dart';
 import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
+
+import 'workout_replacement.dart';
+
 import 'package:fjelia_core/utils/days.dart';
 
 import 'strength_plans.dart';
+
+/// The skip reasons a sport change records, the same as the phone's.
+const replacedWithAnotherSport = 'Replaced with another sport';
+const restInsteadOfReplacement = 'Rest recommended for replacement';
 
 /// Why a plan edit was not made.
 sealed class PlanEditRefused implements Exception {
@@ -235,11 +243,132 @@ class PlanEdits {
     return this.session(session.id);
   }
 
-  /// Plans a skipped session again. A sport replacement made from it is
-  /// not handled here; the phone's restore does that.
+  /// Replaces a planned session with [preview]'s workout in another sport,
+  /// as the phone's Change Sport does: the original is skipped with
+  /// [reason] and linked from the replacement, so [restore] takes the
+  /// replacement away again. With [remainderLabel] and a partial
+  /// replacement, the rest of the original is planned too, easy, in the
+  /// original sport. Taking the original off a watch's calendar is the
+  /// phone's part when it syncs.
+  Future<TrainingSession> replaceWithSport(
+    WorkoutReplacementPreview preview, {
+    String reason = replacedWithAnotherSport,
+    String? remainderLabel,
+  }) async {
+    final session = preview.source;
+    if (!const {'planned', 'adapted'}.contains(session.status)) {
+      throw StateError('Only a planned workout can be replaced.');
+    }
+    if (preview.targetSport == session.sport) {
+      throw ArgumentError.value(
+        preview.targetSport,
+        'sport',
+        'Choose another sport.',
+      );
+    }
+    final now = DateTime.now();
+    final id = const Uuid().v4();
+    String titled(String label) =>
+        '$label · '
+        '${session.title.replaceFirst(RegExp(r'\s*\(\d+\s*min\)$'), '')}';
+    final replacement = session
+        .toCompanion(true)
+        .copyWith(
+          id: Value(id),
+          sport: Value(preview.targetSport),
+          title: Value(titled(preview.targetLabel)),
+          sessionNotes: const Value(null),
+          athleteNotes: const Value(null),
+          warmUp: const Value(null),
+          mainSet: const Value(null),
+          coolDown: const Value(null),
+          plannedDurationMin: Value(preview.durationMin),
+          plannedTrimp: Value(preview.targetLoad),
+          stepsJson: Value(preview.stepsJson),
+          hrRangesJson: const Value(null),
+          paceRangesJson: const Value(null),
+          powerRangesJson: const Value(null),
+          targetMetric: const Value(null),
+          adaptationTrigger: const Value('athlete_replacement'),
+          originalSessionId: Value(session.id),
+          garminWorkoutId: const Value(null),
+          garminAlternativeId: const Value(null),
+          multiSportWorkoutId: const Value(null),
+          status: const Value('planned'),
+          createdByCoach: const Value(false),
+          adjustedByCoach: const Value(false),
+          addedByAthlete: const Value(true),
+          dateModified: Value(now),
+          modifiedBy: const Value('athlete'),
+        );
+    await db.transaction(() async {
+      await (db.update(
+        db.trainingSessions,
+      )..where((t) => t.id.equals(session.id))).write(
+        TrainingSessionsCompanion(
+          status: const Value('skipped'),
+          dateModified: Value(now),
+          modifiedBy: const Value('athlete'),
+        ),
+      );
+      await db
+          .into(db.sessionActuals)
+          .insertOnConflictUpdate(
+            SessionActualsCompanion.insert(
+              sessionId: session.id,
+              skipReason: Value(reason),
+            ),
+          );
+      await db.into(db.trainingSessions).insert(replacement);
+      if (remainderLabel != null && preview.isPartial) {
+        await db
+            .into(db.trainingSessions)
+            .insert(
+              replacement.copyWith(
+                id: Value(const Uuid().v4()),
+                sport: Value(preview.remainderSport),
+                title: Value(titled(remainderLabel)),
+                plannedDurationMin: Value(preview.remainderMin),
+                plannedTrimp: Value(preview.remainderLoad),
+                stepsJson: Value(preview.remainderStepsJson),
+                // The rest is easy volume; the hard part went with the
+                // replacement.
+                primaryZone: Value(session.primaryZone.clamp(1, 2)),
+              ),
+            );
+      }
+    });
+    return this.session(id);
+  }
+
+  /// Plans a skipped session again. A sport replacement made from it goes
+  /// with the skip; one that is already done keeps the original skipped.
   Future<TrainingSession> restore(TrainingSession session) async {
     if (session.status != 'skipped') return session;
+    final replacements =
+        await (db.select(db.trainingSessions)..where(
+              (t) =>
+                  t.originalSessionId.equals(session.id) &
+                  t.adaptationTrigger.equals('athlete_replacement'),
+            ))
+            .get();
+    for (final r in replacements) {
+      final actual = await (db.select(
+        db.sessionActuals,
+      )..where((t) => t.sessionId.equals(r.id))).getSingleOrNull();
+      if (r.status == 'completed' || actual?.completedAt != null) {
+        throw StateError('The replacement workout is already done.');
+      }
+    }
     await db.transaction(() async {
+      for (final r in replacements) {
+        await (db.delete(
+          db.sessionActuals,
+        )..where((t) => t.sessionId.equals(r.id))).go();
+        await (db.delete(
+          db.trainingSessions,
+        )..where((t) => t.id.equals(r.id))).go();
+      }
       final actual = await (db.select(
         db.sessionActuals,
       )..where((t) => t.sessionId.equals(session.id))).getSingleOrNull();
