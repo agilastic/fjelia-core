@@ -11,6 +11,7 @@ const changesPath = '/v1/changes';
 const wantedPath = '/v1/wanted';
 const extraPath = '/v1/extra';
 const proPath = '/v1/pro';
+const reconcilePath = '/v1/reconcile';
 
 const deviceHeader = 'x-fjelia-device';
 

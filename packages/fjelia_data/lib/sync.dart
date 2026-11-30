@@ -584,8 +584,17 @@ extension SyncStore on AppDatabase {
     if (person == null) return peer.categories;
     final links = await syncLinks(person: person);
     if (links.isEmpty) return peer.categories;
-    final newest = links.first;
-    return newest.active ? newest.scopes : const {};
+    // An ended link with a newer `since` must not shadow an active link for
+    // the same person/device pairing. Only inactive-all -> no shared scope.
+    final active = links.where((l) => l.active).toList();
+    if (active.isEmpty) {
+      // Own-phone nearby sync should not lose training data because an
+      // unrelated ended coach link shares this person id; fall back to the
+      // pairing's categories for PeerRole.self.
+      if (peer.role == PeerRole.self) return peer.categories;
+      return const {};
+    }
+    return active.first.scopes;
   }
 
   Future<void> saveSyncInvite(String token, DateTime made) => customStatement(
@@ -867,9 +876,11 @@ extension SyncStore on AppDatabase {
           };
           if (c.op == SyncOp.delete) {
             await _deleteRow(t, c.key);
+            syncDebugLog('applySyncChanges DELETE table=${t.name} key=${c.key}');
           } else {
             await _writeRow(t, c.key, c.row ?? const {}, local);
           }
+          syncDebugLog('applySyncChanges applied++ table=${t.name} key=${c.key} op=${c.op.name}');
           await customStatement(
             'INSERT OR REPLACE INTO sync_changes (record_table, record_key, op, '
             'category, athlete_id, origin_device, changed_at_ms) '
@@ -1040,7 +1051,14 @@ extension SyncStore on AppDatabase {
       for (final e in incoming.entries)
         if (local.contains(e.key) && e.key != t.rowId) e.key: e.value,
     };
-    if (row.isEmpty) return;
+    syncDebugLog(
+      '_writeRow table=${t.name} key=$key incoming=${incoming.length} '
+      'local=${local.length} row=${row.length} localRefs=${t.localRefs.keys.toList()}',
+    );
+    if (row.isEmpty) {
+      syncDebugLog('_writeRow SKIP empty row table=${t.name} key=$key');
+      return;
+    }
     for (final MapEntry(key: column, value: target) in t.localRefs.entries) {
       if (row.containsKey(column)) {
         final ref = row[column];
@@ -1048,7 +1066,13 @@ extension SyncStore on AppDatabase {
         // What it refers to is not here (not shared with this device, a
         // coach without health data): the row means nothing without it, and
         // writing it would fail the whole batch, so it is left out.
-        if (ref != null && row[column] == null) return;
+        if (ref != null && row[column] == null) {
+          syncDebugLog(
+            '_writeRow SKIP missing localRef table=${t.name} key=$key '
+            'column=$column ref=$ref target=$target',
+          );
+          return;
+        }
       }
     }
     // A coach gets summaries ([coachLeavesOut]): an update with what was

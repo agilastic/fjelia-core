@@ -78,4 +78,30 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('a chat can be archived, brought back and deleted', () async {
+    final ana = (await db.people(role: PersonRole.athlete)).single;
+    const about = ThreadAbout(
+      kind: 'session',
+      id: 's-7',
+      title: 'Tempo',
+      day: '2026-11-30',
+    );
+    await sendComment(db, ana, about, 'How did it go?');
+    final thread = (await loadThreads(db)).single.id;
+
+    await db.setChatArchived(thread, true);
+    expect(await loadThreads(db), isEmpty);
+    expect((await loadThreads(db, archived: true)).single.id, thread);
+
+    await db.setChatArchived(thread, false);
+    expect((await loadThreads(db)).single.id, thread);
+
+    await db.deleteChat(thread);
+    expect(await loadThreads(db), isEmpty);
+    expect(await loadThreads(db, archived: true), isEmpty);
+    expect(await loadComments(db, 's-7'), isEmpty);
+    // The person stays: deleting a chat is not ending coaching.
+    expect(await db.people(role: PersonRole.athlete), hasLength(1));
+  });
 }

@@ -244,6 +244,7 @@ Future<CalendarView> loadCalendar(
       day,
       RaceEntry(
         GoalView(
+          id: g.id,
           name: g.name,
           date: day,
           daysToGo: 0,

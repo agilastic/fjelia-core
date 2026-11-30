@@ -6,6 +6,7 @@ import 'package:fjelia_core/services/sync/sync_change.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
+import 'package:fjelia_data/sync_debug.dart';
 
 import 'identity.dart';
 import 'identity/device_list.dart';
@@ -49,6 +50,7 @@ class SyncServer {
     this.wanted,
     this.person,
     this.onProKey,
+    this.secrets,
   });
 
   /// This device's person, for meeting the phones nearby; without it the
@@ -64,6 +66,10 @@ class SyncServer {
   /// kind: `ecg` lists ECG recording ids whose waveforms to send. By
   /// default what was asked for in the peer's database (`syncWanted`).
   final Future<Map<String, List<String>>> Function(SyncPeer peer)? wanted;
+
+  /// Stores pairing secrets so this device can also initiate `SyncClient`
+  /// (`Sync now` on desktop). Same key convention as `SyncClient`.
+  final SecretStore? secrets;
 
   /// Where the paired devices are kept, and the data of the athlete's own
   /// devices.
@@ -95,6 +101,7 @@ class SyncServer {
       port,
       identity.serverContext(),
     );
+    syncDebugLog('SyncServer bound port=$boundPort requested=$port');
     _server!.listen(_handle);
   }
 
@@ -126,6 +133,8 @@ class SyncServer {
   void cancelPairing() => _token = null;
 
   Future<void> _handle(HttpRequest request) async {
+    final sw = Stopwatch()..start();
+    syncDebugLog('_handle ${request.method} ${request.uri.path}');
     try {
       final path = request.uri.path;
       if (path == pairPath && request.method == 'POST') {
@@ -154,6 +163,8 @@ class SyncServer {
             200,
             await (wanted?.call(peer) ?? _dataOf(peer).syncWanted()),
           );
+        case ('GET', reconcilePath):
+          await _reconcile(request, peer);
         case ('POST', extraPath):
           await _receiveExtra(request, peer);
         case ('POST', proPath):
@@ -172,7 +183,7 @@ class SyncServer {
           _events.add(ProPassReceived(peer));
           await writeJson(request.response, 200, {'ok': true});
         case ('POST', personPath) when person != null:
-          final body = await readJson(request, maxBytes: 64 * 1024) as Map;
+          final body = await readJson(request, maxBytes: 256 * 1024) as Map;
           final answer = await person!.answer(peer, body);
           // The person whose device the peer is, once it says.
           if (body['list'] case final Map list) {
@@ -189,11 +200,14 @@ class SyncServer {
         default:
           await writeJson(request.response, 404, {'error': 'bad_request'});
       }
-    } on FormatException {
+    } on FormatException catch (e) {
+      syncDebugLog('_handle 400 FormatException ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}');
       await writeJson(request.response, 400, {'error': 'bad_request'});
-    } on TypeError {
+    } on TypeError catch (e) {
+      syncDebugLog('_handle 400 TypeError ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}');
       await writeJson(request.response, 400, {'error': 'bad_request'});
-    } on Object {
+    } on Object catch (e) {
+      syncDebugLog('_handle 500 ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}');
       await writeJson(request.response, 500, {'error': 'failed'});
     }
   }
@@ -221,6 +235,7 @@ class SyncServer {
       role: _role,
     );
     await db.saveSyncPeer(peer);
+    await secrets?.write(_secretKey(peer.deviceId), secret);
     _events.add(PeerPaired(peer));
     await writeJson(request.response, 200, {
       'device': {'id': identity.deviceId, 'name': name},
@@ -231,12 +246,17 @@ class SyncServer {
   Future<SyncPeer?> _authenticate(HttpRequest request) async {
     final id = request.headers.value(deviceHeader);
     final auth = request.headers.value(HttpHeaders.authorizationHeader);
-    if (id == null || auth == null || !auth.startsWith('Bearer ')) return null;
+    if (id == null || auth == null || !auth.startsWith('Bearer ')) {
+      syncDebugLog('_authenticate MISSING id=$id auth=${auth != null}');
+      return null;
+    }
     final peer = await db.syncPeer(id);
     final hash = peer?.secretHash;
     if (hash == null || !_equal(hash, sha256Hex(auth.substring(7)))) {
+      syncDebugLog('_authenticate UNKNOWN_DEVICE id=$id hasPeer=${peer != null} hasHash=${hash != null}');
       return null;
     }
+    syncDebugLog('_authenticate OK id=$id');
     return peer;
   }
 
@@ -312,6 +332,42 @@ class SyncServer {
     await writeJson(request.response, 200, {'taken': taken.length});
   }
 
+  /// Reconciles activity counts/checksums between the two devices. If they
+  /// differ, the desktop resets its received cursor so the phone resends
+  /// everything on the next sync.
+  Future<void> _reconcile(HttpRequest request, SyncPeer peer) async {
+    final data = _dataOf(peer);
+    // Compute this device's count + checksum of activity records.
+    final rows = await data.customSelect(
+      'SELECT activity_id FROM activity_records ORDER BY activity_id',
+    ).get();
+    final ids = [for (final r in rows) r.read<String>('activity_id')];
+    final count = ids.length;
+    // Simple checksum: XOR of hashCodes, combined with count.
+    var checksum = count;
+    for (final id in ids) {
+      checksum = (checksum * 31 + id.hashCode) & 0x7FFFFFFFFFFFFFFF;
+    }
+    final clientCount = int.tryParse(request.uri.queryParameters['count'] ?? '');
+    final clientChecksum = request.uri.queryParameters['checksum'] ?? '';
+    final match = clientCount == count && clientChecksum == '$checksum';
+    if (!match) {
+      syncDebugLog(
+        '_reconcile MISMATCH peer=${peer.deviceId} '
+        'client=$clientCount/$clientChecksum server=$count/$checksum '
+        '-> reset cursor',
+      );
+      await db.setSyncPeerCursor(peer.deviceId, peer.peerLogEpoch ?? "", 0);
+    } else {
+      syncDebugLog('_reconcile OK peer=${peer.deviceId} count=$count');
+    }
+    await writeJson(request.response, 200, {
+      'match': match,
+      'count': count,
+      'checksum': '$checksum',
+    });
+  }
+
   /// What this device has that [peer] does not: its own changes and those
   /// of other devices, never the peer's own. A cursor from another log
   /// epoch starts again at 0.
@@ -360,3 +416,5 @@ Future<List<String>> localAddresses() async {
       RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(a);
   return [...all.where(private), ...all.where((a) => !private(a))];
 }
+
+String _secretKey(String deviceId) => 'fjelia.sync.secret.$deviceId';

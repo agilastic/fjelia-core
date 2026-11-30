@@ -33,6 +33,7 @@ class ThreadRow {
     this.lastText,
     this.lastSender,
     this.photo,
+    this.archived = false,
   });
 
   final String id;
@@ -40,6 +41,9 @@ class ThreadRow {
 
   /// The group's title, or the other person's name.
   final String title;
+
+  /// Local archive; hidden from main list, shown in Archive.
+  final bool archived;
 
   /// The other person's photo in a direct thread, when they set one.
   final Uint8List? photo;
@@ -105,12 +109,15 @@ Future<ThreadEvent> _write(
 ///
 /// People are named as this person knows them now (their own name, or this
 /// person's name for them), not as they were when the thread began.
-Future<List<ThreadRow>> loadThreads(AppDatabase db) async {
+Future<List<ThreadRow>> loadThreads(
+  AppDatabase db, {
+  bool archived = false,
+}) async {
   final me = await _me(db);
   final people = {for (final p in await db.people()) p.person: p};
   String nameOf(ThreadMember m) => people[m.person]?.shownName ?? m.name;
   return [
-    for (final t in await db.threads())
+    for (final t in await db.threads(archived: archived))
       if (t.state.members.values.where((m) => m.person != me.person).firstOrNull
           case final other)
         ThreadRow(
@@ -130,6 +137,7 @@ Future<List<ThreadRow>> loadThreads(AppDatabase db) async {
           mine:
               t.state.creator == me.person && t.state.kind == ThreadKind.group,
           lastText: t.lastText,
+          archived: archived,
           lastSender: switch (t.state.members[t.lastSender]) {
             null => null,
             final m => nameOf(m),

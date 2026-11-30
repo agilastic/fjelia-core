@@ -62,6 +62,7 @@ class PlannedSession {
     required this.zone,
     required this.load,
     required this.done,
+    this.stepsJson,
   });
 
   final String id;
@@ -72,6 +73,7 @@ class PlannedSession {
   final int zone;
   final int load;
   final bool done;
+  final String? stepsJson;
 }
 
 /// One day of the current week.
@@ -102,6 +104,7 @@ class WeekProgress {
 /// The next race goal.
 class GoalView {
   const GoalView({
+    required this.id,
     required this.name,
     required this.date,
     required this.daysToGo,
@@ -111,6 +114,7 @@ class GoalView {
     this.targetSeconds,
   });
 
+  final String id;
   final String name;
   final DateTime date;
   final int daysToGo;
@@ -197,6 +201,7 @@ Future<TodayView> loadToday(
         zone: x.primaryZone,
         load: x.plannedTrimp,
         done: x.status == 'completed',
+        stepsJson: x.stepsJson,
       ),
   ];
   final recent = await readActivityItems(db, limit: 5);
@@ -256,6 +261,7 @@ Future<TodayView> loadToday(
     nextGoal: goal == null
         ? null
         : GoalView(
+            id: goal.id,
             name: goal.name,
             date: dayOf(goal.raceDate.toLocal()),
             daysToGo: _calendarDays(date, goal.raceDate.toLocal()),

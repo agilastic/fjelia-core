@@ -8,6 +8,7 @@ import 'package:fjelia_core/services/sync/sync_change.dart';
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
+import 'package:fjelia_data/sync_debug.dart';
 
 import 'identity.dart';
 import 'identity/device_list.dart';
@@ -55,6 +56,9 @@ class SyncClient {
   /// Pairs with the device that showed [offer], trying its addresses in
   /// order. Only a device with the code's certificate is accepted.
   Future<SyncPeer> pair(PairingOffer offer) async {
+    syncDebugLog(
+      'pair START device=${offer.deviceId} hosts=${offer.hosts} port=${offer.port}',
+    );
     Object? lastError;
     for (final host in offer.hosts) {
       final client = _client(offer.fingerprint);
@@ -89,15 +93,18 @@ class SyncClient {
           address: '$host:${offer.port}',
         );
         await db.saveSyncPeer(peer);
+        syncDebugLog('pair OK device=${peer.deviceId} address=${peer.address}');
         return peer;
       } on SyncRefused {
         rethrow; // the device answered: another address will not help
       } on Object catch (e) {
         lastError = e;
+        syncDebugLog('pair address failed host=$host error=$e');
       } finally {
         client.close(force: true);
       }
     }
+    syncDebugLog('pair FAILED lastError=$lastError');
     throw lastError ?? StateError('no address');
   }
 
@@ -117,25 +124,61 @@ class SyncClient {
     void Function(int sent, int total)? onProgress,
     bool pull = true,
   }) async {
-    final secret = await secrets.read(_secretKey(peer.deviceId));
-    if (secret == null) throw const SyncRefused(401, 'unknown_device');
-    final known = peer.address;
-    if (known != null) {
-      try {
-        return await _exchange(known, peer, secret, onPage, onProgress, pull);
-      } on SyncRefused {
-        rethrow; // the peer answered
-      } on Object catch (e) {
-        if (locator == null) rethrow;
-        log('[Sync] ${peer.name} not at $known ($e), looking for it');
+    final sw = Stopwatch()..start();
+    syncDebugLog(
+      'sync START device=${peer.deviceId} name=${peer.name} known=${peer.address} pull=$pull',
+    );
+    try {
+      final secret = await secrets.read(_secretKey(peer.deviceId));
+      if (secret == null) throw const SyncRefused(401, 'unknown_device');
+      final known = peer.address;
+      if (known != null) {
+        try {
+          final r = await _exchange(known, peer, secret, onPage, onProgress, pull);
+          syncDebugLog(
+            'sync OK device=${peer.deviceId} sent=${r.sent} received=${r.received} ms=${sw.elapsedMilliseconds}',
+          );
+          return r;
+        } on SyncRefused catch (e) {
+          syncDebugLog('sync SyncRefused device=${peer.deviceId} $e');
+          rethrow; // the peer answered
+        } on Object catch (e) {
+          syncDebugLog(
+            'sync known-address failed device=${peer.deviceId} known=$known error=$e -> Bonjour locator',
+          );
+          if (locator == null) rethrow;
+          log('[Sync] ${peer.name} not at $known ($e), looking for it');
+        }
       }
+      syncDebugLog('sync Bonjour locate device=${peer.deviceId}');
+      final found = await locator?.locate(peer.deviceId);
+      syncDebugLog('sync Bonjour found=$found known=$known');
+      if (found == null) {
+        throw SocketException('${peer.name} is not on this network');
+      }
+      if (found == known) {
+        throw SocketException('${peer.name} is not on this network');
+      }
+      final host = _hostOf(found);
+      final knownHost = known == null ? null : _hostOf(known);
+      if ((host.startsWith('fe80:') || host.contains('%')) &&
+          knownHost != null &&
+          !knownHost.startsWith('fe80:') &&
+          !knownHost.contains('%')) {
+        throw SocketException('${peer.name} is not on this network');
+      }
+      await db.setSyncPeerAddress(peer.deviceId, found);
+      final r = await _exchange(found, peer, secret, onPage, onProgress, pull);
+      syncDebugLog(
+        'sync OK (located) device=${peer.deviceId} sent=${r.sent} received=${r.received} ms=${sw.elapsedMilliseconds}',
+      );
+      return r;
+    } on Object catch (e) {
+      syncDebugLog(
+        'sync FAILED device=${peer.deviceId} ms=${sw.elapsedMilliseconds} error=$e',
+      );
+      rethrow;
     }
-    final found = await locator?.locate(peer.deviceId);
-    if (found == null || found == known) {
-      throw SocketException('${peer.name} is not on this network');
-    }
-    await db.setSyncPeerAddress(peer.deviceId, found);
-    return _exchange(found, peer, secret, onPage, onProgress, pull);
   }
 
   Future<SyncResult> _exchange(
@@ -147,6 +190,9 @@ class SyncClient {
     bool pull,
   ) async {
     final base = Uri.parse('https://$address');
+    syncDebugLog(
+      'exchange START address=$address device=${peer.deviceId} pull=$pull',
+    );
     final client = _client(peer.fingerprint);
     final headers = {
       deviceHeader: identity.deviceId,
@@ -203,6 +249,10 @@ class SyncClient {
       }
       var from = cursor['epoch'] == epoch ? cursor['seq'] as int : 0;
       var sent = 0;
+      syncDebugLog(
+        'exchange cursor epochMatch=${cursor['epoch'] == epoch} '
+        'from=${cursor['epoch'] == epoch ? cursor['seq'] : 0} schema=${cursor['schema']} ours=${db.schemaVersion}',
+      );
       // A link with the computer's person decides, as just agreed above.
       final scopes = await db.syncScopesOf(
         await db.syncPeer(peer.deviceId) ?? peer,
@@ -213,6 +263,7 @@ class SyncClient {
         exceptOrigin: peer.deviceId,
       );
       onProgress?.call(0, total);
+      syncDebugLog('exchange push total=$total scopes=$scopes');
       while (true) {
         final page = await db.syncChangesSince(
           from,
@@ -232,6 +283,7 @@ class SyncClient {
         onPage?.call(sent);
         onProgress?.call(sent, total);
       }
+      syncDebugLog('exchange pushed sent=$sent');
       // FjeliaPro for the computer. One that does not know the path yet
       // (an older version) is not a failed sync.
       if (await proPass?.call() case final pass?) {
@@ -269,6 +321,20 @@ class SyncClient {
       }
       if (!pull) {
         await db.setSyncPeerSynced(peer.deviceId, DateTime.now());
+        // Reconcile even on push-only syncs.
+        try {
+          final ids = await db.customSelect(
+            'SELECT activity_id FROM activity_records ORDER BY activity_id',
+          ).get();
+          var checksum = ids.length;
+          for (final r in ids) {
+            checksum = (checksum * 31 + r.read<String>('activity_id').hashCode) &
+                0x7FFFFFFFFFFFFFFF;
+          }
+          await reconcile(peer, count: ids.length, checksum: '$checksum');
+        } on Object catch (e) {
+          syncDebugLog('reconcile call failed: $e');
+        }
         return SyncResult(sent: sent, received: 0);
       }
 
@@ -301,6 +367,22 @@ class SyncClient {
         if (changes.isEmpty) {
           await db.setSyncPeerCursor(peer.deviceId, theirEpoch, after);
           await db.setSyncPeerSynced(peer.deviceId, DateTime.now());
+          syncDebugLog('exchange pull END received=$received after=$after');
+          // Reconcile: compare activity counts/checksums. On mismatch the
+          // peer resets its cursor so the next sync resends everything.
+          try {
+            final ids = await db.customSelect(
+              'SELECT activity_id FROM activity_records ORDER BY activity_id',
+            ).get();
+            var checksum = ids.length;
+            for (final r in ids) {
+              checksum = (checksum * 31 + r.read<String>('activity_id').hashCode) &
+                  0x7FFFFFFFFFFFFFFF;
+            }
+            await reconcile(peer, count: ids.length, checksum: '$checksum');
+          } on Object catch (e) {
+            syncDebugLog('reconcile call failed: $e');
+          }
           return SyncResult(sent: sent, received: received);
         }
         received += await db.applySyncChanges([
@@ -310,6 +392,45 @@ class SyncClient {
         after = changes.last.seq;
         await db.setSyncPeerCursor(peer.deviceId, theirEpoch, after);
       }
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Reconciles activity counts/checksums with the peer. Returns true if
+  /// they match. On mismatch, the peer (desktop) resets its cursor so the
+  /// next sync resends everything.
+  Future<bool> reconcile(SyncPeer peer, {required int count, required String checksum}) async {
+    final secret = await secrets.read(_secretKey(peer.deviceId));
+    if (secret == null) {
+      syncDebugLog('reconcile SKIP no secret peer=${peer.deviceId}');
+      return true; // can't reconcile, skip
+    }
+    final client = _client(peer.fingerprint);
+    try {
+      syncDebugLog('reconcile START peer=${peer.deviceId} count=$count checksum=$checksum');
+      final uri = Uri.parse('https://${peer.address}$reconcilePath').replace(
+        queryParameters: {'count': '$count', 'checksum': checksum},
+      );
+      final response = await _send(
+        client,
+        'GET',
+        uri,
+        null,
+        {
+          deviceHeader: identity.deviceId,
+          HttpHeaders.authorizationHeader: 'Bearer $secret',
+        },
+      );
+      final match = response['match'] as bool? ?? true;
+      syncDebugLog(
+        'reconcile RESULT peer=${peer.deviceId} match=$match '
+        'serverCount=${response['count']} serverChecksum=${response['checksum']}',
+      );
+      return match;
+    } on Object catch (e) {
+      syncDebugLog('reconcile FAILED peer=${peer.deviceId} error=$e');
+      return true; // reconcile failure is non-fatal
     } finally {
       client.close(force: true);
     }
@@ -356,27 +477,54 @@ class SyncClient {
     Object? body, [
     Map<String, String> headers = const {},
   ]) async {
-    final request = await client.openUrl(method, uri);
-    headers.forEach(request.headers.set);
-    if (body != null) {
-      request.headers
-        ..contentType = ContentType.json
-        ..set(HttpHeaders.contentEncodingHeader, 'gzip');
-      request.add(gzip.encode(utf8.encode(jsonEncode(body))));
-    }
-    final response = await request.close();
-    final text = await response.transform(utf8.decoder).join();
-    final json = text.isEmpty
-        ? <String, Object?>{}
-        : (jsonDecode(text) as Map).cast<String, Object?>();
-    if (response.statusCode != 200) {
-      throw SyncRefused(
-        response.statusCode,
-        json['error'] as String? ?? 'bad_request',
+    final sw = Stopwatch()..start();
+    final safeUri = Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.port,
+      path: uri.path,
+    );
+    syncDebugLog('_send START $method $safeUri');
+    try {
+      final request = await client.openUrl(method, uri);
+      headers.forEach(request.headers.set);
+      if (body != null) {
+        request.headers
+          ..contentType = ContentType.json
+          ..set(HttpHeaders.contentEncodingHeader, 'gzip');
+        request.add(gzip.encode(utf8.encode(jsonEncode(body))));
+      }
+      final response = await request.close().timeout(const Duration(seconds: 10));
+      final text = await response.transform(utf8.decoder).join();
+      final json = text.isEmpty
+          ? <String, Object?>{}
+          : (jsonDecode(text) as Map).cast<String, Object?>();
+      syncDebugLog(
+        '_send END $method $safeUri status=${response.statusCode} ms=${sw.elapsedMilliseconds}',
       );
+      if (response.statusCode != 200) {
+        throw SyncRefused(
+          response.statusCode,
+          json['error'] as String? ?? 'bad_request',
+        );
+      }
+      return json;
+    } on Object catch (e) {
+      syncDebugLog(
+        '_send ERROR $method $safeUri ms=${sw.elapsedMilliseconds} error=$e',
+      );
+      rethrow;
     }
-    return json;
   }
+}
+
+String _hostOf(String addressPort) {
+  if (addressPort.startsWith('[')) {
+    final end = addressPort.indexOf(']');
+    return end == -1 ? addressPort : addressPort.substring(1, end);
+  }
+  final i = addressPort.lastIndexOf(':');
+  return i == -1 ? addressPort : addressPort.substring(0, i);
 }
 
 /// What one sync moved.

@@ -35,7 +35,8 @@ const _schema = [
   'CREATE TABLE IF NOT EXISTS msg_threads ('
       'id TEXT PRIMARY KEY, kind TEXT NOT NULL, creator TEXT NOT NULL, '
       'title TEXT, members TEXT NOT NULL, gone TEXT NOT NULL, '
-      'last_ms INTEGER NOT NULL, read_ms INTEGER NOT NULL DEFAULT 0)',
+      'last_ms INTEGER NOT NULL, read_ms INTEGER NOT NULL DEFAULT 0, '
+      'archived INTEGER NOT NULL DEFAULT 0)',
 ];
 
 /// Columns added to the people after they first shipped: their own name
@@ -45,6 +46,7 @@ const _addedColumns = [
   ('msg_people', 'photo', 'BLOB'),
   ('msg_people', 'profile_version', 'INTEGER NOT NULL DEFAULT 0'),
   ('msg_people', 'nickname', 'TEXT'),
+  ('msg_threads', 'archived', 'INTEGER NOT NULL DEFAULT 0'),
 ];
 
 /// Who a person is to this device's person: themselves, their coach, an
@@ -351,7 +353,7 @@ extension MessageStore on AppDatabase {
 
   /// Threads, the latest first, with their last message and how many
   /// messages from others came after this device last opened them.
-  Future<List<ThreadSummary>> threads() async {
+  Future<List<ThreadSummary>> threads({bool archived = false}) async {
     final me = (await self())?.person;
     final rows = await customSelect(
       'SELECT t.*, '
@@ -360,8 +362,9 @@ extension MessageStore on AppDatabase {
       "(SELECT count(*) FROM msg_events e WHERE e.thread = t.id "
       "AND e.accepted = 1 AND e.type = 'text' AND e.sent_ms > t.read_ms "
       'AND e.sender IS NOT ?) AS unread '
-      'FROM msg_threads t ORDER BY t.last_ms DESC',
-      variables: [Variable<String>(me)],
+      'FROM msg_threads t WHERE COALESCE(archived, 0) = ? '
+      'ORDER BY t.last_ms DESC',
+      variables: [Variable<String>(me), Variable.withInt(archived ? 1 : 0)],
     ).get();
     return [
       for (final r in rows)
@@ -452,4 +455,18 @@ extension MessageStore on AppDatabase {
         )!,
     ];
   }
+}
+
+extension ChatArchive on AppDatabase {
+  /// Local-only chat cleanup. Not a relay event; other devices keep their copy.
+  Future<void> setChatArchived(String thread, bool archived) => customStatement(
+    'UPDATE msg_threads SET archived = ? WHERE id = ?',
+    [archived ? 1 : 0, thread],
+  );
+
+  /// Delete local chat + its events. Not a relay 'forget'; no redundant class.
+  Future<void> deleteChat(String thread) => transaction(() async {
+    await customStatement('DELETE FROM msg_events WHERE thread = ?', [thread]);
+    await customStatement('DELETE FROM msg_threads WHERE id = ?', [thread]);
+  });
 }
