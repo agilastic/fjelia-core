@@ -888,7 +888,12 @@ class PlanWeekGenerator {
             return y == null ? 1 : x.compareTo(y);
           });
         var i = -1;
-        for (final family in families) {
+        // In a recovery week only the sport that is due: a triathlon's
+        // recovery week has no ride, and with a test every four weeks the
+        // ride would never be tested. The test then waits for the first
+        // week of the next block, which has every sport, and keeps that
+        // rhythm.
+        for (final family in phase == 'recovery' ? families.take(1) : families) {
           i = slots.indexWhere(
             (s) => s.sessionType == 'key' && rampFamilyOf(s.sport) == family,
           );

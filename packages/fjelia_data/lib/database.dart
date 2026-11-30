@@ -1819,10 +1819,21 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
-  Future<List<HrvRecord>> getHrvRange(int days) {
-    final since = DateTime.now().subtract(Duration(days: days));
+  /// The last [days] days of HRV records up to now, or up to the end of
+  /// the day of [until].
+  Future<List<HrvRecord>> getHrvRange(int days, {DateTime? until}) {
+    final end = until == null
+        ? null
+        : DateTime(until.year, until.month, until.day + 1);
+    final since = (until ?? DateTime.now()).subtract(Duration(days: days));
     return (select(hrvRecords)
-          ..where((t) => t.date.isBiggerOrEqualValue(since))
+          ..where(
+            (t) =>
+                t.date.isBiggerOrEqualValue(since) &
+                (end == null
+                    ? const Constant(true)
+                    : t.date.isSmallerThanValue(end)),
+          )
           ..orderBy([(t) => OrderingTerm(expression: t.date)]))
         .get();
   }
