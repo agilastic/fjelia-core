@@ -105,6 +105,20 @@ class EnergyDay {
 }
 
 /// The newest scale reading with everything the scale measured.
+/// The values a smart scale measures.
+enum BodyValue {
+  bodyFat,
+  bmi,
+  bodyWater,
+  muscleMass,
+  boneMass,
+  leanBodyMass,
+  visceralFat,
+  protein,
+  bmr,
+  bodyAge,
+}
+
 class BodyComposition {
   const BodyComposition({
     required this.at,
@@ -175,10 +189,15 @@ class HealthView {
     this.body,
     this.rhythm,
     this.sleepNeed,
+    this.composition = const {},
   });
 
   final EnergyDay? energy;
   final BodyComposition? body;
+
+  /// Each body composition value over the period, by [BodyValue], for the
+  /// chart that opens when a value is picked.
+  final Map<BodyValue, DailySeries> composition;
   final BloodPressureRhythm? rhythm;
   final SleepNeed? sleepNeed;
 
@@ -393,6 +412,27 @@ Future<HealthView> loadHealth(
           ),
     ],
     energy: energy,
+    composition: {
+      for (final v in BodyValue.values)
+        v: series([
+          for (final s in scale)
+            (
+              s.measuredAt,
+              switch (v) {
+                BodyValue.bodyFat => s.bodyFat,
+                BodyValue.bmi => s.bmi,
+                BodyValue.bodyWater => s.bodyWater,
+                BodyValue.muscleMass => s.muscleMass,
+                BodyValue.boneMass => s.boneMass,
+                BodyValue.leanBodyMass => s.leanBodyMass,
+                BodyValue.visceralFat => s.visceralFat,
+                BodyValue.protein => s.protein,
+                BodyValue.bmr => s.bmr,
+                BodyValue.bodyAge => s.bodyAge,
+              },
+            ),
+        ]),
+    },
     body: newestScale == null
         ? null
         : BodyComposition(
