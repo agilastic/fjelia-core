@@ -114,4 +114,52 @@ void main() {
       'Cold, slept a lot',
     );
   });
+
+  test('with media, photos come with their note or as an entry', () async {
+    Future<void> run(String id, int day, {String? note}) => db
+        .into(db.activityRecords)
+        .insert(
+          ActivityRecordsCompanion.insert(
+            activityId: id,
+            name: 'Run $id',
+            type: 'running',
+            startDate: DateTime(2026, 11, day, 8),
+            durationSeconds: 3600,
+            athleteNote: Value(note),
+          ),
+        );
+    Future<void> photo(
+      String id,
+      String owner,
+      int position, {
+      String kind = 'photo',
+    }) => db
+        .into(db.mediaItems)
+        .insert(
+          MediaItemsCompanion.insert(
+            id: id,
+            ownerKind: 'activity',
+            ownerId: owner,
+            kind: kind,
+            fileName: '$id.jpg',
+            thumbName: Value('${id}_thumb.jpg'),
+            position: position,
+            createdAt: DateTime(2026, 11, 1),
+          ),
+        );
+    await run('a1', 20, note: 'Sunrise on the ridge');
+    await run('a2', 21);
+    await run('a3', 22);
+    await photo('p2', 'a1', 1);
+    await photo('p1', 'a1', 0);
+    await photo('v1', 'a2', 0, kind: 'video');
+
+    // Without media, as the phone reads it: notes only.
+    expect(await loadDiary(db), hasLength(1));
+    final all = await loadDiary(db, withMedia: true);
+    expect([for (final e in all) e.activityId], ['a2', 'a1']);
+    expect([for (final m in all[1].media) m.fileName], ['p1.jpg', 'p2.jpg']);
+    expect(all[0].text, isEmpty);
+    expect(all[0].media.single.video, isTrue);
+  });
 }
