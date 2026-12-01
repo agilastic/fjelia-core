@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/activity_kind.dart';
+import 'package:fjelia_core/services/activity_metrics.dart'
+    show CriticalPower, fitCriticalPower;
 import 'package:fjelia_core/services/best_efforts.dart';
 import 'package:fjelia_core/services/training_form.dart';
 import 'package:fjelia_core/utils/week.dart';
@@ -32,13 +34,24 @@ enum AnalysisRange {
 
 /// The best average power per duration, this year and last.
 class PowerCurve {
-  const PowerCurve({required this.thisYear, required this.lastYear});
+  const PowerCurve({
+    required this.thisYear,
+    required this.lastYear,
+    this.weightKg,
+  });
 
   /// Watts by duration in seconds ([powerCurveDurations]).
   final Map<int, double> thisYear;
   final Map<int, double> lastYear;
 
+  /// The latest weight, for watts per kilogram.
+  final double? weightKg;
+
   bool get isEmpty => thisYear.isEmpty && lastYear.isEmpty;
+
+  /// Critical power and W′ of this year's and last year's curve.
+  CriticalPower? get thisYearCp => fitCriticalPower(thisYear);
+  CriticalPower? get lastYearCp => fitCriticalPower(lastYear);
 }
 
 /// Time in heart-rate zones 1–5 in one week.
@@ -281,7 +294,14 @@ Future<PowerCurve> loadPowerCurve(AppDatabase db, {DateTime? now}) =>
 
 Future<PowerCurve> _powerCurve(AppDatabase db, DateTime today) async {
   final rides = await rideCurvesSince(db, DateTime(today.year - 1));
+  final scale =
+      await (db.select(db.renphoRecords)
+            ..where((t) => t.weight.isNotNull())
+            ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)])
+            ..limit(1))
+          .getSingleOrNull();
   return PowerCurve(
+    weightKg: scale?.weight,
     thisYear: bestOf([
       for (final (_, start, c) in rides)
         if (start.year == today.year) c,
