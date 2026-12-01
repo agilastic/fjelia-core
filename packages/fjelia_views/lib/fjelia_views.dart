@@ -36,6 +36,7 @@ export 'src/lab_tests.dart';
 export 'src/messages.dart';
 export 'src/plan_edits.dart';
 export 'src/sport_zones.dart';
+export 'src/year_progress.dart';
 export 'src/athlete_thresholds.dart';
 export 'src/workout_replacement.dart';
 export 'src/plan_templates.dart';
