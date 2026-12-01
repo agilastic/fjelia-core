@@ -48,6 +48,7 @@ class SyncServer {
     this.offerLifetime = const Duration(minutes: 5),
     this.databaseOf,
     this.wanted,
+    this.onMediaFile,
     this.person,
     this.onProKey,
     this.secrets,
@@ -66,6 +67,15 @@ class SyncServer {
   /// kind: `ecg` lists ECG recording ids whose waveforms to send. By
   /// default what was asked for in the peer's database (`syncWanted`).
   final Future<Map<String, List<String>>> Function(SyncPeer peer)? wanted;
+
+  /// Keeps a photo's or video's file a peer sends (see [mediaPath]), named
+  /// [name], from [bytes]. Without it the server takes no files.
+  final Future<void> Function(
+    SyncPeer peer,
+    String name,
+    Stream<List<int>> bytes,
+  )?
+  onMediaFile;
 
   /// Stores pairing secrets so this device can also initiate `SyncClient`
   /// (`Sync now` on desktop). Same key convention as `SyncClient`.
@@ -163,6 +173,15 @@ class SyncServer {
             200,
             await (wanted?.call(peer) ?? _dataOf(peer).syncWanted()),
           );
+        case ('POST', mediaPath) when onMediaFile != null:
+          final name = request.uri.queryParameters['name'] ?? '';
+          if (!isMediaFileName(name) || request.contentLength > maxMediaBytes) {
+            return await writeJson(request.response, 400, {
+              'error': 'bad_request',
+            });
+          }
+          await onMediaFile!(peer, name, request.cast<List<int>>());
+          await writeJson(request.response, 200, {'ok': true});
         case ('GET', reconcilePath):
           await _reconcile(request, peer);
         case ('POST', extraPath):
@@ -201,13 +220,19 @@ class SyncServer {
           await writeJson(request.response, 404, {'error': 'bad_request'});
       }
     } on FormatException catch (e) {
-      syncDebugLog('_handle 400 FormatException ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}');
+      syncDebugLog(
+        '_handle 400 FormatException ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}',
+      );
       await writeJson(request.response, 400, {'error': 'bad_request'});
     } on TypeError catch (e) {
-      syncDebugLog('_handle 400 TypeError ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}');
+      syncDebugLog(
+        '_handle 400 TypeError ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}',
+      );
       await writeJson(request.response, 400, {'error': 'bad_request'});
     } on Object catch (e) {
-      syncDebugLog('_handle 500 ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}');
+      syncDebugLog(
+        '_handle 500 ${request.method} ${request.uri.path} $e ms=${sw.elapsedMilliseconds}',
+      );
       await writeJson(request.response, 500, {'error': 'failed'});
     }
   }
@@ -253,7 +278,9 @@ class SyncServer {
     final peer = await db.syncPeer(id);
     final hash = peer?.secretHash;
     if (hash == null || !_equal(hash, sha256Hex(auth.substring(7)))) {
-      syncDebugLog('_authenticate UNKNOWN_DEVICE id=$id hasPeer=${peer != null} hasHash=${hash != null}');
+      syncDebugLog(
+        '_authenticate UNKNOWN_DEVICE id=$id hasPeer=${peer != null} hasHash=${hash != null}',
+      );
       return null;
     }
     syncDebugLog('_authenticate OK id=$id');
@@ -338,9 +365,11 @@ class SyncServer {
   Future<void> _reconcile(HttpRequest request, SyncPeer peer) async {
     final data = _dataOf(peer);
     // Compute this device's count + checksum of activity records.
-    final rows = await data.customSelect(
-      'SELECT activity_id FROM activity_records ORDER BY activity_id',
-    ).get();
+    final rows = await data
+        .customSelect(
+          'SELECT activity_id FROM activity_records ORDER BY activity_id',
+        )
+        .get();
     final ids = [for (final r in rows) r.read<String>('activity_id')];
     final count = ids.length;
     // Simple checksum: XOR of hashCodes, combined with count.
@@ -348,7 +377,9 @@ class SyncServer {
     for (final id in ids) {
       checksum = (checksum * 31 + id.hashCode) & 0x7FFFFFFFFFFFFFFF;
     }
-    final clientCount = int.tryParse(request.uri.queryParameters['count'] ?? '');
+    final clientCount = int.tryParse(
+      request.uri.queryParameters['count'] ?? '',
+    );
     final clientChecksum = request.uri.queryParameters['checksum'] ?? '';
     final match = clientCount == count && clientChecksum == '$checksum';
     if (!match) {

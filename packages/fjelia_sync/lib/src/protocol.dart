@@ -13,6 +13,21 @@ const extraPath = '/v1/extra';
 const proPath = '/v1/pro';
 const reconcilePath = '/v1/reconcile';
 
+/// A photo's or video's file, as raw bytes, named by `?name=`: the media
+/// table syncs as rows, its files follow on request (`wanted['media']`).
+const mediaPath = '/v1/media';
+
+/// The largest file sent on [mediaPath]: a long phone video.
+const maxMediaBytes = 4 << 30;
+
+/// Whether [name] is a plain file name a device may write: no folders, no
+/// way up, not hidden.
+bool isMediaFileName(String name) =>
+    name.isNotEmpty &&
+    name.length <= 200 &&
+    !name.startsWith('.') &&
+    RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(name);
+
 const deviceHeader = 'x-fjelia-device';
 
 /// The Bonjour (DNS-SD) type a listening device advertises. Its TXT record

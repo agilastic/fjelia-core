@@ -19,7 +19,10 @@ export 'src/protocol.dart'
         SyncRefused,
         bonjourDeviceKey,
         bonjourServiceType,
-        defaultSyncPort;
+        defaultSyncPort,
+        isMediaFileName,
+        maxMediaBytes,
+        mediaPath;
 export 'src/identity/introduce.dart' show PersonSide, personPath;
 export 'src/identity/change_relay.dart' show ChangeRelay;
 export 'src/identity/link.dart';

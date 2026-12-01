@@ -29,10 +29,15 @@ class SyncClient {
     this.proPass,
     this.proKey,
     this.person,
+    this.mediaFile,
   });
 
   /// This device's person, introduced to the computer at each sync.
   final PersonSide? person;
+
+  /// The file of a photo or video by its name, when this device has it;
+  /// the peer asks for those it lacks (`wanted['media']`).
+  final Future<File?> Function(String name)? mediaFile;
 
   /// The FjeliaPro pass to hand to the computer, when this phone has one.
   final Future<String?> Function()? proPass;
@@ -134,7 +139,14 @@ class SyncClient {
       final known = peer.address;
       if (known != null) {
         try {
-          final r = await _exchange(known, peer, secret, onPage, onProgress, pull);
+          final r = await _exchange(
+            known,
+            peer,
+            secret,
+            onPage,
+            onProgress,
+            pull,
+          );
           syncDebugLog(
             'sync OK device=${peer.deviceId} sent=${r.sent} received=${r.received} ms=${sw.elapsedMilliseconds}',
           );
@@ -319,16 +331,38 @@ class SyncClient {
         }
         sent += extra.length;
       }
+      // Photos' and videos' files the peer lacks, one by one as they are;
+      // a computer that does not take them yet is no failed sync.
+      final media = [
+        for (final n in (wanted['media'] as List? ?? const [])) '$n',
+      ];
+      if (media.isNotEmpty &&
+          scopes.contains(SyncCategory.media) &&
+          mediaFile != null) {
+        for (final name in media) {
+          if (!isMediaFileName(name)) continue;
+          final file = await mediaFile!(name);
+          if (file == null || !await file.exists()) continue;
+          try {
+            await _upload(client, base, name, file, headers);
+          } on SyncRefused {
+            break;
+          }
+        }
+      }
       if (!pull) {
         await db.setSyncPeerSynced(peer.deviceId, DateTime.now());
         // Reconcile even on push-only syncs.
         try {
-          final ids = await db.customSelect(
-            'SELECT activity_id FROM activity_records ORDER BY activity_id',
-          ).get();
+          final ids = await db
+              .customSelect(
+                'SELECT activity_id FROM activity_records ORDER BY activity_id',
+              )
+              .get();
           var checksum = ids.length;
           for (final r in ids) {
-            checksum = (checksum * 31 + r.read<String>('activity_id').hashCode) &
+            checksum =
+                (checksum * 31 + r.read<String>('activity_id').hashCode) &
                 0x7FFFFFFFFFFFFFFF;
           }
           await reconcile(peer, count: ids.length, checksum: '$checksum');
@@ -371,12 +405,15 @@ class SyncClient {
           // Reconcile: compare activity counts/checksums. On mismatch the
           // peer resets its cursor so the next sync resends everything.
           try {
-            final ids = await db.customSelect(
-              'SELECT activity_id FROM activity_records ORDER BY activity_id',
-            ).get();
+            final ids = await db
+                .customSelect(
+                  'SELECT activity_id FROM activity_records ORDER BY activity_id',
+                )
+                .get();
             var checksum = ids.length;
             for (final r in ids) {
-              checksum = (checksum * 31 + r.read<String>('activity_id').hashCode) &
+              checksum =
+                  (checksum * 31 + r.read<String>('activity_id').hashCode) &
                   0x7FFFFFFFFFFFFFFF;
             }
             await reconcile(peer, count: ids.length, checksum: '$checksum');
@@ -400,7 +437,11 @@ class SyncClient {
   /// Reconciles activity counts/checksums with the peer. Returns true if
   /// they match. On mismatch, the peer (desktop) resets its cursor so the
   /// next sync resends everything.
-  Future<bool> reconcile(SyncPeer peer, {required int count, required String checksum}) async {
+  Future<bool> reconcile(
+    SyncPeer peer, {
+    required int count,
+    required String checksum,
+  }) async {
     final secret = await secrets.read(_secretKey(peer.deviceId));
     if (secret == null) {
       syncDebugLog('reconcile SKIP no secret peer=${peer.deviceId}');
@@ -408,20 +449,15 @@ class SyncClient {
     }
     final client = _client(peer.fingerprint);
     try {
-      syncDebugLog('reconcile START peer=${peer.deviceId} count=$count checksum=$checksum');
-      final uri = Uri.parse('https://${peer.address}$reconcilePath').replace(
-        queryParameters: {'count': '$count', 'checksum': checksum},
+      syncDebugLog(
+        'reconcile START peer=${peer.deviceId} count=$count checksum=$checksum',
       );
-      final response = await _send(
-        client,
-        'GET',
-        uri,
-        null,
-        {
-          deviceHeader: identity.deviceId,
-          HttpHeaders.authorizationHeader: 'Bearer $secret',
-        },
-      );
+      final uri = Uri.parse('https://${peer.address}$reconcilePath')
+          .replace(queryParameters: {'count': '$count', 'checksum': checksum});
+      final response = await _send(client, 'GET', uri, null, {
+        deviceHeader: identity.deviceId,
+        HttpHeaders.authorizationHeader: 'Bearer $secret',
+      });
       final match = response['match'] as bool? ?? true;
       syncDebugLog(
         'reconcile RESULT peer=${peer.deviceId} match=$match '
@@ -470,6 +506,30 @@ class SyncClient {
         ..badCertificateCallback = (cert, host, port) =>
             fingerprintOfDer(cert.der) == fingerprint;
 
+  /// Sends [file] as [name] to [mediaPath], streamed: a video can be large.
+  Future<void> _upload(
+    HttpClient client,
+    Uri base,
+    String name,
+    File file,
+    Map<String, String> headers,
+  ) async {
+    final request = await client.openUrl(
+      'POST',
+      base.replace(path: mediaPath, queryParameters: {'name': name}),
+    );
+    headers.forEach(request.headers.set);
+    request.headers.contentType = ContentType.binary;
+    request.contentLength = await file.length();
+    await request.addStream(file.openRead());
+    final response = await request.close().timeout(const Duration(minutes: 10));
+    await response.drain<void>();
+    syncDebugLog('upload $name status=${response.statusCode}');
+    if (response.statusCode != 200) {
+      throw SyncRefused(response.statusCode, 'media');
+    }
+  }
+
   Future<Map<String, Object?>> _send(
     HttpClient client,
     String method,
@@ -494,7 +554,9 @@ class SyncClient {
           ..set(HttpHeaders.contentEncodingHeader, 'gzip');
         request.add(gzip.encode(utf8.encode(jsonEncode(body))));
       }
-      final response = await request.close().timeout(const Duration(seconds: 10));
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
       final text = await response.transform(utf8.decoder).join();
       final json = text.isEmpty
           ? <String, Object?>{}
