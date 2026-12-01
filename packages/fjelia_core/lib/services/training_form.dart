@@ -66,6 +66,39 @@ enum FormStatus {
 
 enum FormTone { none, good, caution, strained }
 
+/// Form relative to fitness, as intervals.icu and Elevate show it: TSB in
+/// percent of CTL, so a long-trained athlete and a beginner read alike.
+/// Above 25 % transition (detraining), 5 to 25 fresh, -10 to 5 grey zone
+/// (maintaining), -30 to -10 optimal (building), below -30 high risk.
+enum FormZone {
+  transition,
+  fresh,
+  grey,
+  optimal,
+  highRisk;
+
+  /// The zone of [percent]; its upper bound belongs to the zone above.
+  static FormZone of(double percent) => switch (percent) {
+    > 25 => transition,
+    > 5 => fresh,
+    > -10 => grey,
+    > -30 => optimal,
+    _ => highRisk,
+  };
+
+  /// Lower and upper bound in percent; the outer ones open.
+  (double, double) get bounds => switch (this) {
+    transition => (25, double.infinity),
+    fresh => (5, 25),
+    grey => (-10, 5),
+    optimal => (-30, -10),
+    highRisk => (double.negativeInfinity, -30),
+  };
+}
+
+/// [p]'s form in percent of its fitness; null without fitness to compare.
+double? formPercent(FormPoint p) => p.ctl < 1 ? null : p.tsb / p.ctl * 100;
+
 /// Initialize from the earliest usable load record, then process every local
 /// calendar day through [through]. The visible chart range never resets the
 /// calculation. Keep the existing smoothing coefficients used by Fjelia.
