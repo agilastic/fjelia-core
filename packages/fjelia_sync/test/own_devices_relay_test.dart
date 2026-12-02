@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
+import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
 import 'package:test/test.dart';
@@ -89,6 +90,42 @@ void main() {
       expect(await mac.db.getActivityById('a24'), isNotNull);
     },
   );
+
+  test('the relay started past what the computer had nearby: the computer '
+      'says so, and the gap goes too', () async {
+    // Nearby gave the Mac the phone's log up to here.
+    await _activity(phone.db, 'before');
+    final nearby = await phone.db.syncHeadSeq();
+    await mac.db.saveSyncPeer(
+      SyncPeer(
+        deviceId: 'phone-nearby',
+        name: 'iPhone',
+        fingerprint: 'f' * 64,
+        pairedAt: DateTime(2026, 11, 25),
+        categories: {SyncCategory.activities},
+        peerLogEpoch: await phone.db.syncLogEpoch(),
+        receivedSeq: nearby,
+        person: phone.me.personId,
+      ),
+    );
+    // Yesterday's activity, then the relay starts at the log's end.
+    await _activity(phone.db, 'yesterday');
+    await phone.run();
+    await mac.run();
+    expect(await mac.db.getActivityById('yesterday'), isNull);
+
+    await mac.run(); // tells the phone how far it has it
+    await phone.run(); // takes that, and sends from there next time
+    await phone.run();
+    await mac.run();
+    expect(await mac.db.getActivityById('yesterday'), isNotNull);
+
+    // Told once: the phone does not go back again.
+    final cursor = await phone.db.relayCursor(phone.me.personId);
+    await mac.run();
+    await phone.run();
+    expect(await phone.db.relayCursor(phone.me.personId), cursor);
+  });
 
   test('switched off, the phone sends nothing of its own; switched on '
       'again, only what is new', () async {

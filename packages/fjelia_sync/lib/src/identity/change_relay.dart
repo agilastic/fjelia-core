@@ -131,6 +131,7 @@ class ChangeRelay {
     }
     if (ownDevices && data) {
       sent += await _sendOwn(send);
+      await _tellOwnHave(send);
     } else if (!ownDevices) {
       // Switched off: the relay keeps up with the log, so switching on
       // again does not send all that went nearby meanwhile.
@@ -217,6 +218,54 @@ class ChangeRelay {
     }
     syncDebugLog('[Relay] own: done, $sent sent in $pages pages');
     return sent;
+  }
+
+  /// The computer's side: how far it has each of this person's own phones'
+  /// logs nearby, told to them through the relay whenever it moved. A phone
+  /// whose relay started past that (at its log's end, or the network went
+  /// before it could say) sends what lies between ([takeOwnHave]). The log's
+  /// epoch says whose log it is.
+  Future<void> _tellOwnHave(
+    Future<void> Function(Set<String> people, Object payload) send,
+  ) async {
+    final db = databaseOf(me.personId);
+    if (db == null) return;
+    for (final p in await db.syncPeers()) {
+      final epoch = p.peerLogEpoch;
+      if (p.person != me.personId || epoch == null || p.receivedSeq <= 0) {
+        continue;
+      }
+      // Kept beside the relay cursors: what was told last.
+      final told = 'told:${p.deviceId}';
+      if (await db.relayCursor(told) == p.receivedSeq) continue;
+      await send(
+        {me.personId},
+        {
+          'own_have': {'epoch': epoch, 'seq': p.receivedSeq},
+        },
+      );
+      await db.setRelayCursor(told, p.receivedSeq);
+      syncDebugLog('[Relay] own: told ${p.name} it has ${p.receivedSeq}');
+    }
+  }
+
+  /// One of this person's own computers says how far it has this device's
+  /// log nearby: when the relay cursor is past that, it goes back, once per
+  /// position told, so nothing between is left to Wi-Fi. True when it went
+  /// back.
+  Future<bool> takeOwnHave(Map have, String from) async {
+    final db = databaseOf(me.personId);
+    final seq = have['seq'];
+    if (from != me.personId || db == null || seq is! int) return false;
+    if (have['epoch'] != await db.syncLogEpoch()) return false; // another log
+    const heard = 'own_have';
+    if (await db.relayCursor(heard) == seq) return false;
+    await db.setRelayCursor(heard, seq);
+    final cursor = await db.relayCursor(me.personId);
+    if (seq >= cursor) return false;
+    await db.setRelayCursor(me.personId, seq);
+    syncDebugLog('[Relay] own: the computer has $seq, back from $cursor');
+    return true;
   }
 
   /// What goes to this person's own devices: all but the coach's tables,

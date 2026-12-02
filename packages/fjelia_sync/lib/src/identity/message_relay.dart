@@ -307,6 +307,9 @@ class MessageRelay {
       return await links?.take(record, person) ?? false ? 1 : 0;
     }
     if (!known) return 0;
+    if (payload case {'own_have': final Map h}) {
+      return await changes?.takeOwnHave(h, person) ?? false ? 1 : 0;
+    }
     if (payload case {'want': final Map w}) {
       return await changes?.takeWant(w, person) ?? false ? 1 : 0;
     }
