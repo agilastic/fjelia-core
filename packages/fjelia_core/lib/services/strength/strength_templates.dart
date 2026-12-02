@@ -488,3 +488,124 @@ bool isLegacyStrengthSession(
   }
   return _templateByDescription(sessionNotes)?.id != subType;
 }
+
+/// The muscle groups a gym app sorts by.
+enum StrengthMuscle {
+  quads,
+  hamstrings,
+  glutes,
+  calves,
+  core,
+  chest,
+  back,
+  shoulders,
+  arms,
+}
+
+/// What each built-in exercise mainly trains.
+const strengthVariantMuscles = <String, List<StrengthMuscle>>{
+  'back_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'front_squat': [StrengthMuscle.quads, StrengthMuscle.core],
+  'goblet_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'deadlift': [
+    StrengthMuscle.hamstrings,
+    StrengthMuscle.glutes,
+    StrengthMuscle.back,
+  ],
+  'romanian_deadlift': [StrengthMuscle.hamstrings, StrengthMuscle.glutes],
+  'bench_press': [StrengthMuscle.chest, StrengthMuscle.arms],
+  'db_bench_press': [StrengthMuscle.chest, StrengthMuscle.arms],
+  'overhead_press': [StrengthMuscle.shoulders, StrengthMuscle.arms],
+  'barbell_row': [StrengthMuscle.back, StrengthMuscle.arms],
+  'db_row': [StrengthMuscle.back, StrengthMuscle.arms],
+  'pull_up': [StrengthMuscle.back, StrengthMuscle.arms],
+  'push_up': [StrengthMuscle.chest, StrengthMuscle.arms],
+  'walking_lunge': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'split_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'calf_raise': [StrengthMuscle.calves],
+  'leg_press': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'barbell_curl': [StrengthMuscle.arms],
+  'hip_thrust': [StrengthMuscle.glutes, StrengthMuscle.hamstrings],
+  'step_up': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'single_leg_rdl': [StrengthMuscle.hamstrings, StrengthMuscle.glutes],
+  'step_down': [StrengthMuscle.quads],
+  'leg_curl': [StrengthMuscle.hamstrings],
+  'lat_pulldown': [StrengthMuscle.back, StrengthMuscle.arms],
+  'jump_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
+  'plank': [StrengthMuscle.core],
+  'side_plank': [StrengthMuscle.core],
+  'dead_bug': [StrengthMuscle.core],
+  'bird_dog': [StrengthMuscle.core, StrengthMuscle.back],
+  'pallof_press': [StrengthMuscle.core],
+};
+
+/// A strength workout as a gym app lists it: its exercises in order, how
+/// many sets, the muscles it trains (sets each, the most first), and what
+/// it needs.
+class StrengthSummary {
+  const StrengthSummary({
+    required this.exercises,
+    required this.sets,
+    required this.muscles,
+    required this.equipment,
+    this.focus,
+    this.phase,
+  });
+
+  final List<String> exercises;
+  final int sets;
+  final List<(StrengthMuscle, int)> muscles;
+  final List<String> equipment;
+  final StrengthFocus? focus;
+  final String? phase;
+}
+
+/// The template a library workout or a planned session was made from, by
+/// its type ([BundledStrengthTemplate.id]); null for another.
+BundledStrengthTemplate? strengthTemplateById(String? id) {
+  for (final t in _allStrengthTemplates) {
+    if (t.id == id) return t;
+  }
+  return null;
+}
+
+/// [plan] summed up; [template] adds its focus and phase.
+StrengthSummary strengthSummaryOf(
+  StrengthWorkoutPlan plan, {
+  BundledStrengthTemplate? template,
+}) {
+  final exercises = <String>[];
+  final equipment = <String>[];
+  final bySets = <StrengthMuscle, int>{};
+  var sets = 0;
+  for (final b in plan.blocks) {
+    for (final e in b.exercises) {
+      exercises.add(e.name);
+      if (e.equipment.isNotEmpty && !equipment.contains(e.equipment)) {
+        equipment.add(e.equipment);
+      }
+      // In a superset each exercise's sets are its rounds already.
+      final n = e.sets.length;
+      sets += n;
+      for (final m in strengthVariantMuscles[e.variantId] ?? const []) {
+        bySets[m] = (bySets[m] ?? 0) + n;
+      }
+    }
+  }
+  return StrengthSummary(
+    exercises: exercises,
+    sets: sets,
+    muscles: [for (final e in bySets.entries) (e.key, e.value)]
+      ..sort((a, b) => b.$2.compareTo(a.$2)),
+    equipment: equipment,
+    focus: template?.focus,
+    phase: template?.phase,
+  );
+}
+
+/// The library entry of type [subType] summed up; null when it is no
+/// strength template.
+StrengthSummary? strengthSummaryFor(String? subType) {
+  final t = strengthTemplateById(subType);
+  return t == null ? null : strengthSummaryOf(t.build(), template: t);
+}

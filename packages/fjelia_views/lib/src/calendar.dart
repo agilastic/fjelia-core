@@ -408,6 +408,7 @@ class LibraryWorkout {
     required this.description,
     this.kind = LibraryKind.other,
     this.stepsJson,
+    this.subType,
   });
   final String id;
   final String name;
@@ -419,6 +420,10 @@ class LibraryWorkout {
 
   /// Its steps, for a preview of its shape.
   final String? stepsJson;
+
+  /// The template's own type: for a strength workout, the programme
+  /// session it stands for (its exercises, see `strengthSummaryFor`).
+  final String? subType;
 }
 
 /// The saved workouts by sport, most used first.
@@ -444,6 +449,7 @@ Future<Map<String, List<LibraryWorkout>>> loadWorkoutLibrary(
         description: r.description,
         kind: LibraryKind.of(r.sessionType, r.subType),
         stepsJson: r.stepsJson,
+        subType: r.subType,
       ),
     );
   }
