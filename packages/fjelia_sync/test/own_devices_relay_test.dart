@@ -47,6 +47,8 @@ void main() {
     await phone.run();
     await mac.run();
     expect((await mac.db.getActivityById('away'))?.name, 'Run');
+    // The phone can say what went: one change, the activity.
+    expect(phone.ownSent, [1]);
 
     // Nothing goes back: the Mac sends only its own.
     await mac.run();

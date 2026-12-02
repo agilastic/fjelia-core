@@ -35,6 +35,9 @@ class Device {
   /// devices through the relay.
   bool ownDevices = false;
 
+  /// What the relay reported sending to the own devices, in order.
+  final ownSent = <int>[];
+
   /// On a coach's computer, each athlete's data in a database of its own.
   final athleteDbs = <String, AppDatabase>{};
   AppDatabase? databaseOf(String athlete) => athlete == me.personId
@@ -55,6 +58,7 @@ class Device {
       book: book,
       databaseOf: databaseOf,
       ownDevices: ownDevices,
+      onOwnSent: ownSent.add,
     ),
   );
 

@@ -37,7 +37,12 @@ class ChangeRelay {
     this.pageSize = 200,
     this.maxPageBytes = 700 * 1024,
     this.ownDevices = false,
+    this.onOwnSent,
   });
+
+  /// After each envelope to this person's own devices: how many changes
+  /// went in this run so far.
+  final void Function(int sent)? onOwnSent;
 
   /// Whether this person's own data also goes to their own other devices
   /// (the phone's training to their Mac) while nearby sync cannot reach
@@ -190,6 +195,7 @@ class ChangeRelay {
           },
         );
         sent += changes.length;
+        onOwnSent?.call(sent);
       }
       await db.setRelayCursor(me.personId, last);
     }
