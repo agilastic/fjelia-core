@@ -205,6 +205,12 @@ void main() {
     );
     final library = await loadWorkoutLibrary(db);
     expect(library['running']!.single.durationMin, 43);
+    // Its steps for a preview, and what it is for, to group by.
+    expect(library['running']!.single.stepsJson, isNotNull);
+    expect(LibraryKind.of('key', 'tempo'), LibraryKind.tempo);
+    expect(LibraryKind.of('long', 'endurance'), LibraryKind.endurance);
+    expect(LibraryKind.of('key', 'str-bike-base-a'), LibraryKind.strength);
+    expect(LibraryKind.of('assessment', null), LibraryKind.test);
     final planned = await edits.planFromLibrary(id, DateTime(2026, 12, 1));
     expect(planned.title, 'Threshold 4 × 5 min');
     expect(planned.sessionDate, DateTime(2026, 12, 1));

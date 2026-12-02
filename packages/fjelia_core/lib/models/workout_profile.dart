@@ -10,12 +10,30 @@ class WorkoutBlock {
     required this.zone,
     required this.label,
     this.estimated = false,
+    this.intensity,
   });
 
   final double seconds;
 
   /// Intensity zone 1 to 5.
   final int zone;
+
+  /// The step's target as a share of threshold (FTP), when it has one:
+  /// finer than its zone (88 % and 80 % are both zone 3).
+  final double? intensity;
+
+  /// How hard, as a share of threshold: [intensity], or a typical value for
+  /// [zone]. For drawing a workout's shape.
+  double get level => intensity ?? zoneLevel(zone);
+
+  /// A typical share of threshold for each zone.
+  static double zoneLevel(int zone) => switch (zone) {
+    <= 1 => 0.55,
+    2 => 0.68,
+    3 => 0.83,
+    4 => 0.98,
+    _ => 1.15,
+  };
   final String label;
 
   /// The length is a guess: the step is defined by distance or is open-ended.
@@ -88,9 +106,15 @@ List<WorkoutBlock> workoutProfile(
       }
       final easy = {'warmup', 'cooldown', 'recovery', 'rest'}.contains(type);
       final zone = item['zoneNumber'];
+      double? share(Object? v) =>
+          v is num && v.isFinite && v > 0 && v < 3 ? v.toDouble() : null;
+      final low = share(item['ftpLow']), high = share(item['ftpHigh']);
       output.add(
         WorkoutBlock(
           seconds: seconds,
+          intensity:
+              share(item['ftpFraction']) ??
+              (low != null && high != null ? (low + high) / 2 : high ?? low),
           zone: zone is num && zone >= 1 && zone <= 5
               ? zone.toInt()
               : easy

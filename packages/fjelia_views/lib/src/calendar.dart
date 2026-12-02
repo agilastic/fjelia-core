@@ -367,6 +367,36 @@ Future<CalendarView> loadCalendar(
   );
 }
 
+/// What a library workout is for, to group the library by.
+enum LibraryKind {
+  endurance,
+  intervals,
+  tempo,
+  threshold,
+  hills,
+  recovery,
+  test,
+  strength,
+  other;
+
+  /// From the template's session type and its sub type.
+  static LibraryKind of(String sessionType, String? subType) {
+    final sub = subType ?? '';
+    if (sub.startsWith('str-')) return strength;
+    return switch ((sessionType, sub)) {
+      ('recovery', _) => recovery,
+      ('assessment', _) => test,
+      ('long', _) => endurance,
+      (_, 'endurance') => endurance,
+      (_, 'intervals') => intervals,
+      (_, 'tempo') => tempo,
+      (_, 'threshold') => threshold,
+      (_, 'hills') => hills,
+      _ => other,
+    };
+  }
+}
+
 /// One saved workout of the library.
 class LibraryWorkout {
   const LibraryWorkout({
@@ -376,6 +406,8 @@ class LibraryWorkout {
     required this.durationMin,
     required this.load,
     required this.description,
+    this.kind = LibraryKind.other,
+    this.stepsJson,
   });
   final String id;
   final String name;
@@ -383,6 +415,10 @@ class LibraryWorkout {
   final int durationMin;
   final int load;
   final String description;
+  final LibraryKind kind;
+
+  /// Its steps, for a preview of its shape.
+  final String? stepsJson;
 }
 
 /// The saved workouts by sport, most used first.
@@ -406,6 +442,8 @@ Future<Map<String, List<LibraryWorkout>>> loadWorkoutLibrary(
         durationMin: r.estimatedDurationMin,
         load: r.estimatedTss,
         description: r.description,
+        kind: LibraryKind.of(r.sessionType, r.subType),
+        stepsJson: r.stepsJson,
       ),
     );
   }
