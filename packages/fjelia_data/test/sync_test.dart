@@ -537,4 +537,52 @@ void main() {
       );
     },
   );
+
+  test('a change taken twice, or come back, is not logged again', () async {
+    await phone.into(phone.absences).insert(absence('vacation'));
+    final changes = await phone.syncChangesSince(0);
+    await desktop.applySyncChanges(changes, fromDevice: 'phone');
+    final head = await desktop.syncHeadSeq();
+    // The same again (nearby once more, or through the relay): no new
+    // entries, so nothing goes back and forth.
+    expect(await desktop.applySyncChanges(changes, fromDevice: 'phone'), 0);
+    expect(await desktop.syncHeadSeq(), head);
+    // The desktop sends them on; the phone, their origin, does not take
+    // its own back.
+    final echo = await desktop.syncChangesSince(0);
+    final phoneHead = await phone.syncHeadSeq();
+    final relayed = [
+      for (final c in echo)
+        SyncChange(
+          seq: c.seq,
+          table: c.table,
+          key: c.key,
+          op: c.op,
+          category: c.category,
+          athleteId: c.athleteId,
+          changedAt: c.changedAt,
+          originDevice: 'relay:phone-person-device',
+          row: c.row,
+        ),
+    ];
+    expect(
+      await phone.applySyncChanges(
+        relayed,
+        fromDevice: 'desktop',
+        ownOrigins: {'phone', 'relay:phone-person-device'},
+      ),
+      0,
+    );
+    expect(await phone.syncHeadSeq(), phoneHead);
+    // And a desktop can leave out what came from the phone under either
+    // name.
+    expect(
+      await desktop.syncChangesSince(
+        0,
+        exceptOrigin: 'phone',
+        exceptOrigins: {'relay:phone-person-device'},
+      ),
+      isEmpty,
+    );
+  });
 }

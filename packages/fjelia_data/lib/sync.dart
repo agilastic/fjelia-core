@@ -409,19 +409,21 @@ extension SyncStore on AppDatabase {
     int afterSeq, {
     Set<SyncCategory> categories = const {...SyncCategory.values},
     String? exceptOrigin,
+    Set<String> exceptOrigins = const {},
   }) async {
     final tables = [
       for (final t in syncTables)
         if (categories.contains(t.category) && !t.onRequest) "'${t.name}'",
     ];
     if (tables.isEmpty) return 0;
+    final except = {?exceptOrigin, ...exceptOrigins}.toList();
     return (await customSelect(
       'SELECT COUNT(*) AS n FROM sync_changes WHERE seq > ? '
       'AND record_table IN (${tables.join(', ')})'
-      '${exceptOrigin == null ? '' : ' AND (origin_device IS NULL OR origin_device != ?)'}',
+      '${except.isEmpty ? '' : ' AND (origin_device IS NULL OR origin_device NOT IN (${List.filled(except.length, '?').join(', ')}))'}',
       variables: [
         Variable.withInt(afterSeq),
-        if (exceptOrigin != null) Variable.withString(exceptOrigin),
+        for (final o in except) Variable.withString(o),
       ],
     ).getSingle()).read<int>('n');
   }
@@ -804,7 +806,9 @@ extension SyncStore on AppDatabase {
     Set<SyncCategory> categories = const {...SyncCategory.values},
     bool onRequest = false,
     String? exceptOrigin,
+    Set<String> exceptOrigins = const {},
   }) => transaction(() async {
+    final except = {?exceptOrigin, ...exceptOrigins}.toList();
     final tables = [
       for (final t in syncTables)
         if (categories.contains(t.category) && (onRequest || !t.onRequest))
@@ -814,11 +818,11 @@ extension SyncStore on AppDatabase {
     final rows = await customSelect(
       'SELECT * FROM sync_changes WHERE seq > ? '
       'AND record_table IN (${tables.join(', ')}) '
-      '${exceptOrigin == null ? '' : 'AND (origin_device IS NULL OR origin_device != ?) '}'
+      '${except.isEmpty ? '' : 'AND (origin_device IS NULL OR origin_device NOT IN (${List.filled(except.length, '?').join(', ')})) '}'
       'ORDER BY seq LIMIT ?',
       variables: [
         Variable.withInt(afterSeq),
-        if (exceptOrigin != null) Variable.withString(exceptOrigin),
+        for (final o in except) Variable.withString(o),
         Variable.withInt(limit),
       ],
     ).get();
@@ -860,9 +864,17 @@ extension SyncStore on AppDatabase {
   /// When `sync_debug.dart`'s `syncDebugEnabled` is on, concurrency is
   /// logged: in-flight calls, `applying` re-entry, seq growth, no-op
   /// re-applies and SQLite lock/busy errors. No behavior change.
+  ///
+  /// A change this database holds already, from the same origin at the same
+  /// time, is written (whole where a summary came first) but not logged or
+  /// counted again: logged anew it would go on, back and forth between
+  /// devices. One whose origin is [ownOrigins], this device's own names
+  /// (nearby and through the relay), is passed over: its own change come
+  /// back.
   Future<int> applySyncChanges(
     List<SyncChange> changes, {
     required String fromDevice,
+    Set<String> ownOrigins = const {},
   }) async {
     final dbg = await SyncDbgScope.start(
       this,
@@ -878,28 +890,35 @@ extension SyncStore on AppDatabase {
         for (final c in changes) {
           final t = syncTableNamed(c.table);
           if (t == null) continue; // a newer peer's table this version lacks
+          final origin = c.originDevice ?? fromDevice;
+          if (ownOrigins.contains(origin)) {
+            noopReapply++;
+            continue;
+          }
+          final held = await customSelect(
+            'SELECT changed_at_ms, origin_device FROM sync_changes '
+            'WHERE record_table = ? AND record_key = json(?)',
+            variables: [Variable(t.name), Variable(c.keyText)],
+          ).getSingleOrNull();
+          // Held already, from the same origin at the same time: written
+          // (it may be whole where a summary came first) but not logged
+          // again, so it does not go on.
+          final again =
+              held != null &&
+              held.readNullable<String>('origin_device') == origin &&
+              held.read<int>('changed_at_ms') ==
+                  c.changedAt.millisecondsSinceEpoch;
+          if (again) noopReapply++;
           if (t.merge == SyncMerge.newestWins) {
-            final mine = await customSelect(
-              'SELECT changed_at_ms, origin_device FROM sync_changes '
-              'WHERE record_table = ? AND record_key = json(?)',
-              variables: [Variable(t.name), Variable(c.keyText)],
-            ).getSingleOrNull();
-            final origin = c.originDevice ?? fromDevice;
+            final mine = held;
             if (mine != null &&
                 mine.readNullable<String>('origin_device') != origin &&
                 mine.read<int>('changed_at_ms') >
                     c.changedAt.millisecondsSinceEpoch) {
               continue;
             }
-            // Already have this exact change from this origin: applied again.
-            if (mine != null &&
-                mine.readNullable<String>('origin_device') == origin &&
-                mine.read<int>('changed_at_ms') ==
-                    c.changedAt.millisecondsSinceEpoch) {
-              noopReapply++;
-            }
           }
-          applied++;
+          if (!again) applied++;
           final local = columns[t.name] ??= {
             for (final r in await customSelect(
               'PRAGMA table_info("${t.name}")',
@@ -917,6 +936,7 @@ extension SyncStore on AppDatabase {
           syncDebugLog(
             'applySyncChanges applied++ table=${t.name} key=${c.key} op=${c.op.name}',
           );
+          if (again) continue;
           await customStatement(
             'INSERT OR REPLACE INTO sync_changes (record_table, record_key, op, '
             'category, athlete_id, origin_device, changed_at_ms) '

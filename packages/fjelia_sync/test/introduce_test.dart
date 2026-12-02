@@ -180,6 +180,42 @@ void main() {
     expect(await mac.db.relayCursor(me), greaterThan(0));
   });
 
+  test('a change that came both nearby and through the relay does not go '
+      'back and forth', () async {
+    final mac = Side('Ana'), phone = Side('Ana');
+    final (server, client) = await connect(mac, phone);
+    final peer = await client.pair(
+      await server.offerPairing(hosts: ['127.0.0.1']),
+    );
+    await client.sync(peer); // joined: the computer is the phone's own
+    await phone.db
+        .into(phone.db.activityRecords)
+        .insert(
+          ActivityRecordsCompanion.insert(
+            activityId: 'run',
+            name: 'Run',
+            type: 'running',
+            startDate: DateTime(2026, 12, 2),
+            durationSeconds: 600,
+          ),
+        );
+    await client.sync(peer);
+    // The same change reached the computer through the relay as well,
+    // under the phone's relay name.
+    final mine = await phone.db.syncChangesSince(0);
+    await mac.db.applySyncChanges(
+      mine,
+      fromDevice: 'relay:${phone.me!.deviceId}',
+    );
+    await client.sync(peer);
+    final phoneHead = await phone.db.syncHeadSeq();
+    final macHead = await mac.db.syncHeadSeq();
+    await client.sync(peer);
+    await client.sync(peer);
+    expect(await phone.db.syncHeadSeq(), phoneHead);
+    expect(await mac.db.syncHeadSeq(), macHead);
+  });
+
   test('the network goes halfway: the relay goes on from the last page '
       'the own computer took', () async {
     final mac = Side('Ana'), phone = Side('Ana');

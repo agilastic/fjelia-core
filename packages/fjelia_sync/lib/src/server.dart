@@ -9,6 +9,7 @@ import 'package:fjelia_data/sync.dart';
 import 'package:fjelia_data/sync_debug.dart';
 
 import 'identity.dart';
+import 'identity/change_relay.dart' show relayOrigin;
 import 'identity/device_list.dart';
 import 'identity/introduce.dart';
 import 'protocol.dart';
@@ -320,10 +321,14 @@ class SyncServer {
         peer.peerLogEpoch != null && epoch != peer.peerLogEpoch && from == 0;
     if (restarted) await data.clearSyncedData(origin: peer.deviceId);
     final scopes = await db.syncScopesOf(peer);
-    await data.applySyncChanges([
-      for (final c in changes)
-        if (scopes.contains(c.category)) c,
-    ], fromDevice: peer.deviceId);
+    await data.applySyncChanges(
+      [
+        for (final c in changes)
+          if (scopes.contains(c.category)) c,
+      ],
+      fromDevice: peer.deviceId,
+      ownOrigins: _own,
+    );
     // After the changes: a crash in between sends them again, and taking a
     // change twice changes nothing.
     await db.setSyncPeerCursor(
@@ -354,7 +359,11 @@ class SyncServer {
       for (final c in changes)
         if (scopes.contains(c.category)) c,
     ];
-    await data.applySyncChanges(taken, fromDevice: peer.deviceId);
+    await data.applySyncChanges(
+      taken,
+      fromDevice: peer.deviceId,
+      ownOrigins: _own,
+    );
     _events.add(ChangesReceived(peer, taken.length));
     await writeJson(request.response, 200, {'taken': taken.length});
   }
@@ -413,6 +422,7 @@ class SyncServer {
       limit: limit,
       categories: await db.syncScopesOf(peer),
       exceptOrigin: peer.deviceId,
+      exceptOrigins: _theirs(peer),
     );
     // This person's own phone has what it asks after: the relay need not
     // bring that again.
@@ -425,6 +435,23 @@ class SyncServer {
       'from': after,
       'changes': [for (final c in changes) c.toJson()],
     });
+  }
+
+  /// This computer's own names in origins: nearby, and through the relay.
+  Set<String> get _own => {
+    identity.deviceId,
+    if (person?.identity() case final me?) relayOrigin(me.deviceId),
+  };
+
+  /// What [peer] made, under the names it reached here through the relay:
+  /// when it is this person's own phone, not sent back to it.
+  Set<String> _theirs(SyncPeer peer) {
+    final me = person?.identity();
+    if (me == null || peer.person != me.personId) return const {};
+    return {
+      for (final d in me.list.devices)
+        if (d.id != me.deviceId) relayOrigin(d.id),
+    };
   }
 
   static bool _equal(String a, String b) {

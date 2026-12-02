@@ -478,6 +478,7 @@ class ChangeRelay {
     final applied = await db.applySyncChanges(
       changes,
       fromDevice: relayOrigin(device),
+      ownOrigins: {relayOrigin(me.deviceId)},
     );
     await db.setRelayReceived(me.personId);
     if (applied > 0) onOwnTaken?.call(relayOrigin(device), before);

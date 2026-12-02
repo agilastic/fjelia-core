@@ -10,6 +10,7 @@ import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
 import 'package:fjelia_data/sync_debug.dart';
 
+import 'identity/change_relay.dart' show relayOrigin;
 import 'identity.dart';
 import 'identity/device_list.dart';
 import 'identity/introduce.dart';
@@ -57,6 +58,24 @@ class SyncClient {
   final PeerLocator? locator;
 
   static String _secretKey(String deviceId) => 'fjelia.sync.secret.$deviceId';
+
+  /// This device's own names in origins: nearby, and through the relay.
+  /// What comes back under them is its own and not taken again.
+  Set<String> get _own => {
+    identity.deviceId,
+    if (person?.identity() case final me?) relayOrigin(me.deviceId),
+  };
+
+  /// What [peer] made, under the names it reached here through the relay:
+  /// when it is this person's own computer, not sent back to it.
+  Set<String> _theirs(SyncPeer peer) {
+    final me = person?.identity();
+    if (me == null || peer.person != me.personId) return const {};
+    return {
+      for (final d in me.list.devices)
+        if (d.id != me.deviceId) relayOrigin(d.id),
+    };
+  }
 
   /// Pairs with the device that showed [offer], trying its addresses in
   /// order. Only a device with the code's certificate is accepted.
@@ -287,6 +306,7 @@ class SyncClient {
         from,
         categories: scopes,
         exceptOrigin: peer.deviceId,
+        exceptOrigins: _theirs(peer),
       );
       onProgress?.call(0, total);
       syncDebugLog('exchange push total=$total scopes=$scopes');
@@ -296,6 +316,7 @@ class SyncClient {
           limit: pageSize,
           categories: scopes,
           exceptOrigin: peer.deviceId,
+          exceptOrigins: _theirs(peer),
         );
         if (page.isEmpty) break;
         await _send(client, 'POST', base.replace(path: changesPath), {
@@ -439,10 +460,14 @@ class SyncClient {
           }
           return SyncResult(sent: sent, received: received);
         }
-        received += await db.applySyncChanges([
-          for (final c in changes)
-            if (scopes.contains(c.category)) c,
-        ], fromDevice: peer.deviceId);
+        received += await db.applySyncChanges(
+          [
+            for (final c in changes)
+              if (scopes.contains(c.category)) c,
+          ],
+          fromDevice: peer.deviceId,
+          ownOrigins: _own,
+        );
         after = changes.last.seq;
         await db.setSyncPeerCursor(peer.deviceId, theirEpoch, after);
       }
