@@ -3,3 +3,4 @@ library;
 
 export 'image_actions.dart';
 export 'image_viewer.dart';
+export 'strength_demo.dart';
