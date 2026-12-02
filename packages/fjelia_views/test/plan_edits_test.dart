@@ -267,4 +267,56 @@ void main() {
       builtInStrengthVariants.first.id,
     );
   });
+
+  test(
+    'a planned workout replaced from the library, edited, and put back',
+    () async {
+      final s = await session('s', DateTime(2026, 12, 4));
+      final ride = WorkoutDraft([
+        const DraftStep(kind: DraftStepKind.warmup, zone: 1, seconds: 600),
+        const DraftStep(kind: DraftStepKind.interval, zone: 3, seconds: 2400),
+        const DraftStep(kind: DraftStepKind.cooldown, zone: 1, seconds: 600),
+      ]);
+      final id = await edits.saveToLibrary(
+        name: 'Tempo Ride',
+        sport: 'cycling',
+        draft: ride,
+      );
+      final taken = (await edits.libraryWorkout(id))!;
+      expect(taken.name, 'Tempo Ride');
+      expect(taken.sport, 'cycling');
+      expect(taken.draft.items, hasLength(3));
+
+      final replaced = await edits.setWorkout(
+        s,
+        draft: taken.draft,
+        title: taken.name,
+        sport: taken.sport,
+      );
+      await edits.countLibraryUse(id);
+      expect(replaced.title, 'Tempo Ride');
+      expect(replaced.sport, 'cycling');
+      expect(replaced.plannedDurationMin, 60);
+      expect(replaced.primaryZone, 3);
+      expect(replaced.sessionDate, s.sessionDate, reason: 'its day stays');
+      expect((await loadWorkoutLibrary(db))['cycling']!.single.id, id);
+      expect((await db.select(db.workoutTemplates).getSingle()).usageCount, 1);
+
+      final back = await edits.restoreWorkout(s);
+      expect(back.title, 'Session s');
+      expect(back.sport, 'running');
+      expect(back.plannedDurationMin, 50);
+      expect(back.stepsJson, isNull);
+
+      final done = await session(
+        'd',
+        DateTime(2026, 11, 20),
+        status: 'completed',
+      );
+      expect(
+        () => edits.setWorkout(done, draft: ride),
+        throwsA(isA<DoneRefused>()),
+      );
+    },
+  );
 }

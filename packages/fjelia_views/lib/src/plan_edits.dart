@@ -536,6 +536,83 @@ class PlanEdits {
     return this.session(session.id);
   }
 
+  /// Puts a whole other workout in place of [session]'s: [draft]'s steps
+  /// and, when given, another [title] and [sport] (a workout taken from the
+  /// library). Its day and place in the plan stay; its duration, main zone
+  /// and load follow from the steps.
+  Future<TrainingSession> setWorkout(
+    TrainingSession session, {
+    required WorkoutDraft draft,
+    String? title,
+    String? sport,
+  }) async {
+    if (session.status == 'completed') throw const DoneRefused();
+    final semantics = draft.semantics(sport: sport ?? session.sport);
+    final name = title?.trim();
+    await (db.update(
+      db.trainingSessions,
+    )..where((t) => t.id.equals(session.id))).write(
+      TrainingSessionsCompanion(
+        title: name == null || name.isEmpty
+            ? const Value.absent()
+            : Value(name),
+        sport: sport == null ? const Value.absent() : Value(sport),
+        stepsJson: Value(draft.toStepsJson()),
+        plannedDurationMin: Value(semantics.totalMinutes),
+        plannedTrimp: Value(semantics.legacyLoad.round()),
+        primaryZone: Value(semantics.dominantZone ?? session.primaryZone),
+        dateModified: Value(DateTime.now()),
+        modifiedBy: const Value('athlete'),
+      ),
+    );
+    return this.session(session.id);
+  }
+
+  /// Puts back the workout [before] had (an undo of [setWorkout]): name,
+  /// sport, steps, duration, zone and load as they were.
+  Future<TrainingSession> restoreWorkout(TrainingSession before) async {
+    await (db.update(
+      db.trainingSessions,
+    )..where((t) => t.id.equals(before.id))).write(
+      TrainingSessionsCompanion(
+        title: Value(before.title),
+        sport: Value(before.sport),
+        stepsJson: Value(before.stepsJson),
+        plannedDurationMin: Value(before.plannedDurationMin),
+        plannedTrimp: Value(before.plannedTrimp),
+        primaryZone: Value(before.primaryZone),
+        dateModified: Value(DateTime.now()),
+        modifiedBy: const Value('athlete'),
+      ),
+    );
+    return session(before.id);
+  }
+
+  /// The library workout [templateId] was used once more: the library
+  /// lists the most used first.
+  Future<void> countLibraryUse(String templateId) async {
+    final t = await (db.select(
+      db.workoutTemplates,
+    )..where((w) => w.id.equals(templateId))).getSingleOrNull();
+    if (t == null) return;
+    await (db.update(db.workoutTemplates)..where((w) => w.id.equals(t.id)))
+        .write(WorkoutTemplatesCompanion(usageCount: Value(t.usageCount + 1)));
+  }
+
+  /// The steps of the library workout [templateId], to edit before they
+  /// are planned; null when it has none or is gone.
+  Future<({String name, String sport, WorkoutDraft draft})?> libraryWorkout(
+    String templateId,
+  ) async {
+    final t = await (db.select(
+      db.workoutTemplates,
+    )..where((w) => w.id.equals(templateId))).getSingleOrNull();
+    if (t == null) return null;
+    final draft = WorkoutDraft.fromStepsJson(t.stepsJson);
+    if (draft == null) return null;
+    return (name: t.name, sport: t.sport, draft: draft);
+  }
+
   /// A new workout of [sport] on [day], built from [draft]. It belongs to
   /// the active plan when there is one.
   /// A strength workout on [day] with [plan], kept in the strength plan
