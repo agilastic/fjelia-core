@@ -89,4 +89,19 @@ void main() {
     expect(exerciseVideosIn('var ytInitialData = {broken;</script>'), isEmpty);
     expect(exerciseVideosIn(_page([])), isEmpty);
   });
+
+  test('each exercise is looked up once; a failed look again', () async {
+    final asked = <String>[];
+    var fail = true;
+    final finder = ExerciseVideoFinder((uri) async {
+      asked.add(uri.queryParameters['search_query']!);
+      if (fail) throw Exception('offline');
+      return _page([_lockup('a1', 'Squat')]);
+    });
+    expect(await finder.find('Squat'), isEmpty);
+    fail = false;
+    expect((await finder.find('Squat')).single.id, 'a1');
+    expect((await finder.find('Squat')).single.id, 'a1');
+    expect(asked, hasLength(2));
+  });
 }

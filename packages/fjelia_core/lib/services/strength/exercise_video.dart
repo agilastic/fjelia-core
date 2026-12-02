@@ -76,6 +76,38 @@ ExerciseVideo? _videoOf(Map item) {
   return null;
 }
 
+/// What a search is sent with: YouTube serves its full page to a browser,
+/// in English.
+const youtubeRequestHeaders = {
+  'Accept-Language': 'en',
+  'User-Agent':
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 '
+      '(KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+};
+
+/// Finds each exercise's videos once while the app runs; a failed look is
+/// tried again next time. [read] fetches a page (the app's HTTP client),
+/// empty when it could not.
+class ExerciseVideoFinder {
+  ExerciseVideoFinder(this.read);
+  Future<String> Function(Uri) read;
+  final _found = <String, Future<List<ExerciseVideo>>>{};
+
+  Future<List<ExerciseVideo>> find(String exerciseName) =>
+      _found[exerciseName] ??= () async {
+        try {
+          final videos = exerciseVideosIn(
+            await read(youtubeSearchUri(exerciseName)),
+          );
+          if (videos.isEmpty) _found.remove(exerciseName);
+          return videos;
+        } catch (_) {
+          _found.remove(exerciseName);
+          return const <ExerciseVideo>[];
+        }
+      }();
+}
+
 Object? _at(Object? o, List<Object> path) {
   for (final p in path) {
     o = switch ((o, p)) {
