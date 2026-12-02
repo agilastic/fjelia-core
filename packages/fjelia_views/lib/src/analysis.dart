@@ -12,6 +12,7 @@ import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_core/utils/days.dart';
 
+import 'activities.dart';
 import 'sport_stats.dart';
 import 'today.dart' show plannedSessionStates;
 import 'training_load.dart';
@@ -102,6 +103,7 @@ class AnalysisView {
     required this.zoneWeeks,
     required this.records,
     required this.thresholds,
+    this.activities = const [],
   });
 
   final AnalysisRange range;
@@ -131,6 +133,10 @@ class AnalysisView {
 
   /// Oldest first.
   final List<ThresholdPoint> thresholds;
+
+  /// The activities from [from] to [to], newest first: what each day's load
+  /// in [form] is made of.
+  final List<ActivityItem> activities;
 
   static const forecastDays = 45;
   static const zoneWeeksShown = 12;
@@ -214,6 +220,10 @@ Future<AnalysisView> loadAnalysis(
     powerCurve: await _powerCurve(db, today),
     zoneWeeks: await _zoneWeeks(db, today, mondayFirst),
     records: await loadSportStats(db, today),
+    activities: [
+      for (final a in await readActivityItems(db, since: first))
+        if (!dayOf(a.start).isAfter(last)) a,
+    ],
     thresholds: [
       for (final r in await (db.select(
         db.thresholdRecords,
