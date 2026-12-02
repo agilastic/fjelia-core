@@ -125,6 +125,20 @@ void main() {
     await mac.run();
     await phone.run();
     expect(await phone.db.relayCursor(phone.me.personId), cursor);
+
+    // An hour on, the Mac tells again (a phone on an older version may
+    // have let it pass); the phone, having heard it, stays where it is.
+    final told = 'told:phone-nearby';
+    await mac.db.setRelayCursor(
+      told,
+      await mac.db.relayCursor(told),
+      at: DateTime.now().subtract(const Duration(hours: 2)),
+    );
+    final before = fake.seen.length;
+    await mac.run();
+    expect(fake.seen.length, before + 1);
+    await phone.run();
+    expect(await phone.db.relayCursor(phone.me.personId), cursor);
   });
 
   test('switched off, the phone sends nothing of its own; switched on '

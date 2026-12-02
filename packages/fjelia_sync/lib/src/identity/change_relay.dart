@@ -235,9 +235,17 @@ class ChangeRelay {
       if (p.person != me.personId || epoch == null || p.receivedSeq <= 0) {
         continue;
       }
-      // Kept beside the relay cursors: what was told last.
+      // Kept beside the relay cursors: what was told last, and when. Told
+      // again each [retellAfter]: a phone on an older version, or one that
+      // was not listening, may have let it pass ([takeOwnHave] does not go
+      // back twice for the same).
       final told = 'told:${p.deviceId}';
-      if (await db.relayCursor(told) == p.receivedSeq) continue;
+      final at = (await db.relayTimes(told)).sent;
+      if (await db.relayCursor(told) == p.receivedSeq &&
+          at != null &&
+          DateTime.now().difference(at) < retellAfter) {
+        continue;
+      }
       await send(
         {me.personId},
         {
@@ -267,6 +275,9 @@ class ChangeRelay {
     syncDebugLog('[Relay] own: the computer has $seq, back from $cursor');
     return true;
   }
+
+  /// How often the computer tells its phone again how far it has its log.
+  static const retellAfter = Duration(hours: 1);
 
   /// What goes to this person's own devices: all but the coach's tables,
   /// as nearby sync between them.
