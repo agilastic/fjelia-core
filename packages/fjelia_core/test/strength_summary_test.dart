@@ -1,3 +1,4 @@
+import 'package:fjelia_core/models/strength_muscles.dart';
 import 'package:fjelia_core/services/strength/strength_templates.dart';
 import 'package:test/test.dart';
 
@@ -22,7 +23,7 @@ void main() {
       for (final b in t.build().blocks) {
         for (final e in b.exercises) {
           expect(
-            strengthVariantMuscles[e.variantId],
+            strengthMusclesOf(e.variantId)?.primary,
             isNotEmpty,
             reason: e.name,
           );

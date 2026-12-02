@@ -1,3 +1,4 @@
+import '../../models/strength_muscles.dart';
 import '../../models/strength_workout.dart';
 
 /// Structured versions of the bundled strength templates. They prescribe
@@ -489,59 +490,9 @@ bool isLegacyStrengthSession(
   return _templateByDescription(sessionNotes)?.id != subType;
 }
 
-/// The muscle groups a gym app sorts by.
-enum StrengthMuscle {
-  quads,
-  hamstrings,
-  glutes,
-  calves,
-  core,
-  chest,
-  back,
-  shoulders,
-  arms,
-}
-
-/// What each built-in exercise mainly trains.
-const strengthVariantMuscles = <String, List<StrengthMuscle>>{
-  'back_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'front_squat': [StrengthMuscle.quads, StrengthMuscle.core],
-  'goblet_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'deadlift': [
-    StrengthMuscle.hamstrings,
-    StrengthMuscle.glutes,
-    StrengthMuscle.back,
-  ],
-  'romanian_deadlift': [StrengthMuscle.hamstrings, StrengthMuscle.glutes],
-  'bench_press': [StrengthMuscle.chest, StrengthMuscle.arms],
-  'db_bench_press': [StrengthMuscle.chest, StrengthMuscle.arms],
-  'overhead_press': [StrengthMuscle.shoulders, StrengthMuscle.arms],
-  'barbell_row': [StrengthMuscle.back, StrengthMuscle.arms],
-  'db_row': [StrengthMuscle.back, StrengthMuscle.arms],
-  'pull_up': [StrengthMuscle.back, StrengthMuscle.arms],
-  'push_up': [StrengthMuscle.chest, StrengthMuscle.arms],
-  'walking_lunge': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'split_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'calf_raise': [StrengthMuscle.calves],
-  'leg_press': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'barbell_curl': [StrengthMuscle.arms],
-  'hip_thrust': [StrengthMuscle.glutes, StrengthMuscle.hamstrings],
-  'step_up': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'single_leg_rdl': [StrengthMuscle.hamstrings, StrengthMuscle.glutes],
-  'step_down': [StrengthMuscle.quads],
-  'leg_curl': [StrengthMuscle.hamstrings],
-  'lat_pulldown': [StrengthMuscle.back, StrengthMuscle.arms],
-  'jump_squat': [StrengthMuscle.quads, StrengthMuscle.glutes],
-  'plank': [StrengthMuscle.core],
-  'side_plank': [StrengthMuscle.core],
-  'dead_bug': [StrengthMuscle.core],
-  'bird_dog': [StrengthMuscle.core, StrengthMuscle.back],
-  'pallof_press': [StrengthMuscle.core],
-};
-
 /// A strength workout as a gym app lists it: its exercises in order, how
-/// many sets, the muscles it trains (sets each, the most first), and what
-/// it needs.
+/// many sets, the muscles it mainly trains (sets each, the most first; see
+/// `strengthMusclesOf`), and what it needs.
 class StrengthSummary {
   const StrengthSummary({
     required this.exercises,
@@ -587,7 +538,7 @@ StrengthSummary strengthSummaryOf(
       // In a superset each exercise's sets are its rounds already.
       final n = e.sets.length;
       sets += n;
-      for (final m in strengthVariantMuscles[e.variantId] ?? const []) {
+      for (final m in strengthMusclesOf(e.variantId)?.primary ?? const []) {
         bySets[m] = (bySets[m] ?? 0) + n;
       }
     }
