@@ -36,7 +36,13 @@ class ChangeRelay {
     required this.databaseOf,
     this.pageSize = 200,
     this.maxPageBytes = 700 * 1024,
+    this.ownDevices = false,
   });
+
+  /// Whether this person's own data also goes to their own other devices
+  /// (the phone's training to their Mac) while nearby sync cannot reach
+  /// them. Photos' and videos' files stay nearby.
+  final bool ownDevices;
 
   final PersonIdentity me;
   final LinkBook book;
@@ -117,8 +123,83 @@ class ChangeRelay {
       }
       if (toCoach) sent += await _answerWants(db, link, other, send);
     }
+    if (ownDevices && data) {
+      sent += await _sendOwn(send);
+    } else if (!ownDevices) {
+      // Switched off: the relay keeps up with the log, so switching on
+      // again does not send all that went nearby meanwhile.
+      final db = databaseOf(me.personId);
+      if (db != null && await db.hasRelayCursor(me.personId)) {
+        await db.raiseRelayCursor(me.personId, await db.syncHeadSeq());
+      }
+    }
     return sent;
   }
+
+  /// Everything of this person's own, to their own other devices: what the
+  /// log holds after what went through the relay or nearby already. The
+  /// first time, the relay starts at the log's end: what came before goes
+  /// nearby, not all of it over a phone's mobile data.
+  Future<int> _sendOwn(
+    Future<void> Function(Set<String> people, Object payload) send,
+  ) async {
+    final db = databaseOf(me.personId);
+    if (db == null || me.list.devices.every((d) => d.id == me.deviceId)) {
+      return 0;
+    }
+    if (!await db.hasRelayCursor(me.personId)) {
+      await db.setRelayCursor(me.personId, await db.syncHeadSeq());
+      return 0;
+    }
+    // Not back what came from them, through the relay or nearby.
+    final notBack = await _originsOf(me.personId, me.list);
+    var sent = 0;
+    for (var pages = 0; pages < maxPagesPerRun; pages++) {
+      final page = await db.syncChangesSince(
+        await db.relayCursor(me.personId),
+        limit: pageSize,
+        categories: ownCategories,
+      );
+      if (page.isEmpty) break;
+      var changes = [
+        for (final c in page)
+          if (!notBack.contains(c.originDevice)) c,
+      ];
+      var last = page.last.seq;
+      int bytes(List<SyncChange> cs) =>
+          utf8.encode(jsonEncode([for (final c in cs) c.toJson()])).length;
+      while (changes.length > 1 && bytes(changes) > maxPageBytes) {
+        changes = changes.sublist(0, changes.length ~/ 2);
+        last = changes.last.seq;
+      }
+      // One record too large for an envelope (a long recording) goes
+      // without its samples and route; they follow nearby.
+      if (changes.length == 1 && bytes(changes) > maxPageBytes) {
+        final summary = summaryOf(changes.single);
+        changes = bytes([summary]) > maxPageBytes ? const [] : [summary];
+      }
+      if (changes.isNotEmpty) {
+        await send(
+          {me.personId},
+          {
+            'changes': {
+              'athlete': me.personId,
+              'epoch': await db.syncLogEpoch(),
+              'changes': [for (final c in changes) c.toJson()],
+            },
+          },
+        );
+        sent += changes.length;
+      }
+      await db.setRelayCursor(me.personId, last);
+    }
+    return sent;
+  }
+
+  /// What goes to this person's own devices: all but the coach's tables,
+  /// as nearby sync between them.
+  static final ownCategories = {...SyncCategory.values}
+    ..remove(SyncCategory.coach);
 
   /// The recordings [coach] asked for, whole, a few per envelope.
   Future<int> _answerWants(
@@ -232,6 +313,9 @@ class ChangeRelay {
     final athlete = payload['athlete'];
     final raw = payload['changes'];
     if (athlete is! String || raw is! List) return 0;
+    if (from == me.personId) {
+      return athlete == from ? _takeOwn(raw, device) : 0;
+    }
     // The athlete sends their own data; their coach sends changes to it.
     if (athlete != from && athlete != me.personId) return 0;
     final link = (await book.links())
@@ -268,6 +352,40 @@ class ChangeRelay {
       fromDevice: relayOrigin(device),
     );
     await db.setRelayReceived(from);
+    return applied;
+  }
+
+  /// Changes from this person's own other device [device]: all of them, as
+  /// nearby sync takes them, but none this database holds already (the
+  /// same change came nearby, perhaps whole where this one is a summary).
+  Future<int> _takeOwn(List raw, String device) async {
+    final db = databaseOf(me.personId);
+    if (db == null) return 0;
+    final changes = <SyncChange>[];
+    for (final c in raw) {
+      if (c is! Map) continue;
+      final SyncChange change;
+      try {
+        change = SyncChange.fromJson(c.cast<String, Object?>());
+      } on Object {
+        continue;
+      }
+      if (change.category == SyncCategory.coach) continue;
+      if (await db.holdsSyncChange(
+        change.table,
+        change.keyText,
+        change.changedAt,
+      )) {
+        continue;
+      }
+      changes.add(change);
+    }
+    if (changes.isEmpty) return 0;
+    final applied = await db.applySyncChanges(
+      changes,
+      fromDevice: relayOrigin(device),
+    );
+    await db.setRelayReceived(me.personId);
     return applied;
   }
 

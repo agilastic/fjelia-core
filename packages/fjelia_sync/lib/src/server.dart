@@ -414,6 +414,12 @@ class SyncServer {
       categories: await db.syncScopesOf(peer),
       exceptOrigin: peer.deviceId,
     );
+    // This person's own phone has what it asks after: the relay need not
+    // bring that again.
+    final mine = person?.identity()?.personId;
+    if (mine != null && peer.person == mine && after > 0) {
+      await data.raiseRelayCursor(mine, after);
+    }
     await writeJson(request.response, 200, {
       'epoch': epoch,
       'from': after,

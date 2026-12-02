@@ -720,6 +720,38 @@ extension SyncStore on AppDatabase {
   );
 
   /// Something came from [person] through the relay.
+  /// Whether this log, in its current epoch, has a relay cursor for
+  /// [person] at all.
+  Future<bool> hasRelayCursor(String person) async =>
+      (await customSelect(
+        'SELECT epoch FROM sync_relay_cursors WHERE person = ?',
+        variables: [Variable(person)],
+      ).getSingleOrNull())?.readNullable<String>('epoch') ==
+      await syncLogEpoch();
+
+  /// Moves [person]'s relay cursor on to [seq] when that is further: what
+  /// nearby sync already gave this person's own other device need not go
+  /// through the relay as well.
+  Future<void> raiseRelayCursor(String person, int seq) async {
+    if (seq > await relayCursor(person)) await setRelayCursor(person, seq);
+  }
+
+  /// Whether this database holds the record [table] [keyText] as changed at
+  /// [changedAt] or later: a change already taken, or an older one.
+  Future<bool> holdsSyncChange(
+    String table,
+    String keyText,
+    DateTime changedAt,
+  ) async {
+    final r = await customSelect(
+      'SELECT changed_at_ms FROM sync_changes '
+      'WHERE record_table = ? AND record_key = json(?)',
+      variables: [Variable(table), Variable(keyText)],
+    ).getSingleOrNull();
+    return r != null &&
+        r.read<int>('changed_at_ms') >= changedAt.millisecondsSinceEpoch;
+  }
+
   Future<void> setRelayReceived(String person, {DateTime? at}) =>
       customStatement(
         'INSERT INTO sync_relay_cursors (person, received_ms) VALUES (?, ?) '
@@ -876,11 +908,15 @@ extension SyncStore on AppDatabase {
           };
           if (c.op == SyncOp.delete) {
             await _deleteRow(t, c.key);
-            syncDebugLog('applySyncChanges DELETE table=${t.name} key=${c.key}');
+            syncDebugLog(
+              'applySyncChanges DELETE table=${t.name} key=${c.key}',
+            );
           } else {
             await _writeRow(t, c.key, c.row ?? const {}, local);
           }
-          syncDebugLog('applySyncChanges applied++ table=${t.name} key=${c.key} op=${c.op.name}');
+          syncDebugLog(
+            'applySyncChanges applied++ table=${t.name} key=${c.key} op=${c.op.name}',
+          );
           await customStatement(
             'INSERT OR REPLACE INTO sync_changes (record_table, record_key, op, '
             'category, athlete_id, origin_device, changed_at_ms) '

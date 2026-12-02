@@ -31,6 +31,10 @@ class Device {
 
   late final book = LinkBook(db, () => me);
 
+  /// Whether this device's own data also goes to its person's other
+  /// devices through the relay.
+  bool ownDevices = false;
+
   /// On a coach's computer, each athlete's data in a database of its own.
   final athleteDbs = <String, AppDatabase>{};
   AppDatabase? databaseOf(String athlete) => athlete == me.personId
@@ -46,7 +50,12 @@ class Device {
     client,
     store,
     links: book,
-    changes: ChangeRelay(me: me, book: book, databaseOf: databaseOf),
+    changes: ChangeRelay(
+      me: me,
+      book: book,
+      databaseOf: databaseOf,
+      ownDevices: ownDevices,
+    ),
   );
 
   static Future<Device> make(String name, FakeRelay fake) async {

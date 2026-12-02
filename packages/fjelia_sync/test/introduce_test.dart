@@ -142,6 +142,38 @@ void main() {
     final version = phone.me!.list.version;
     await client.sync(peer);
     expect(phone.me!.list.version, version);
+
+    // What nearby sync gave the other of one's own devices does not go
+    // through the relay as well: both relay cursors move on.
+    final me = phone.me!.personId;
+    await phone.db
+        .into(phone.db.activityRecords)
+        .insert(
+          ActivityRecordsCompanion.insert(
+            activityId: 'run',
+            name: 'Run',
+            type: 'running',
+            startDate: DateTime(2026, 12, 2),
+            durationSeconds: 600,
+          ),
+        );
+    final ownHead = await phone.db.syncHeadSeq();
+    await mac.db
+        .into(mac.db.trainingPlans)
+        .insert(
+          TrainingPlansCompanion.insert(
+            id: 'p',
+            athleteId: 'self',
+            startDate: DateTime(2026, 12, 1),
+            endDate: DateTime(2027, 2, 1),
+            status: 'active',
+            generatedAt: DateTime(2026, 12, 1),
+          ),
+        );
+    await client.sync(peer); // the phone takes the plan
+    await client.sync(peer); // and says it has it
+    expect(await phone.db.relayCursor(me), ownHead);
+    expect(await mac.db.relayCursor(me), greaterThan(0));
   });
 
   test('the link decides what passes, both ways, until it ends', () async {

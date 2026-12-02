@@ -296,6 +296,12 @@ class SyncClient {
         onProgress?.call(sent, total);
       }
       syncDebugLog('exchange pushed sent=$sent');
+      // This person's own computer has it all now: the relay need not
+      // bring it again.
+      final mine = person?.identity()?.personId;
+      if (mine != null && (await db.syncPeer(peer.deviceId))?.person == mine) {
+        await db.raiseRelayCursor(mine, from);
+      }
       // FjeliaPro for the computer. One that does not know the path yet
       // (an older version) is not a failed sync.
       if (await proPass?.call() case final pass?) {
