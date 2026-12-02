@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:fjelia_data/database.dart';
@@ -46,6 +48,7 @@ void main() {
     Side mac,
     Side phone, {
     AppDatabase Function(SyncPeer peer)? databaseOf,
+    int pageSize = 200,
   }) async {
     final server = SyncServer(
       db: mac.db,
@@ -63,6 +66,7 @@ void main() {
       name: phone.name,
       secrets: MemoryStore(),
       person: await phone.start(),
+      pageSize: pageSize,
     );
     return (server, client);
   }
@@ -174,6 +178,46 @@ void main() {
     await client.sync(peer); // and says it has it
     expect(await phone.db.relayCursor(me), ownHead);
     expect(await mac.db.relayCursor(me), greaterThan(0));
+  });
+
+  test('the network goes halfway: the relay goes on from the last page '
+      'the own computer took', () async {
+    final mac = Side('Ana'), phone = Side('Ana');
+    final (server, client) = await connect(mac, phone, pageSize: 1);
+    final peer = await client.pair(
+      await server.offerPairing(hosts: ['127.0.0.1']),
+    );
+    await client.sync(peer); // joined: the computer is the phone's own
+    final me = phone.me!.personId;
+    final start = await phone.db.syncHeadSeq();
+    for (final id in ['a', 'b', 'c']) {
+      await phone.db
+          .into(phone.db.activityRecords)
+          .insert(
+            ActivityRecordsCompanion.insert(
+              activityId: id,
+              name: id,
+              type: 'running',
+              startDate: DateTime(2026, 12, 2),
+              durationSeconds: 600,
+            ),
+          );
+    }
+    var pages = 0;
+    await expectLater(
+      client.sync(
+        peer,
+        onPage: (_) {
+          if (++pages == 1) unawaited(server.stop());
+        },
+      ),
+      throwsA(anything),
+    );
+    expect(await phone.db.relayCursor(me), greaterThan(start));
+    expect(
+      await phone.db.relayCursor(me),
+      lessThan(await phone.db.syncHeadSeq()),
+    );
   });
 
   test('the link decides what passes, both ways, until it ends', () async {

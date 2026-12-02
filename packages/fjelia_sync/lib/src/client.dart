@@ -261,6 +261,20 @@ class SyncClient {
       }
       var from = cursor['epoch'] == epoch ? cursor['seq'] as int : 0;
       var sent = 0;
+      // This person's own computer: the relay to it starts where it stands
+      // nearby, the first time, and is past what it has.
+      final mine = person?.identity()?.personId;
+      final own =
+          mine != null && (await db.syncPeer(peer.deviceId))?.person == mine
+          ? mine
+          : null;
+      if (own != null) {
+        if (await db.hasRelayCursor(own)) {
+          await db.raiseRelayCursor(own, from);
+        } else {
+          await db.setRelayCursor(own, from);
+        }
+      }
       syncDebugLog(
         'exchange cursor epochMatch=${cursor['epoch'] == epoch} '
         'from=${cursor['epoch'] == epoch ? cursor['seq'] : 0} schema=${cursor['schema']} ours=${db.schemaVersion}',
@@ -291,17 +305,14 @@ class SyncClient {
           'changes': [for (final c in page) c.toJson()],
         }, headers);
         from = page.last.seq;
+        // This person's own computer has it now: should the network go,
+        // the relay goes on from here, not from the start.
+        if (own != null) await db.raiseRelayCursor(own, from);
         sent += page.length;
         onPage?.call(sent);
         onProgress?.call(sent, total);
       }
       syncDebugLog('exchange pushed sent=$sent');
-      // This person's own computer has it all now: the relay need not
-      // bring it again.
-      final mine = person?.identity()?.personId;
-      if (mine != null && (await db.syncPeer(peer.deviceId))?.person == mine) {
-        await db.raiseRelayCursor(mine, from);
-      }
       // FjeliaPro for the computer. One that does not know the path yet
       // (an older version) is not a failed sync.
       if (await proPass?.call() case final pass?) {
