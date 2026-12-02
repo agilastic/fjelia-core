@@ -141,6 +141,48 @@ void main() {
     expect(await phone.db.relayCursor(phone.me.personId), cursor);
   });
 
+  test('back to the phone: a session changed on the Mac', () async {
+    await phone.run();
+    await mac.run();
+    await mac.db
+        .into(mac.db.trainingSessions)
+        .insert(
+          TrainingSessionsCompanion.insert(
+            id: 's1',
+            planId: 'p',
+            athleteId: 'self',
+            sessionDate: DateTime(2026, 12, 5),
+            sessionNumber: 1,
+            weekNumber: 1,
+            sport: 'cycling',
+            sessionType: 'easy',
+            phase: 'base',
+            primaryZone: 2,
+            title: 'Easy Ride',
+            plannedDurationMin: 60,
+            plannedTrimp: 50,
+            sessionLevel: 2,
+          ),
+        );
+    await mac.run();
+    final before = await phone.db.syncHeadSeq();
+    await phone.run();
+    final s = await (phone.db.select(
+      phone.db.trainingSessions,
+    )..where((t) => t.id.equals('s1'))).getSingleOrNull();
+    expect(s?.title, 'Easy Ride');
+    // The phone is told, to follow up as after a nearby sync.
+    final [(origin, after)] = phone.ownTaken;
+    expect(origin, 'relay:${mac.me.deviceId}');
+    expect(after, before);
+    final keys = await phone.db.syncKeysFrom(
+      'training_sessions',
+      origin,
+      afterSeq: after,
+    );
+    expect(keys.single.first, 's1');
+  });
+
   test('switched off, the phone sends nothing of its own; switched on '
       'again, only what is new', () async {
     await phone.run();

@@ -39,7 +39,13 @@ class ChangeRelay {
     this.maxPageBytes = 700 * 1024,
     this.ownDevices = false,
     this.onOwnSent,
+    this.onOwnTaken,
   });
+
+  /// After changes from this person's own other device were applied: the
+  /// origin they carry here and the log position before them, for what
+  /// follows a sync (screens read again, watch calendars updated).
+  final void Function(String origin, int afterSeq)? onOwnTaken;
 
   /// After each envelope to this person's own devices: how many changes
   /// went in this run so far.
@@ -468,11 +474,13 @@ class ChangeRelay {
       '${changes.length} new',
     );
     if (changes.isEmpty) return 0;
+    final before = await db.syncHeadSeq();
     final applied = await db.applySyncChanges(
       changes,
       fromDevice: relayOrigin(device),
     );
     await db.setRelayReceived(me.personId);
+    if (applied > 0) onOwnTaken?.call(relayOrigin(device), before);
     return applied;
   }
 

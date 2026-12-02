@@ -38,6 +38,10 @@ class Device {
   /// Changes per envelope.
   int pageSize = 200;
 
+  /// What the relay reported taking from the own devices: origin and the
+  /// log position before.
+  final ownTaken = <(String, int)>[];
+
   /// What the relay reported sending to the own devices, in order.
   final ownSent = <int>[];
 
@@ -62,6 +66,7 @@ class Device {
       databaseOf: databaseOf,
       ownDevices: ownDevices,
       onOwnSent: ownSent.add,
+      onOwnTaken: (origin, after) => ownTaken.add((origin, after)),
       pageSize: pageSize,
     ),
   );
