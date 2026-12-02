@@ -76,6 +76,20 @@ void main() {
     expect((await mac.db.getActivityById('long'))!.name, 'Long Run');
   });
 
+  test(
+    'a backlog larger than a run\'s pages for a coach goes in one run',
+    () async {
+      await phone.run();
+      phone.pageSize = 2; // 13 pages, more than the 10 a run for a coach
+      for (var i = 0; i < 25; i++) {
+        await _activity(phone.db, 'a$i');
+      }
+      await phone.run();
+      await mac.run();
+      expect(await mac.db.getActivityById('a24'), isNotNull);
+    },
+  );
+
   test('switched off, the phone sends nothing of its own; switched on '
       'again, only what is new', () async {
     await phone.run();

@@ -35,6 +35,9 @@ class Device {
   /// devices through the relay.
   bool ownDevices = false;
 
+  /// Changes per envelope.
+  int pageSize = 200;
+
   /// What the relay reported sending to the own devices, in order.
   final ownSent = <int>[];
 
@@ -59,6 +62,7 @@ class Device {
       databaseOf: databaseOf,
       ownDevices: ownDevices,
       onOwnSent: ownSent.add,
+      pageSize: pageSize,
     ),
   );
 

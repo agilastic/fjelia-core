@@ -9,6 +9,7 @@ import 'dart:isolate';
 import 'package:fjelia_core/services/messaging/thread_event.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/messages.dart';
+import 'package:fjelia_data/sync_debug.dart';
 
 import '../identity.dart' show SecretStore;
 import 'device_list.dart';
@@ -59,6 +60,7 @@ class MessageRelay {
     bool data = true,
   }) async {
     _lists.clear(); // a person's devices may have changed since
+    syncDebugLog('[Relay] run receive=$receive data=$data');
     await _uploadListIfNew();
     await relay.signIn(me);
     await send();

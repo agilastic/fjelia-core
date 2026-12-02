@@ -18,6 +18,7 @@ import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/plan_news.dart';
 import 'package:fjelia_data/relay_wants.dart';
+import 'package:fjelia_data/sync_debug.dart';
 import 'package:fjelia_data/sync.dart'
     show SyncStore, coachLeavesOut, coachOnRequest;
 
@@ -150,22 +151,33 @@ class ChangeRelay {
   ) async {
     final db = databaseOf(me.personId);
     if (db == null || me.list.devices.every((d) => d.id == me.deviceId)) {
+      syncDebugLog('[Relay] own: no other device of this person');
       return 0;
     }
     if (!await db.hasRelayCursor(me.personId)) {
-      await db.setRelayCursor(me.personId, await db.syncHeadSeq());
+      final head = await db.syncHeadSeq();
+      await db.setRelayCursor(me.personId, head);
+      syncDebugLog('[Relay] own: first run, starts at the log end $head');
       return 0;
     }
     // Not back what came from them, through the relay or nearby.
     final notBack = await _originsOf(me.personId, me.list);
-    var sent = 0;
-    for (var pages = 0; pages < maxPagesPerRun; pages++) {
+    var sent = 0, pages = 0;
+    final from = await db.relayCursor(me.personId);
+    syncDebugLog(
+      '[Relay] own: from $from, log end ${await db.syncHeadSeq()}, '
+      '${await db.syncPendingCount(from, categories: ownCategories)} waiting',
+    );
+    // All of it, page by page: one's own data is not spread over runs as a
+    // first share with a coach is.
+    while (true) {
       final page = await db.syncChangesSince(
         await db.relayCursor(me.personId),
         limit: pageSize,
         categories: ownCategories,
       );
       if (page.isEmpty) break;
+      pages++;
       var changes = [
         for (final c in page)
           if (!notBack.contains(c.originDevice)) c,
@@ -197,8 +209,13 @@ class ChangeRelay {
         sent += changes.length;
         onOwnSent?.call(sent);
       }
+      syncDebugLog(
+        '[Relay] own: page $pages sent ${changes.length} of ${page.length}, '
+        'cursor $last',
+      );
       await db.setRelayCursor(me.personId, last);
     }
+    syncDebugLog('[Relay] own: done, $sent sent in $pages pages');
     return sent;
   }
 
@@ -386,6 +403,10 @@ class ChangeRelay {
       }
       changes.add(change);
     }
+    syncDebugLog(
+      '[Relay] own: from $device ${raw.length} changes, '
+      '${changes.length} new',
+    );
     if (changes.isEmpty) return 0;
     final applied = await db.applySyncChanges(
       changes,
