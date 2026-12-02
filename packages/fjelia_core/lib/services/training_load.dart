@@ -23,6 +23,10 @@ double effectiveLoad(ActivityView a) => effectiveLoadFromSummary(
 
 /// The same calculation using only the scalar activity summary, so historical
 /// initialization does not need years of GPS tracks and sample arrays.
+///
+/// A recorded load above every minute in zone 5 plus the climb is not
+/// possible (a 45-minute walk entered with 2880); it is ignored and the load
+/// worked out from heart rate instead.
 double effectiveLoadFromSummary({
   required int durationSeconds,
   double? recordedLoad,
@@ -30,12 +34,17 @@ double effectiveLoadFromSummary({
   String? hrZonesJson,
   double? averageHeartRate,
 }) {
-  final recorded = recordedLoad;
-  if (recorded != null && recorded.isFinite && recorded >= 0) return recorded;
   final minutes = durationSeconds / 60;
-  if (minutes <= 0) return 0.0;
   final elevation = elevationMeters ?? 0.0;
   final climbBonus = elevation > 0 ? elevation / 10 : 0.0;
+  final recorded = recordedLoad;
+  if (recorded != null &&
+      recorded.isFinite &&
+      recorded >= 0 &&
+      (minutes <= 0 || recorded <= maxPlausibleLoad(minutes, elevation))) {
+    return recorded;
+  }
+  if (minutes <= 0) return 0.0;
 
   final zonesJson = hrZonesJson;
   if (zonesJson != null) {
@@ -53,8 +62,12 @@ double effectiveLoadFromSummary({
     final x = ((avgHr - 55) / 135).clamp(0.0, 1.0);
     return minutes * x * math.exp(1.92 * x) + climbBonus;
   }
-  return recordedLoad ?? 0.0;
+  return 0.0;
 }
+
+/// The most load [minutes] can carry: all of them in zone 5, plus the climb.
+double maxPlausibleLoad(double minutes, [double elevationMeters = 0]) =>
+    minutes * _zoneWeights.last + math.max(0, elevationMeters) / 10;
 
 /// One sport's load this week vs last week.
 class SportWeekLoad {
