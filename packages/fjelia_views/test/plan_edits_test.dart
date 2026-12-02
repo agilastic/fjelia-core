@@ -325,4 +325,41 @@ void main() {
       );
     },
   );
+
+  test(
+    'a strength workout from the library is planned with its exercises',
+    () async {
+      await db
+          .into(db.workoutTemplates)
+          .insert(
+            WorkoutTemplatesCompanion.insert(
+              id: 'fb',
+              sport: 'strength',
+              sessionType: 'key',
+              subType: const Value('str-full-base-b'),
+              targetPhase: 'base',
+              name: 'Full-Body Strength B — Base',
+              description: '',
+              stepsJson: '[]',
+              parameterizedFor: 'any',
+              estimatedDurationMin: 50,
+              estimatedTss: 8,
+              source: 'fjelia',
+              createdAt: DateTime(2026),
+            ),
+          );
+      final s = await edits.planFromLibrary('fb', DateTime(2026, 12, 3));
+      expect(s.sport, 'strength');
+      expect(s.title, 'Full-Body Strength B — Base');
+      final plan = (await StrengthPlans(
+        db,
+      ).load(StrengthPlanOwner.session(s.id)))!.plan;
+      final names = [
+        for (final b in plan.blocks)
+          for (final e in b.exercises) e.name,
+      ];
+      expect(names, hasLength(5));
+      expect(names.first, 'Deadlift');
+    },
+  );
 }

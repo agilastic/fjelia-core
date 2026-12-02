@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import 'package:fjelia_core/services/strength/strength_templates.dart'
+    show strengthTemplateById;
 import 'package:fjelia_core/models/strength_workout.dart';
 import 'package:fjelia_core/models/workout_draft.dart';
 import 'package:fjelia_core/services/plan_workout_builder.dart';
@@ -739,12 +741,18 @@ class PlanEdits {
     final t = await (library.select(
       library.workoutTemplates,
     )..where((w) => w.id.equals(templateId))).getSingle();
-    final made = await create(
-      day,
-      sport: t.sport,
-      title: t.name,
-      draft: WorkoutDraft.fromStepsJson(t.stepsJson) ?? WorkoutDraft.starter,
-    );
+    // A strength workout is its programme session: its exercises and sets,
+    // not the placeholder steps the library keeps for it.
+    final programme = strengthTemplateById(t.subType);
+    final made = programme != null
+        ? await createStrength(day, title: t.name, plan: programme.build())
+        : await create(
+            day,
+            sport: t.sport,
+            title: t.name,
+            draft:
+                WorkoutDraft.fromStepsJson(t.stepsJson) ?? WorkoutDraft.starter,
+          );
     await (library.update(library.workoutTemplates)
           ..where((w) => w.id.equals(t.id)))
         .write(WorkoutTemplatesCompanion(usageCount: Value(t.usageCount + 1)));
