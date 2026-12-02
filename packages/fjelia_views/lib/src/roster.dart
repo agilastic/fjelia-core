@@ -5,19 +5,33 @@ import 'package:fjelia_data/database.dart';
 import 'package:fjelia_core/utils/days.dart';
 
 import 'calendar.dart';
+import 'athlete_snapshot.dart' show bodyAlerts;
 import 'diary.dart';
+import 'health.dart';
 import 'today.dart';
 
-/// Why a coach should look at an athlete.
+/// Why a coach should look at an athlete, the most urgent first.
 enum AthleteAlert {
-  /// Two or more sessions missed in the last seven days.
-  missedSessions,
-
   /// Today's morning check says recover.
   redReadiness,
 
   /// Form is deep in fatigue.
   veryFatigued,
+
+  /// HRV clearly below the week before.
+  lowHrv,
+
+  /// Resting heart rate clearly above the week before.
+  highRestingHr,
+
+  /// Little sleep over the last nights.
+  shortSleep,
+
+  /// Fitness rising faster than is safe.
+  fastRamp,
+
+  /// Two or more sessions missed in the last seven days.
+  missedSessions,
 
   /// Nothing recorded for more than four days.
   quiet,
@@ -120,6 +134,7 @@ Future<AthleteSummary> loadAthleteSummary(
       .expand((d) => d.compliance)
       .where((c) => c == Compliance.missed)
       .length;
+  final health = await loadHealth(db, days: 14, now: now);
   final readiness = todayView.readiness?.level;
   final formStatus = todayView.load.status;
   return AthleteSummary(
@@ -138,6 +153,13 @@ Future<AthleteSummary> loadAthleteSummary(
       if (formStatus == FormStatus.veryFatigued) AthleteAlert.veryFatigued,
       if (last == null || today.difference(dayOf(last)).inDays > 4)
         AthleteAlert.quiet,
+      ...bodyAlerts(
+        hrv: health.hrv,
+        restingHr: health.restingHr,
+        sleepHours: health.sleepHours,
+        form: todayView.form,
+        today: today,
+      ),
     },
   );
 }

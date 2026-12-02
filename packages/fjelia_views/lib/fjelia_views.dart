@@ -22,6 +22,7 @@ export 'package:fjelia_core/services/strength/strength_plan_edits.dart';
 export 'src/activities.dart';
 export 'src/analysis.dart';
 export 'src/athlete_report.dart';
+export 'src/athlete_snapshot.dart';
 export 'src/calendar.dart';
 export 'src/command_center.dart';
 export 'src/diary.dart';
