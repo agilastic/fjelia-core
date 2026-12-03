@@ -885,6 +885,16 @@ abstract final class AiContextToon {
       'TRIMP:${s.plannedTrimp}'
       '${s.tspAdjusted ? ',Adapted:${_clean(s.adaptationTrigger)}' : ''}';
 
+  static const _stepKinds = {
+    'warmup',
+    'cooldown',
+    'interval',
+    'recovery',
+    'rest',
+    'active',
+    'other',
+  };
+
   static String _parseStepsSummary(String? raw) {
     if (raw == null || raw.isEmpty) return '';
     try {
@@ -892,14 +902,21 @@ abstract final class AiContextToon {
       if (decoded is! List) return '';
       final steps = <String>[];
       for (final step in decoded.whereType<Map>()) {
+        // The kind of step, never Garmin's class name (`ExecutableStepDTO`)
+        // nor a step's own free-text name.
+        final name = step['stepName']?.toString().toLowerCase();
         final type = _clean(
-          (step['intensity'] ?? step['type'] ?? 'step').toString(),
+          (step['intensity'] ??
+                  (_stepKinds.contains(name) ? name : null) ??
+                  'step')
+              .toString(),
         );
         final seconds = step['durationValue'];
         final duration = seconds is num ? '${_num(seconds / 60)}m' : '';
         final from = step['targetFrom'];
         final to = step['targetTo'];
-        final target = step['targetType'] == null
+        // A target without a value says nothing.
+        final target = step['targetType'] == null || from == null
             ? ''
             : '${_clean(step['targetType'].toString())}:${_clean(from?.toString())}'
                   '${to == null || to == from ? '' : '-${_clean(to.toString())}'}';
