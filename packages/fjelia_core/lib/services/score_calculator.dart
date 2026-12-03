@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:fjelia_service_api/fjelia_service_api.dart';
 
 import '../models/garmin_data.dart';
+import '../models/health_views.dart';
+import '../models/sleep_orientation.dart';
+import 'sleep_duration_reference.dart';
 import '../models/scores.dart';
 
 class ScoreCalculator {
@@ -19,7 +22,8 @@ class ScoreCalculator {
     WellnessData? wellness,
     List<GarminActivity> activities = const [],
     List<int> recentRestingHr = const [],
-    double accumulatedSleepDebtMinutes = 0.0,
+    Iterable<SleepNightView> sleepHistory = const [],
+    SleepOrientation? sleepOrientation,
     double previousLoad = 0.0,
     int userAge = 30,
   }) {
@@ -36,7 +40,11 @@ class ScoreCalculator {
         recentRestingHr,
         easyDay: easyDay,
       ),
-      sleep: calculateSleep(sleep, previousLoad, accumulatedSleepDebtMinutes),
+      sleep: calculateSleep(
+        sleep,
+        history: sleepHistory,
+        orientation: sleepOrientation,
+      ),
       strain: strain,
       bloodPressure: calculateBpScore(bp),
     );
@@ -62,24 +70,27 @@ class ScoreCalculator {
     );
   }
 
-  /// Sleep need grows with the previous day's load and accumulated debt.
+  /// Compare sleep with a device estimate or an automatic historical reference.
+  /// Training load and missed sleep never add minutes to this duration.
   SleepScore? calculateSleep(
-    SleepData? sleep, [
-    double previousLoad = 0.0,
-    double sleepDebtMinutes = 0.0,
-  ]) {
+    SleepData? sleep, {
+    Iterable<SleepNightView> history = const [],
+    SleepOrientation? orientation,
+  }) {
     if (sleep == null) return null;
-
-    Duration need;
-    final garminNeed = sleep.sleepNeedSeconds;
-    if (garminNeed != null && garminNeed > 0) {
-      need = Duration(seconds: garminNeed);
-    } else {
-      final strainBonus = (previousLoad / 500).clamp(0.0, 1.0) * 60;
-      final debtBonus = (sleepDebtMinutes * 0.25).clamp(0.0, 90.0);
-      final minutes = (480 + strainBonus + debtBonus).clamp(420.0, 540.0);
-      need = Duration(minutes: minutes.round());
-    }
+    final reference = SleepDurationReference.estimate(
+      date: sleep.date,
+      history: history,
+      deviceNeedSeconds: sleep.sleepNeedSeconds,
+    );
+    final own =
+        orientation != null &&
+            orientation.date.year == sleep.date.year &&
+            orientation.date.month == sleep.date.month &&
+            orientation.date.day == sleep.date.day
+        ? orientation
+        : null;
+    final need = own?.duration ?? reference.duration;
 
     double score;
     final garminScore = sleep.sleepScore;
@@ -101,6 +112,15 @@ class ScoreCalculator {
       score: score,
       duration: sleep.totalSleep,
       need: need,
+      needSource: own == null
+          ? reference.source
+          : own.modelled
+          ? SleepNeedSource.homeostaticReference
+          : own.historicalBaseline
+          ? SleepNeedSource.historyReference
+          : SleepNeedSource.defaultReference,
+      referenceNights: own?.historyNights ?? reference.nights,
+      orientation: own,
       deepPercent: sleep.deepPercent,
       remPercent: sleep.remPercent,
       efficiency: sleep.efficiency,

@@ -1,0 +1,163 @@
+/// Direct Ownoop packet decoding from documented wire facts. See
+/// https://github.com/brassdillo/NOOP/blob/781a2b758a39eec33fed6839e7902566e04722d2/docs/BLE_REVERSE_ENGINEERING.md
+library;
+
+import 'dart:typed_data';
+
+import 'ownoop_device_family.dart';
+import 'ownoop_framing.dart';
+
+class OwnoopDevice {
+  const OwnoopDevice({
+    required this.id,
+    required this.name,
+    required this.family,
+    this.rssi = 0,
+  });
+  final String id, name;
+
+  /// Display branding without changing the original advertisement or pairing.
+  String get displayName => name.replaceAll(
+    RegExp(r'\b(?:whoop|noop)', caseSensitive: false),
+    'Ownoop',
+  );
+  final DeviceFamily family;
+  final int rssi;
+}
+
+class OwnoopSensorRecord {
+  const OwnoopSensorRecord({
+    required this.timestamp,
+    this.heartRate,
+    this.rrMs = const [],
+    this.gravity,
+    this.skinTemperatureRaw,
+    this.redRaw,
+    this.infraredRaw,
+    this.respirationRaw,
+  });
+  final DateTime timestamp;
+  final int? heartRate;
+  final List<int> rrMs;
+  final List<double>? gravity;
+  final int? skinTemperatureRaw, redRaw, infraredRaw, respirationRaw;
+}
+
+class OwnoopPacket {
+  OwnoopPacket._(this.bytes, this.family);
+  factory OwnoopPacket.decode(List<int> bytes, DeviceFamily family) {
+    if (!verifyFrame(bytes, family: family).ok) {
+      throw const FormatException('Ownoop checksum or length mismatch');
+    }
+    return OwnoopPacket._(List.unmodifiable(bytes), family);
+  }
+  final List<int> bytes;
+  final DeviceFamily family;
+  int get header => ownoopHeaderSize(family);
+  int get end => bytes.length - 4;
+  int get type => bytes[header];
+  int get sequence => bytes[header + 1];
+  int get code => bytes[header + 2];
+  List<int> get payload => bytes.sublist(header + 3, end);
+  bool get isResponse => type == 36 || type == 38;
+  bool get isMetadata => type == 49 || type == 56;
+  bool get isOffload => [47, 48, 49, 50, 52, 53, 54, 55, 56].contains(type);
+
+  /// Echo exactly these eight bytes, AFTER their entire chunk is durable.
+  List<int>? get historyEndData {
+    final at = header + 13;
+    return isMetadata && code == 2 && end >= at + 8
+        ? bytes.sublist(at, at + 8)
+        : null;
+  }
+
+  int? get batteryPercent {
+    if (!isResponse || code != 26 || payload.length < 4) return null;
+    final value = family == DeviceFamily.ownoop4
+        ? (ownoopU16(payload, 2) / 10).round()
+        : payload[2];
+    return value >= 0 && value <= 100 ? value : null;
+  }
+
+  int? get clockSeconds => isResponse && code == 11 && payload.length >= 6
+      ? ownoopU32(payload, 2)
+      : null;
+
+  /// Unknown layouts stay in the durable raw archive, with no guessed fields.
+  OwnoopSensorRecord? sensor({
+    required DateTime now,
+    int? clockSeconds,
+    DateTime? clockAt,
+  }) {
+    int tsAt, hrAt, rrAt, rrFirst;
+    int? gravityAt, tempAt, redAt, irAt, respAt;
+    var maxRr = 4;
+    if (type == 40) {
+      tsAt = header + 2;
+      hrAt = header + 8;
+      rrAt = header + 9;
+      rrFirst = header + 10;
+    } else if (type == 47 && family == DeviceFamily.ownoop5 && sequence == 18) {
+      tsAt = 15;
+      hrAt = 22;
+      rrAt = 23;
+      rrFirst = 24;
+      gravityAt = 45;
+      tempAt = 73;
+    } else if (type == 47 &&
+        family == DeviceFamily.ownoop4 &&
+        [5, 7, 9, 12, 24].contains(sequence)) {
+      tsAt = 11;
+      hrAt = 21;
+      rrAt = 22;
+      rrFirst = 23;
+      maxRr = 5;
+      if (sequence == 12 || sequence == 24) {
+        gravityAt = 40;
+        redAt = 68;
+        irAt = 70;
+        tempAt = 72;
+        respAt = 80;
+      }
+    } else {
+      return null;
+    }
+    if (end < tsAt + 4 || end <= rrAt || end <= hrAt) return null;
+    var unix = ownoopU32(bytes, tsAt);
+    if (type == 40 && family == DeviceFamily.ownoop4) {
+      if (clockSeconds == null || clockAt == null) return null;
+      unix += clockAt.millisecondsSinceEpoch ~/ 1000 - clockSeconds;
+    }
+    final at = DateTime.fromMillisecondsSinceEpoch(unix * 1000, isUtc: true);
+    if (unix < 1700000000 || at.isAfter(now.add(const Duration(minutes: 5)))) {
+      return null;
+    }
+    final hr = bytes[hrAt];
+    final count = bytes[rrAt];
+    if (count > maxRr || rrFirst + count * 2 > end) return null;
+    final rr = [
+      for (var i = 0; i < count; i++) ownoopU16(bytes, rrFirst + 2 * i),
+    ];
+    List<double>? gravity;
+    if (gravityAt != null && end >= gravityAt + 12) {
+      final data = ByteData.sublistView(Uint8List.fromList(bytes));
+      final g = [
+        for (var i = 0; i < 3; i++)
+          data.getFloat32(gravityAt + 4 * i, Endian.little),
+      ];
+      if (g.every((v) => v.isFinite && v.abs() <= 16)) gravity = g;
+    }
+    int? raw(int? off) =>
+        off != null && end >= off + 2 ? ownoopU16(bytes, off) : null;
+    return OwnoopSensorRecord(
+      timestamp: at,
+      heartRate: hr >= 20 && hr <= 250 ? hr : null,
+      rrMs: List.unmodifiable(rr.where((v) => v >= 250 && v <= 2500)),
+      gravity: gravity,
+      skinTemperatureRaw: raw(tempAt),
+      redRaw: raw(redAt),
+      infraredRaw: raw(irAt),
+      respirationRaw: raw(respAt),
+    );
+  }
+}

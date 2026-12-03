@@ -9,6 +9,8 @@ import '../models/training_windows.dart';
 import '../models/waist_ratios.dart';
 import '../utils/target_time.dart';
 import 'absence.dart';
+import 'sleep_duration_reference.dart';
+import '../models/sleep_orientation.dart';
 import 'ai_data_status.dart';
 import 'ai_metric_analysis.dart';
 import 'bio_age_service.dart';
@@ -101,9 +103,11 @@ class AiContextData {
     this.casualAim,
     this.seasonJson,
     this.openProposal,
+    this.sleepOrientation,
   });
 
   final DateTime now;
+  final SleepOrientation? sleepOrientation;
   final AiContextTrainingMonitor? monitor;
 
   /// The free-text race goals of the profile.
@@ -309,10 +313,41 @@ abstract final class AiContextToon {
     } catch (_) {}
     if (sleep.isNotEmpty) {
       final r = sleep.first;
+      final reference = SleepDurationReference.estimate(
+        date: r.date,
+        history: sleep,
+        deviceNeedSeconds: r.sleepNeedSeconds,
+      );
+      final model = d.sleepOrientation;
+      final own = model != null && _day(model.date) == _day(r.date)
+          ? model
+          : null;
+      final need = own?.duration ?? reference.duration;
+      final needSource = own == null
+          ? reference.source.name
+          : own.modelled
+          ? 'homeostaticReference'
+          : own.historicalBaseline
+          ? 'historyReference'
+          : 'defaultReference';
+      if (own != null) {
+        lines.add(
+          '[SleepOrientation:Version:${SleepOrientation.version},'
+          'EvaluatedAt:${own.evaluatedAt?.toIso8601String() ?? 'unknown'},'
+          'Modelled:${own.modelled},Minutes:${own.duration.inMinutes},'
+          'RangeMinutes:${own.lower.inMinutes}-${own.upper.inMinutes},'
+          'CalibrationNights:${own.calibrationNights},'
+          'WakeSleepCoveragePercent:${(own.coverage * 100).round()},'
+          'ShortNights:${own.shortNights7}/${own.observedNights7},'
+          'Limits:${own.issues.map((e) => e.name).join('|')}]',
+        );
+      }
       lines.add(
         '[Sleep:Latest:${_date(r.date)},Dur:${_hours(r.totalSleepSeconds)}h,'
         'Deep:${_hours(r.deepSleepSeconds)}h,REM:${_hours(r.remSleepSeconds)}h,'
-        'Score:${_num(r.sleepScore)},Need:${_hours(r.sleepNeedSeconds)}h,'
+        'Score:${_num(r.sleepScore)},Need:${_hours(need.inSeconds)}h,'
+        'NeedSource:$needSource,ReferenceNights:${own?.historyNights ?? reference.nights},'
+        'DeviceNeedMinutes:${(r.sleepNeedSeconds ?? 0) > 0 ? r.sleepNeedSeconds! ~/ 60 : 'na'},DeviceNeedSource:${own?.deviceSource ?? 'unknown'},'
         'OvernightHRV:${_num(r.avgOvernightHrv)}ms,'
         'Start:${r.sleepStart == null ? 'na' : _time(r.sleepStart!)},'
         'End:${r.sleepEnd == null ? 'na' : _time(r.sleepEnd!)}]',

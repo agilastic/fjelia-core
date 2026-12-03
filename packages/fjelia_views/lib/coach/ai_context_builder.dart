@@ -9,6 +9,7 @@ import 'package:fjelia_data/database.dart';
 import 'package:fjelia_service_api/fjelia_service_api.dart' show HrZoneTrends;
 
 import 'hr_zone_history.dart';
+import 'sleep_orientation_reader.dart';
 import 'hr_zone_summary_service.dart';
 import 'hrv_training_service.dart';
 import 'plan_day.dart';
@@ -257,9 +258,22 @@ class AiContextBuilder {
               )
               ..limit(1))
             .getSingleOrNull();
+    final completedSleep =
+        sleep
+            .where(
+              (s) =>
+                  !s.date.isAfter(today) &&
+                  (s.sleepEnd == null || !s.sleepEnd!.isAfter(now)),
+            )
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+    final orientation = completedSleep.isEmpty
+        ? null
+        : await loadSleepOrientation(_db, completedSleep.first);
     return AiContextToon.build(
       AiContextData(
         now: now,
+        sleepOrientation: orientation,
         monitor: monitor,
         raceGoals: raceGoals,
         weatherSummary: weatherSummary,

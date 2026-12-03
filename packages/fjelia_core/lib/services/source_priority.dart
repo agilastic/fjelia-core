@@ -14,6 +14,7 @@ const defaultSourcePriorities = <String, List<String>>{
     'polar',
     'suunto',
     'fjelia_ecg',
+    'whoop',
   ],
   'activity': [
     'garmin_api',
@@ -22,6 +23,7 @@ const defaultSourcePriorities = <String, List<String>>{
     'suunto',
     'mywhoosh',
     'health_connect',
+    'whoop',
   ],
   'body': [
     'health_connect',
@@ -30,6 +32,7 @@ const defaultSourcePriorities = <String, List<String>>{
     'coros',
     'polar',
     'suunto',
+    'whoop',
   ],
 };
 

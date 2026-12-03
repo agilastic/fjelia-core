@@ -1872,6 +1872,20 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
+  /// Completed nights preceding [date], anchored to that date rather than now.
+  Future<List<SleepRecord>> getSleepBefore(DateTime date, {int days = 28}) {
+    final end = _dayStart(date);
+    final start = DateTime(end.year, end.month, end.day - days);
+    return (select(sleepRecords)
+          ..where(
+            (t) =>
+                t.date.isBiggerOrEqualValue(start) &
+                t.date.isSmallerThanValue(end),
+          )
+          ..orderBy([(t) => OrderingTerm(expression: t.date)]))
+        .get();
+  }
+
   Future<List<SleepRecord>> getSleepRange(int days) {
     final since = DateTime.now().subtract(Duration(days: days));
     return (select(sleepRecords)

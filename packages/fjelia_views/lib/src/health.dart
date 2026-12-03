@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/readiness.dart';
+import 'package:fjelia_core/models/scores.dart' show SleepNeedSource;
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_core/models/garmin_data.dart'
     show BodyBatteryReport, SleepData;
@@ -7,6 +8,9 @@ import 'package:fjelia_core/services/score_calculator.dart';
 import 'package:fjelia_core/utils/days.dart';
 
 import 'blood_pressure_days.dart';
+import '../coach/sleep_orientation_reader.dart';
+
+import 'package:fjelia_core/models/sleep_orientation.dart';
 
 /// A value per day, oldest first.
 typedef DailySeries = List<(DateTime, double)>;
@@ -153,7 +157,7 @@ class BloodPressureRhythm {
   final double? nightDip;
 }
 
-/// Last night against the sleep needed, scored as on the phone.
+/// Last night against a device estimate or an automatic comparison duration.
 class SleepNeed {
   const SleepNeed({
     required this.date,
@@ -161,12 +165,18 @@ class SleepNeed {
     required this.need,
     required this.score,
     required this.deepPercent,
+    this.needSource = SleepNeedSource.defaultReference,
+    this.referenceNights = 0,
+    this.orientation,
   });
   final DateTime date;
   final Duration slept, need;
   final double score, deepPercent;
+  final SleepNeedSource needSource;
+  final int referenceNights;
+  final SleepOrientation? orientation;
 
-  /// Slept as a share of the need, in percent.
+  /// Slept as a share of the comparison duration, in percent.
   int get performance =>
       (slept.inMinutes / need.inMinutes * 100).round().clamp(0, 999);
 }
@@ -355,6 +365,8 @@ Future<HealthView> loadHealth(
             sleepScore: lastSleep.sleepScore,
             sleepNeedSeconds: lastSleep.sleepNeedSeconds,
           ),
+          history: await db.getSleepBefore(lastSleep.date),
+          orientation: await loadSleepOrientation(db, lastSleep),
         );
   final ecg =
       await (db.select(db.ecgRecordings)
@@ -456,6 +468,9 @@ Future<HealthView> loadHealth(
             need: scored.need,
             score: scored.score,
             deepPercent: scored.deepPercent,
+            needSource: scored.needSource,
+            referenceNights: scored.referenceNights,
+            orientation: scored.orientation,
           ),
     readiness: readiness,
     ecg: [

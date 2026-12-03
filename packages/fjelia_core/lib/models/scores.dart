@@ -1,3 +1,5 @@
+import 'sleep_orientation.dart';
+
 enum RecoveryLevel { green, yellow, red }
 
 /// Placeholder for per-zone strain breakdowns (not populated yet).
@@ -23,6 +25,14 @@ class RecoveryScore {
   }
 }
 
+/// Provenance of the comparison duration; none measures individual sleep need.
+enum SleepNeedSource {
+  deviceEstimate,
+  historyReference,
+  defaultReference,
+  homeostaticReference,
+}
+
 class SleepScore {
   const SleepScore({
     required this.score,
@@ -32,11 +42,19 @@ class SleepScore {
     required this.remPercent,
     required this.efficiency,
     this.wakeTime,
+    this.needSource = SleepNeedSource.defaultReference,
+    this.referenceNights = 0,
+    this.orientation,
   });
 
   final double score;
   final Duration duration;
+
+  /// Device estimate or statistical comparison duration, not a measured need.
   final Duration need;
+  final SleepNeedSource needSource;
+  final int referenceNights;
+  final SleepOrientation? orientation;
   final double deepPercent;
   final double remPercent;
   final double efficiency;
