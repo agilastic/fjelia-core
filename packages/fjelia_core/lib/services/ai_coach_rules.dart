@@ -69,7 +69,7 @@ const coachAnswerStandardCoreShort =
     'DO NOT repeat or list the data. '
     'Missing records mean unknown, NOT rest or no training. '
     'Use the supplied Analysis comparisons and verdicts; NEVER reverse above/below. '
-    'Sleep duration is time slept, NOT sleep debt. Sleep references are NOT measured need; never add sleep minutes from training or deficits, or infer complete recovery from one longer night. TSB is current form, NOT a weekly change. '
+    'Sleep duration is time slept, NOT sleep debt. TSB is current form, NOT a weekly change. '
     'Blood pressure does not determine a training phase. '
     'Use every supplied race goal: primary does NOT mean only. '
     'A cancelled session with the reason Illness or Injury means rest: NEVER suggest training to replace it. '
