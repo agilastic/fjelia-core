@@ -1,5 +1,21 @@
 import 'log.dart';
 
+/// When an Aktiia reading was taken. Its `dateTime` is the wall-clock time
+/// where it was measured, written as if it were UTC: a reading shown as
+/// 16:35 CET carries 16:35Z. It is read as this device's local time.
+DateTime aktiiaWallClock(int milliseconds) {
+  final w = DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
+  return DateTime(
+    w.year,
+    w.month,
+    w.day,
+    w.hour,
+    w.minute,
+    w.second,
+    w.millisecond,
+  );
+}
+
 /// A single Aktiia cuffless BP reading.
 class BloodPressureMeasurement {
   const BloodPressureMeasurement({
@@ -17,8 +33,7 @@ class BloodPressureMeasurement {
 
   factory BloodPressureMeasurement.fromJson(Map<String, dynamic> json) {
     return BloodPressureMeasurement(
-      dateTime: DateTime.fromMillisecondsSinceEpoch(json['dateTime'] as int)
-          .toLocal(),
+      dateTime: aktiiaWallClock(json['dateTime'] as int),
       timezone: json['timezone'] as String? ?? 'UTC',
       systolic: json['sys'] as int,
       diastolic: json['dia'] as int,

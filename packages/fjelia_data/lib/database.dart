@@ -1761,7 +1761,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 77;
+  int get schemaVersion => 78;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -3818,8 +3818,50 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 76) await m.createTable(labTests);
       if (from < 77) await m.createTable(raceCourses);
+      if (from < 78) await _readAktiiaTimesAsLocal();
     },
   );
+
+  /// Aktiia sends the local wall-clock time as if it were UTC; before version
+  /// 78 it was stored as UTC, one zone offset late. Cloud readings are the
+  /// ones with a zone name; local cuffs, reports and manual entries keep the
+  /// default 'UTC'. A reading that was also imported from a Hilo report now
+  /// meets its twin, which goes.
+  Future<void> _readAktiiaTimesAsLocal() async {
+    final cloud = await (select(
+      bpMeasurements,
+    )..where((r) => r.timezone.equals('UTC').not())).get();
+    for (final r in cloud) {
+      final w = r.measuredAt.toUtc();
+      await (update(bpMeasurements)..where((x) => x.id.equals(r.id))).write(
+        BpMeasurementsCompanion(
+          measuredAt: Value(
+            DateTime(
+              w.year,
+              w.month,
+              w.day,
+              w.hour,
+              w.minute,
+              w.second,
+              w.millisecond,
+            ),
+          ),
+        ),
+      );
+    }
+    if (cloud.isEmpty) return;
+    final seen = <String>{};
+    final all = await (select(
+      bpMeasurements,
+    )..orderBy([(r) => OrderingTerm.asc(r.id)])).get();
+    for (final r in all) {
+      final key =
+          '${r.measuredAt.millisecondsSinceEpoch ~/ 60000}/${r.systolic}/${r.diastolic}';
+      if (!seen.add(key)) {
+        await (delete(bpMeasurements)..where((x) => x.id.equals(r.id))).go();
+      }
+    }
+  }
 
   /// The heart-rate zone history (hr_zone_definitions) is written by
   /// HrZoneHistory alone. Earlier versions added a row from triggers on
