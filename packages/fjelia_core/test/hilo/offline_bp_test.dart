@@ -173,7 +173,7 @@ void main() {
     // day (synthetic). Local times, so the test runs in any time zone.
     final day = DateTime(2026, 12, 1);
     BpRecording at(int i, double hour) => BpRecording(
-      id: '\$i',
+      id: '$i',
       start: day.add(Duration(minutes: (hour * 60).round())),
       night: false,
       shape: _shape(width50: .28 + (i % 3) / 100, hr: 56 + i % 4.0),
