@@ -9,11 +9,38 @@ import 'pulse_shape.dart';
 /// the level lies is set by cuff readings alone. So an estimate is the cuff's
 /// level plus how this recording's shape differs from the usual:
 ///
-///     BP = anchor + w_night·night + Σ w_k·(f_k − μ_k)/σ_k
+///     BP = anchor + Σ w_j·c_j + Σ w_k·(f_k − μ_k)/σ_k
 ///
 /// with the weights from ridge regression on the teacher pairs and the
-/// anchor the mean of (cuff − shape part) over the cuff readings.
+/// anchor the mean of (cuff − shape part) over the cuff readings. The
+/// context terms c_j are the [OfflineBpVersion]'s: night, and in version 2
+/// also the time of day.
 const offlineBpModelVersion = 'offline-bp-1';
+
+/// The model's versions; each is fitted and shown on its own.
+enum OfflineBpVersion {
+  /// The bracelet's night mode only.
+  v1('offline-bp-1'),
+
+  /// Night and the time of day, as a daily curve (sine and cosine of the
+  /// hour): blood pressure follows a daily rhythm beyond sleep.
+  v2('offline-bp-2');
+
+  const OfflineBpVersion(this.id);
+  final String id;
+
+  /// The names of the context terms, for [OfflineBpModel.weights].
+  List<String> get terms =>
+      this == v1 ? const ['night'] : const ['night', 'day_sin', 'day_cos'];
+
+  /// [r]'s context terms.
+  List<double> of(BpRecording r) {
+    final night = r.night ? 1.0 : 0.0;
+    if (this == v1) return [night];
+    final angle = 2 * math.pi * r.hourOfDay / 24;
+    return [night, math.sin(angle), math.cos(angle)];
+  }
+}
 
 /// One 30 s recording: when it started, whether the bracelet measured in
 /// its night mode, and its pulse shape (null without clean beats).
@@ -28,6 +55,12 @@ class BpRecording {
   final DateTime start;
   final bool night;
   final PulseShape? shape;
+
+  /// The local time of day of the start, in hours (0 to 24).
+  double get hourOfDay {
+    final t = start.toLocal();
+    return t.hour + (t.minute * 60 + t.second) / 3600;
+  }
 }
 
 /// A blood pressure reading.
@@ -59,18 +92,27 @@ const offlineBpMinTeacher = 8;
 
 /// The fitted weights of one pressure.
 class _Fit {
-  _Fit(this.keys, this.weights, this.mean, this.sd);
+  _Fit(this.version, this.keys, this.weights, this.mean, this.sd);
+  final OfflineBpVersion version;
   final List<String> keys;
 
-  /// Intercept, night, then one per key.
+  /// Intercept, the context terms, then one per key.
   final List<double> weights;
   final Map<String, double> mean, sd;
 
   /// The model without its intercept: how this recording differs.
-  double shape(PulseShape s, bool night) {
-    var v = weights[1] * (night ? 1 : 0);
+  double shape(BpRecording r) {
+    final terms = version.of(r);
+    var v = 0.0;
+    for (var j = 0; j < terms.length; j++) {
+      v += weights[j + 1] * terms[j];
+    }
+    final s = r.shape!;
     for (var k = 0; k < keys.length; k++) {
-      v += weights[k + 2] * (s[keys[k]] - mean[keys[k]]!) / sd[keys[k]]!;
+      v +=
+          weights[k + 1 + terms.length] *
+          (s[keys[k]] - mean[keys[k]]!) /
+          sd[keys[k]]!;
     }
     return v;
   }
@@ -78,7 +120,14 @@ class _Fit {
 
 /// A person's model: weights from the teacher, level from the cuff.
 class OfflineBpModel {
-  OfflineBpModel._(this._fits, this._anchor, this.teacherPairs, this.cuffPairs);
+  OfflineBpModel._(
+    this.version,
+    this._fits,
+    this._anchor,
+    this.teacherPairs,
+    this.cuffPairs,
+  );
+  final OfflineBpVersion version;
   final Map<bool, _Fit> _fits;
   final Map<bool, double> _anchor;
   final int teacherPairs, cuffPairs;
@@ -90,6 +139,7 @@ class OfflineBpModel {
   static OfflineBpModel? fit({
     required List<(BpRecording, BpValue)> teacher,
     required List<(BpRecording, BpValue)> cuff,
+    OfflineBpVersion version = OfflineBpVersion.v1,
   }) {
     final t = [
       for (final p in teacher)
@@ -103,42 +153,42 @@ class OfflineBpModel {
     final fits = <bool, _Fit>{};
     final anchor = <bool, double>{};
     for (final systolic in [true, false]) {
-      final fit = _ridge(t, systolic, offlineBpFeatures[systolic]!);
+      final fit = _ridge(version, t, systolic, offlineBpFeatures[systolic]!);
       fits[systolic] = fit;
       anchor[systolic] =
           c
-              .map(
-                (p) => p.$2.of(systolic) - fit.shape(p.$1.shape!, p.$1.night),
-              )
+              .map((p) => p.$2.of(systolic) - fit.shape(p.$1))
               .reduce((a, b) => a + b) /
           c.length;
     }
-    return OfflineBpModel._(fits, anchor, t.length, c.length);
+    return OfflineBpModel._(version, fits, anchor, t.length, c.length);
   }
 
   /// The estimate of [r]; null without a pulse shape.
   BpValue? estimate(BpRecording r) {
-    final s = r.shape;
-    if (s == null) return null;
-    double of(bool sys) => _anchor[sys]! + _fits[sys]!.shape(s, r.night);
+    if (r.shape == null) return null;
+    double of(bool sys) => _anchor[sys]! + _fits[sys]!.shape(r);
     return BpValue(of(true), of(false));
   }
 
-  /// mmHg per standard deviation of each feature, and for night.
+  /// mmHg per standard deviation of each feature, and per context term.
   Map<String, double> weights(bool systolic) {
     final f = _fits[systolic]!;
+    final terms = version.terms;
     return {
-      'night': f.weights[1],
-      for (var k = 0; k < f.keys.length; k++) f.keys[k]: f.weights[k + 2],
+      for (var j = 0; j < terms.length; j++) terms[j]: f.weights[j + 1],
+      for (var k = 0; k < f.keys.length; k++)
+        f.keys[k]: f.weights[k + 1 + terms.length],
     };
   }
 
   double anchor(bool systolic) => _anchor[systolic]!;
 }
 
-/// Ridge regression of one pressure on night and the standardised [keys];
-/// the intercept is not pulled towards zero.
+/// Ridge regression of one pressure on the [version]'s context terms and
+/// the standardised [keys]; the intercept is not pulled towards zero.
 _Fit _ridge(
+  OfflineBpVersion version,
   List<(BpRecording, BpValue)> pairs,
   bool systolic,
   List<String> keys,
@@ -158,12 +208,12 @@ _Fit _ridge(
     for (final p in pairs)
       [
         1.0,
-        p.$1.night ? 1.0 : 0.0,
+        ...version.of(p.$1),
         for (final k in keys) (p.$1.shape![k] - mean[k]!) / sd[k]!,
       ],
   ];
   final y = [for (final p in pairs) p.$2.of(systolic)];
-  final m = keys.length + 2;
+  final m = keys.length + 1 + version.terms.length;
   final a = List.generate(m, (_) => List<double>.filled(m + 1, 0));
   for (var i = 0; i < rows.length; i++) {
     for (var j = 0; j < m; j++) {
@@ -176,7 +226,7 @@ _Fit _ridge(
   for (var j = 1; j < m; j++) {
     a[j][j] += offlineBpRidge;
   }
-  return _Fit(keys, _solve(a), mean, sd);
+  return _Fit(version, keys, _solve(a), mean, sd);
 }
 
 /// Solves the augmented system [a] by Gaussian elimination with pivoting.

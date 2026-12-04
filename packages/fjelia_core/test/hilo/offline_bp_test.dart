@@ -167,4 +167,35 @@ void main() {
     expect(pairs.single.$1.id, '0');
     expect(pairs.single.$2.systolic, 120);
   });
+
+  test('version 2 learns the daily rhythm the pulse shape does not show', () {
+    // The teacher: 130 at 14:00, 114 at 02:00, the same pulse shape all
+    // day (synthetic). Local times, so the test runs in any time zone.
+    final day = DateTime(2026, 12, 1);
+    BpRecording at(int i, double hour) => BpRecording(
+      id: '\$i',
+      start: day.add(Duration(minutes: (hour * 60).round())),
+      night: false,
+      shape: _shape(width50: .28 + (i % 3) / 100, hr: 56 + i % 4.0),
+    );
+    double rhythm(double hour) =>
+        122 - 8 * math.cos(2 * math.pi * (hour - 2) / 24);
+    final teacher = [
+      for (var i = 0; i < 24; i++)
+        (at(i, i.toDouble()), BpValue(rhythm(i.toDouble()), 70)),
+    ];
+    final cuff = [(at(99, 14), BpValue(rhythm(14), 70))];
+    final v1 = OfflineBpModel.fit(teacher: teacher, cuff: cuff)!;
+    final v2 = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: cuff,
+      version: OfflineBpVersion.v2,
+    )!;
+    expect(v1.version, OfflineBpVersion.v1);
+    expect(v2.weights(true).keys, containsAll(['day_sin', 'day_cos']));
+    expect(v1.weights(true).keys, isNot(contains('day_cos')));
+    final early = at(50, 3);
+    expect(v2.estimate(early)!.systolic, lessThan(120));
+    expect(v1.estimate(early)!.systolic, greaterThan(125));
+  });
 }
