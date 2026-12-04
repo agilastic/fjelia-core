@@ -53,18 +53,30 @@ const _minBeats = 6;
 /// A beat is clean when it correlates this well with the median beat.
 const _minCorrelation = .95;
 
-/// The pulse shape of [samples] taken at [rateHz]; null without six clean
-/// beats, or when a beat lies wholly below its baseline (motion, a loose
-/// band). The signal is light reflected, so blood
-/// lowers it: it is turned over first. Beats are cut foot to foot, and each
-/// beat's baseline is the straight line between its feet.
-PulseShape? pulseShapeOf(List<int> samples, int rateHz) {
+/// The beats of a 30 s optical recording: [feet] are the sample indices
+/// where beats start, one period ([lag] samples) apart; [smooth] is the
+/// signal turned over (blood lowers the light) and lightly smoothed, in
+/// which beats are measured.
+class PulseBeats {
+  const PulseBeats(this.feet, this.lag, this.clarity, this.smooth);
+  final List<int> feet;
+  final int lag;
+
+  /// How well the signal repeats one period later (0 to 1).
+  final double clarity;
+  final List<double> smooth;
+}
+
+/// The beats of [samples] taken at [rateHz]: the period from the
+/// autocorrelation of the detrended signal between 35 and 180 per minute,
+/// then the feet as its minima one period apart. Null for a recording under
+/// six seconds or without any variation.
+PulseBeats? pulseBeatsOf(List<int> samples, int rateHz) {
   final per100 = rateHz / 100;
   int at100(int n) => math.max(1, (n * per100).round());
   final y = [for (final s in samples) -s.toDouble()];
   if (y.length < rateHz * 6) return null;
 
-  // Feet: the period from the autocorrelation, then minima one period apart.
   final slow = _movingAverage(y, at100(150));
   final z = _movingAverage([
     for (var i = 0; i < y.length; i++) y[i] - slow[i],
@@ -99,9 +111,20 @@ PulseShape? pulseShapeOf(List<int> samples, int rateHz) {
     if (a >= b || b - a < 5) break;
     feet.add(_argMin(z, a, b));
   }
+  return PulseBeats(feet, lag, best, _movingAverage(y, at100(3)));
+}
+
+/// The pulse shape of [samples] taken at [rateHz]; null without six clean
+/// beats, or when a beat lies wholly below its baseline (motion, a loose
+/// band). Beats are cut foot to foot ([pulseBeatsOf]), and each beat's
+/// baseline is the straight line between its feet.
+PulseShape? pulseShapeOf(List<int> samples, int rateHz) {
+  final beats = pulseBeatsOf(samples, rateHz);
+  if (beats == null) return null;
+  final feet = beats.feet, best = beats.clarity;
 
   // Beats: each with its baseline taken off, resampled, scaled to height 1.
-  final smooth = _movingAverage(y, at100(3));
+  final smooth = beats.smooth;
   final shapes = <List<double>>[];
   final lengths = <int>[];
   for (var f = 0; f + 1 < feet.length; f++) {
