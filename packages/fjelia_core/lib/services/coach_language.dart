@@ -28,6 +28,28 @@ String coachLocaleTagFor(String code) => switch (code) {
   final other => other,
 };
 
+/// How the coach addresses the person in the app language [code]: only that
+/// language's informal form. A list of every language's form made the small
+/// on-device model write "Du" into English briefings.
+String coachAddressRuleFor(String code) {
+  final form = switch (code) {
+    'de' => 'du, never Sie',
+    'fr' => 'tu, never vous',
+    'es' => 'tú, never usted',
+    'it' => 'tu, never Lei',
+    'ca' => 'tu, never vostè',
+    'nb' || 'da' => 'du',
+    'fi' => 'sinä',
+    'sk' || 'pl' => 'ty',
+    'nl' => 'jij',
+    'pt' => 'tu',
+    _ => null,
+  };
+  return form == null
+      ? 'Address the person directly as "you". '
+      : 'Address the person informally in ${coachLanguageNameFor(code)}: $form. ';
+}
+
 /// Added to every coach prompt. The app language is the person's choice, so
 /// it wins over the language of the data and of these instructions.
 String coachLanguageDirectiveFor(String code, {bool chat = false}) {
@@ -35,6 +57,7 @@ String coachLanguageDirectiveFor(String code, {bool chat = false}) {
   return '\n\nLANGUAGE: Write your whole reply in $language, the language '
       'the person chose in the app, even though the data and these '
       'instructions are in English. '
+      '${coachAddressRuleFor(code)}'
       '${chat ? 'Only if the person writes in another language, answer in that language. ' : ''}'
       'Keep numbers, units and metric abbreviations (HRV, TRIMP, CTL, ATL, TSB) as they are.';
 }
