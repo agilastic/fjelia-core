@@ -84,6 +84,7 @@ const syncTables = <SyncTable>[
   SyncTable('bp_measurements', _h, rowId: 'id'),
   SyncTable('daily_bp_summaries', _h, rowId: 'id'),
   SyncTable('hrv_records', _h, rowId: 'id'),
+  SyncTable('hrv_night_sources', _h, key: ['date', 'source']),
   SyncTable('sleep_records', _h, rowId: 'id'),
   SyncTable('wellness_records', _h, rowId: 'id'),
   SyncTable('renpho_records', _h, key: ['measured_at'], rowId: 'id'),

@@ -17,7 +17,7 @@ extension SummaryMetricPersistence on AppDatabase {
 
   /// The source of each night's HRV in [rows] (from the metrics' origins;
   /// the row's own source when none is recorded).
-  Future<Map<DateTime, String>> hrvNightSources(List<HrvRecord> rows) async {
+  Future<Map<DateTime, String>> hrvSourcesOfNights(List<HrvRecord> rows) async {
     if (rows.isEmpty) return const {};
     final days = {for (final r in rows) AppDatabase._dayStart(r.date)};
     final origins =
@@ -41,7 +41,7 @@ extension SummaryMetricPersistence on AppDatabase {
   /// measure HRV differently (a watch's optical value, an ECG, a bracelet's
   /// samples), so a night is only compared with nights of its own source.
   Future<List<HrvRecord>> withSameHrvSource(List<HrvRecord> rows) async {
-    final sources = await hrvNightSources(rows);
+    final sources = await hrvSourcesOfNights(rows);
     HrvRecord? newest;
     for (final r in rows) {
       if (r.hrvLastNight == null) continue;
@@ -56,6 +56,33 @@ extension SummaryMetricPersistence on AppDatabase {
             ? r
             : r.copyWith(hrvLastNight: const Value(null)),
     ];
+  }
+
+  /// Keeps [source]'s own night HRV for [date], whether or not it wins the
+  /// merged row.
+  Future<void> saveHrvNight(
+    DateTime date,
+    String source,
+    double rmssd, {
+    double? coverage,
+  }) => into(hrvNightSources).insertOnConflictUpdate(
+    HrvNightSourcesCompanion.insert(
+      date: AppDatabase._dayStart(date),
+      source: source,
+      rmssd: rmssd,
+      coverage: Value(coverage),
+      updatedAt: DateTime.now(),
+    ),
+  );
+
+  /// Every device's night HRV of the last [days] days, oldest first.
+  Future<List<HrvNightSource>> getHrvNightsBySource(int days) {
+    final now = DateTime.now();
+    final since = DateTime(now.year, now.month, now.day - days);
+    return (select(hrvNightSources)
+          ..where((t) => t.date.isBiggerOrEqualValue(since))
+          ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+        .get();
   }
 
   Future<void> _mergeSummary<T>(

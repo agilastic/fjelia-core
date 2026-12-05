@@ -2781,6 +2781,371 @@ class HrvRecordsCompanion extends UpdateCompanion<HrvRecord> {
   }
 }
 
+class $HrvNightSourcesTable extends HrvNightSources
+    with TableInfo<$HrvNightSourcesTable, HrvNightSource> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HrvNightSourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rmssdMeta = const VerificationMeta('rmssd');
+  @override
+  late final GeneratedColumn<double> rmssd = GeneratedColumn<double>(
+    'rmssd',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _coverageMeta = const VerificationMeta(
+    'coverage',
+  );
+  @override
+  late final GeneratedColumn<double> coverage = GeneratedColumn<double>(
+    'coverage',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    date,
+    source,
+    rmssd,
+    coverage,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'hrv_night_sources';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<HrvNightSource> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('rmssd')) {
+      context.handle(
+        _rmssdMeta,
+        rmssd.isAcceptableOrUnknown(data['rmssd']!, _rmssdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rmssdMeta);
+    }
+    if (data.containsKey('coverage')) {
+      context.handle(
+        _coverageMeta,
+        coverage.isAcceptableOrUnknown(data['coverage']!, _coverageMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {date, source};
+  @override
+  HrvNightSource map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return HrvNightSource(
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      rmssd: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}rmssd'],
+      )!,
+      coverage: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}coverage'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $HrvNightSourcesTable createAlias(String alias) {
+    return $HrvNightSourcesTable(attachedDatabase, alias);
+  }
+}
+
+class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
+  final DateTime date;
+  final String source;
+  final double rmssd;
+
+  /// The share of the night's recordings that were usable (0 to 1), for a
+  /// device that measures in short recordings.
+  final double? coverage;
+  final DateTime updatedAt;
+  const HrvNightSource({
+    required this.date,
+    required this.source,
+    required this.rmssd,
+    this.coverage,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['date'] = Variable<DateTime>(date);
+    map['source'] = Variable<String>(source);
+    map['rmssd'] = Variable<double>(rmssd);
+    if (!nullToAbsent || coverage != null) {
+      map['coverage'] = Variable<double>(coverage);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  HrvNightSourcesCompanion toCompanion(bool nullToAbsent) {
+    return HrvNightSourcesCompanion(
+      date: Value(date),
+      source: Value(source),
+      rmssd: Value(rmssd),
+      coverage: coverage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverage),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory HrvNightSource.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return HrvNightSource(
+      date: serializer.fromJson<DateTime>(json['date']),
+      source: serializer.fromJson<String>(json['source']),
+      rmssd: serializer.fromJson<double>(json['rmssd']),
+      coverage: serializer.fromJson<double?>(json['coverage']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'date': serializer.toJson<DateTime>(date),
+      'source': serializer.toJson<String>(source),
+      'rmssd': serializer.toJson<double>(rmssd),
+      'coverage': serializer.toJson<double?>(coverage),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  HrvNightSource copyWith({
+    DateTime? date,
+    String? source,
+    double? rmssd,
+    Value<double?> coverage = const Value.absent(),
+    DateTime? updatedAt,
+  }) => HrvNightSource(
+    date: date ?? this.date,
+    source: source ?? this.source,
+    rmssd: rmssd ?? this.rmssd,
+    coverage: coverage.present ? coverage.value : this.coverage,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  HrvNightSource copyWithCompanion(HrvNightSourcesCompanion data) {
+    return HrvNightSource(
+      date: data.date.present ? data.date.value : this.date,
+      source: data.source.present ? data.source.value : this.source,
+      rmssd: data.rmssd.present ? data.rmssd.value : this.rmssd,
+      coverage: data.coverage.present ? data.coverage.value : this.coverage,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HrvNightSource(')
+          ..write('date: $date, ')
+          ..write('source: $source, ')
+          ..write('rmssd: $rmssd, ')
+          ..write('coverage: $coverage, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(date, source, rmssd, coverage, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is HrvNightSource &&
+          other.date == this.date &&
+          other.source == this.source &&
+          other.rmssd == this.rmssd &&
+          other.coverage == this.coverage &&
+          other.updatedAt == this.updatedAt);
+}
+
+class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
+  final Value<DateTime> date;
+  final Value<String> source;
+  final Value<double> rmssd;
+  final Value<double?> coverage;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const HrvNightSourcesCompanion({
+    this.date = const Value.absent(),
+    this.source = const Value.absent(),
+    this.rmssd = const Value.absent(),
+    this.coverage = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HrvNightSourcesCompanion.insert({
+    required DateTime date,
+    required String source,
+    required double rmssd,
+    this.coverage = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : date = Value(date),
+       source = Value(source),
+       rmssd = Value(rmssd),
+       updatedAt = Value(updatedAt);
+  static Insertable<HrvNightSource> custom({
+    Expression<DateTime>? date,
+    Expression<String>? source,
+    Expression<double>? rmssd,
+    Expression<double>? coverage,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (date != null) 'date': date,
+      if (source != null) 'source': source,
+      if (rmssd != null) 'rmssd': rmssd,
+      if (coverage != null) 'coverage': coverage,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HrvNightSourcesCompanion copyWith({
+    Value<DateTime>? date,
+    Value<String>? source,
+    Value<double>? rmssd,
+    Value<double?>? coverage,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return HrvNightSourcesCompanion(
+      date: date ?? this.date,
+      source: source ?? this.source,
+      rmssd: rmssd ?? this.rmssd,
+      coverage: coverage ?? this.coverage,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (rmssd.present) {
+      map['rmssd'] = Variable<double>(rmssd.value);
+    }
+    if (coverage.present) {
+      map['coverage'] = Variable<double>(coverage.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HrvNightSourcesCompanion(')
+          ..write('date: $date, ')
+          ..write('source: $source, ')
+          ..write('rmssd: $rmssd, ')
+          ..write('coverage: $coverage, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SleepRecordsTable extends SleepRecords
     with TableInfo<$SleepRecordsTable, SleepRecord> {
   @override
@@ -53698,6 +54063,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $HrvRecordsTable hrvRecords = $HrvRecordsTable(this);
+  late final $HrvNightSourcesTable hrvNightSources = $HrvNightSourcesTable(
+    this,
+  );
   late final $SleepRecordsTable sleepRecords = $SleepRecordsTable(this);
   late final $WellnessRecordsTable wellnessRecords = $WellnessRecordsTable(
     this,
@@ -53841,6 +54209,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     summaryMetricOrigins,
     dailyBpSummaries,
     hrvRecords,
+    hrvNightSources,
     sleepRecords,
     wellnessRecords,
     renphoRecords,
@@ -55351,6 +55720,221 @@ typedef $$HrvRecordsTableProcessedTableManager =
       $$HrvRecordsTableUpdateCompanionBuilder,
       (HrvRecord, BaseReferences<_$AppDatabase, $HrvRecordsTable, HrvRecord>),
       HrvRecord,
+      PrefetchHooks Function()
+    >;
+typedef $$HrvNightSourcesTableCreateCompanionBuilder =
+    HrvNightSourcesCompanion Function({
+      required DateTime date,
+      required String source,
+      required double rmssd,
+      Value<double?> coverage,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$HrvNightSourcesTableUpdateCompanionBuilder =
+    HrvNightSourcesCompanion Function({
+      Value<DateTime> date,
+      Value<String> source,
+      Value<double> rmssd,
+      Value<double?> coverage,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$HrvNightSourcesTableFilterComposer
+    extends Composer<_$AppDatabase, $HrvNightSourcesTable> {
+  $$HrvNightSourcesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get rmssd => $composableBuilder(
+    column: $table.rmssd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get coverage => $composableBuilder(
+    column: $table.coverage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$HrvNightSourcesTableOrderingComposer
+    extends Composer<_$AppDatabase, $HrvNightSourcesTable> {
+  $$HrvNightSourcesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get rmssd => $composableBuilder(
+    column: $table.rmssd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get coverage => $composableBuilder(
+    column: $table.coverage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$HrvNightSourcesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $HrvNightSourcesTable> {
+  $$HrvNightSourcesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<double> get rmssd =>
+      $composableBuilder(column: $table.rmssd, builder: (column) => column);
+
+  GeneratedColumn<double> get coverage =>
+      $composableBuilder(column: $table.coverage, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$HrvNightSourcesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $HrvNightSourcesTable,
+          HrvNightSource,
+          $$HrvNightSourcesTableFilterComposer,
+          $$HrvNightSourcesTableOrderingComposer,
+          $$HrvNightSourcesTableAnnotationComposer,
+          $$HrvNightSourcesTableCreateCompanionBuilder,
+          $$HrvNightSourcesTableUpdateCompanionBuilder,
+          (
+            HrvNightSource,
+            BaseReferences<
+              _$AppDatabase,
+              $HrvNightSourcesTable,
+              HrvNightSource
+            >,
+          ),
+          HrvNightSource,
+          PrefetchHooks Function()
+        > {
+  $$HrvNightSourcesTableTableManager(
+    _$AppDatabase db,
+    $HrvNightSourcesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HrvNightSourcesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$HrvNightSourcesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$HrvNightSourcesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> date = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<double> rmssd = const Value.absent(),
+                Value<double?> coverage = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HrvNightSourcesCompanion(
+                date: date,
+                source: source,
+                rmssd: rmssd,
+                coverage: coverage,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required DateTime date,
+                required String source,
+                required double rmssd,
+                Value<double?> coverage = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => HrvNightSourcesCompanion.insert(
+                date: date,
+                source: source,
+                rmssd: rmssd,
+                coverage: coverage,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$HrvNightSourcesTable, HrvNightSource>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $HrvNightSourcesTable,
+                    HrvNightSource
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$HrvNightSourcesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $HrvNightSourcesTable,
+      HrvNightSource,
+      $$HrvNightSourcesTableFilterComposer,
+      $$HrvNightSourcesTableOrderingComposer,
+      $$HrvNightSourcesTableAnnotationComposer,
+      $$HrvNightSourcesTableCreateCompanionBuilder,
+      $$HrvNightSourcesTableUpdateCompanionBuilder,
+      (
+        HrvNightSource,
+        BaseReferences<_$AppDatabase, $HrvNightSourcesTable, HrvNightSource>,
+      ),
+      HrvNightSource,
       PrefetchHooks Function()
     >;
 typedef $$SleepRecordsTableCreateCompanionBuilder =
@@ -80425,6 +81009,8 @@ class $AppDatabaseManager {
       $$DailyBpSummariesTableTableManager(_db, _db.dailyBpSummaries);
   $$HrvRecordsTableTableManager get hrvRecords =>
       $$HrvRecordsTableTableManager(_db, _db.hrvRecords);
+  $$HrvNightSourcesTableTableManager get hrvNightSources =>
+      $$HrvNightSourcesTableTableManager(_db, _db.hrvNightSources);
   $$SleepRecordsTableTableManager get sleepRecords =>
       $$SleepRecordsTableTableManager(_db, _db.sleepRecords);
   $$WellnessRecordsTableTableManager get wellnessRecords =>

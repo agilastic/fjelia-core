@@ -87,6 +87,23 @@ class HrvRecords extends Table {
   TextColumn get source => text().nullable()();
 }
 
+/// Each device's own night HRV (RMSSD, ms), kept beside the merged
+/// [HrvRecords] row, which holds only the highest-ranked device's: devices
+/// measure HRV differently, so each is shown and compared on its own.
+class HrvNightSources extends Table {
+  DateTimeColumn get date => dateTime()();
+  TextColumn get source => text()();
+  RealColumn get rmssd => real()();
+
+  /// The share of the night's recordings that were usable (0 to 1), for a
+  /// device that measures in short recordings.
+  RealColumn get coverage => real().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {date, source};
+}
+
 /// Lets fjelia_core read this row through [SleepNightView].
 abstract class SleepRecordBase extends DataClass implements SleepNightView {}
 
@@ -1678,6 +1695,7 @@ List<BpMeasurement> _validBpRows(List<BpMeasurement> rows) =>
     SummaryMetricOrigins,
     DailyBpSummaries,
     HrvRecords,
+    HrvNightSources,
     SleepRecords,
     WellnessRecords,
     RenphoRecords,
@@ -1761,7 +1779,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 78;
+  int get schemaVersion => 79;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -1798,13 +1816,26 @@ class AppDatabase extends _$AppDatabase {
   Future<void> upsertHrv(
     HrvRecordsCompanion entry, {
     Map<String, String> metricSources = const {},
-  }) => _mergeSummary(
-    hrvRecords,
-    entry.date.value,
-    entry.toColumns(true),
-    SourceGroup.sleep,
-    metricSources: metricSources,
-  );
+  }) async {
+    // Each device's own night value is kept, whether or not it wins.
+    final hrv = entry.hrvLastNight.present ? entry.hrvLastNight.value : null;
+    final source =
+        metricSources['hrv_last_night'] ??
+        (entry.source.present ? entry.source.value : null);
+    if (hrv != null &&
+        hrv > 0 &&
+        source != null &&
+        !const {'mixed', 'unknown', 'manual'}.contains(source)) {
+      await saveHrvNight(entry.date.value, source, hrv);
+    }
+    await _mergeSummary(
+      hrvRecords,
+      entry.date.value,
+      entry.toColumns(true),
+      SourceGroup.sleep,
+      metricSources: metricSources,
+    );
+  }
 
   Future<HrvRecord?> getHrvForDate(DateTime date) {
     final start = _dayStart(date);
@@ -3819,6 +3850,23 @@ class AppDatabase extends _$AppDatabase {
       if (from < 76) await m.createTable(labTests);
       if (from < 77) await m.createTable(raceCourses);
       if (from < 78) await _readAktiiaTimesAsLocal();
+      if (from < 79) {
+        await m.createTable(hrvNightSources);
+        // The nights so far, under the device each came from.
+        await customStatement('''
+          INSERT OR IGNORE INTO hrv_night_sources
+            (date, source, rmssd, coverage, updated_at)
+          SELECT h.date, COALESCE(o.source, h.source), h.hrv_last_night,
+            NULL, CAST(strftime('%s', 'now') AS INTEGER)
+          FROM hrv_records h
+          LEFT JOIN summary_metric_origins o
+            ON o.summary_table = 'hrv_records' AND o.date = h.date
+            AND o.metric = 'hrv_last_night'
+          WHERE h.hrv_last_night IS NOT NULL
+            AND COALESCE(o.source, h.source) IS NOT NULL
+            AND COALESCE(o.source, h.source) NOT IN ('mixed', 'unknown')
+        ''');
+      }
     },
   );
 
