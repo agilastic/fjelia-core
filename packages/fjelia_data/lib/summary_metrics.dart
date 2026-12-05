@@ -15,6 +15,49 @@ extension SummaryMetricPersistence on AppDatabase {
     return {for (final row in rows) row.metric: row};
   }
 
+  /// The source of each night's HRV in [rows] (from the metrics' origins;
+  /// the row's own source when none is recorded).
+  Future<Map<DateTime, String>> hrvNightSources(List<HrvRecord> rows) async {
+    if (rows.isEmpty) return const {};
+    final days = {for (final r in rows) AppDatabase._dayStart(r.date)};
+    final origins =
+        await (select(summaryMetricOrigins)..where(
+              (t) =>
+                  t.summaryTable.equals('hrv_records') &
+                  t.metric.equals('hrv_last_night') &
+                  t.date.isIn(days),
+            ))
+            .get();
+    final byDay = {for (final o in origins) o.date: o.source};
+    return {
+      for (final r in rows)
+        AppDatabase._dayStart(r.date):
+            byDay[AppDatabase._dayStart(r.date)] ?? r.source ?? 'unknown',
+    };
+  }
+
+  /// [rows] with the night HRV kept only where it came from the same source
+  /// as the newest night that has one; the others' HRV is left out. Devices
+  /// measure HRV differently (a watch's optical value, an ECG, a bracelet's
+  /// samples), so a night is only compared with nights of its own source.
+  Future<List<HrvRecord>> withSameHrvSource(List<HrvRecord> rows) async {
+    final sources = await hrvNightSources(rows);
+    HrvRecord? newest;
+    for (final r in rows) {
+      if (r.hrvLastNight == null) continue;
+      if (newest == null || r.date.isAfter(newest.date)) newest = r;
+    }
+    if (newest == null) return rows;
+    final source = sources[AppDatabase._dayStart(newest.date)];
+    return [
+      for (final r in rows)
+        r.hrvLastNight == null ||
+                sources[AppDatabase._dayStart(r.date)] == source
+            ? r
+            : r.copyWith(hrvLastNight: const Value(null)),
+    ];
+  }
+
   Future<void> _mergeSummary<T>(
     TableInfo<Table, T> table,
     DateTime date,

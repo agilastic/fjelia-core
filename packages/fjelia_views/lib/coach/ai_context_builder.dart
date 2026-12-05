@@ -70,7 +70,9 @@ class AiContextBuilder {
   }) async {
     final now = _now();
     final today = _day(now);
-    final hrv = await _db.getHrvRange(60);
+    // Each night's HRV only against nights of the same device: devices
+    // measure it differently.
+    final hrv = await _db.withSameHrvSource(await _db.getHrvRange(60));
     final sleep = await _db.getSleepRange(60);
     final wellness = await _db.getWellnessRange(60);
     final bp = await _db.getRecentBp(60);
