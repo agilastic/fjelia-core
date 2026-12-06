@@ -133,13 +133,14 @@ const offlineBpMinTeacher = 8;
 /// Cuff readings this close to the first of a round are one round.
 const offlineBpRound = Duration(minutes: 10);
 
-/// The logarithm of a pulse rate variability, at least 5 ms's; a
-/// recording without one takes the teacher's median.
+/// The logarithm of a pulse rate variability, at least 5 ms's.
 double _lnPrv(double prv) => math.log(math.max(5, prv));
 
-/// [r]'s value of [column]; [lnPrvFill] for a recording without a pulse
-/// rate variability, no phase without harmonics.
-double _value(BpRecording r, String column, double lnPrvFill) {
+/// [r]'s value of [column]; a recording without a pulse rate variability
+/// or without harmonic phases takes [fills]' value of the column (the
+/// teacher's median or mean), so that it lands at the usual, not at an
+/// arbitrary point.
+double _value(BpRecording r, String column, Map<String, double> fills) {
   if (!offlineBpTimingColumns.contains(column)) {
     throw ArgumentError.value(column, 'column', 'not a timing column');
   }
@@ -149,31 +150,30 @@ double _value(BpRecording r, String column, double lnPrvFill) {
     'night' => r.night ? 1 : 0,
     'day_sin' => math.sin(angle),
     'day_cos' => math.cos(angle),
-    'ln_prv' => r.prv == null ? lnPrvFill : _lnPrv(r.prv!),
-    'h2_cos' => h == null ? 0 : math.cos(h.second),
-    'h2_sin' => h == null ? 0 : math.sin(h.second),
-    'h3_cos' => h == null ? 0 : math.cos(h.third),
-    'h3_sin' => h == null ? 0 : math.sin(h.third),
+    'ln_prv' => r.prv == null ? fills['ln_prv']! : _lnPrv(r.prv!),
+    'h2_cos' => h == null ? fills['h2_cos']! : math.cos(h.second),
+    'h2_sin' => h == null ? fills['h2_sin']! : math.sin(h.second),
+    'h3_cos' => h == null ? fills['h3_cos']! : math.cos(h.third),
+    'h3_sin' => h == null ? fills['h3_sin']! : math.sin(h.third),
     _ => r.shape![column],
   };
 }
 
 /// The fitted weights of one pressure.
 class _Fit {
-  _Fit(this.columns, this.weights, this.mean, this.sd, this.lnPrvFill);
+  _Fit(this.columns, this.weights, this.mean, this.sd, this.fills);
   final List<String> columns;
 
   /// Intercept, then one per column.
   final List<double> weights;
   final List<double> mean, sd;
-  final double lnPrvFill;
+  final Map<String, double> fills;
 
   /// The model without its intercept: how this recording differs.
   double shape(BpRecording r) {
     var v = 0.0;
     for (var j = 0; j < columns.length; j++) {
-      v +=
-          weights[j + 1] * (_value(r, columns[j], lnPrvFill) - mean[j]) / sd[j];
+      v += weights[j + 1] * (_value(r, columns[j], fills) - mean[j]) / sd[j];
     }
     return v;
   }
@@ -266,10 +266,22 @@ _Fit _ridge(
     for (final p in pairs)
       if (p.$1.prv case final v?) _lnPrv(v),
   ]..sort();
-  final lnPrvFill = prvs.isEmpty ? math.log(30) : prvs[prvs.length ~/ 2];
-  final x = [
+  final phases = [
     for (final p in pairs)
-      [for (final c in columns) _value(p.$1, c, lnPrvFill)],
+      if (p.$1.harmonics case final h?) h,
+  ];
+  double meanOf(double Function(HarmonicPhases) f) => phases.isEmpty
+      ? 0
+      : phases.map(f).reduce((a, b) => a + b) / phases.length;
+  final fills = {
+    'ln_prv': prvs.isEmpty ? math.log(30) : prvs[prvs.length ~/ 2],
+    'h2_cos': meanOf((h) => math.cos(h.second)),
+    'h2_sin': meanOf((h) => math.sin(h.second)),
+    'h3_cos': meanOf((h) => math.cos(h.third)),
+    'h3_sin': meanOf((h) => math.sin(h.third)),
+  };
+  final x = [
+    for (final p in pairs) [for (final c in columns) _value(p.$1, c, fills)],
   ];
   final m = columns.length;
   final mean = List<double>.filled(m, 0), sd = List<double>.filled(m, 0);
@@ -301,7 +313,7 @@ _Fit _ridge(
   for (var j = 1; j < n; j++) {
     a[j][j] += offlineBpRidge;
   }
-  return _Fit(columns, _solve(a), mean, sd, lnPrvFill);
+  return _Fit(columns, _solve(a), mean, sd, fills);
 }
 
 /// Solves the augmented system [a] by Gaussian elimination with pivoting.
@@ -335,8 +347,9 @@ List<double> _solve(List<List<double>> a) {
 
 /// From this moment on, version 3 is fixed: a cuff reading after it was
 /// never seen while the version was chosen, so it tests the version
-/// prospectively.
-final offlineBpV3FixedAt = DateTime.utc(2026, 12, 6, 9);
+/// prospectively. (Moved from 09:00 to 10:00 UTC the same day, before any
+/// later reading, when missing phases began to take the teacher's mean.)
+final offlineBpV3FixedAt = DateTime.utc(2026, 12, 6, 10);
 
 /// One cuff reading against the estimate made without it.
 class OfflineBpCheck {

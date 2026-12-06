@@ -330,4 +330,31 @@ void main() {
       );
     },
   );
+
+  test('a recording without harmonic phases is placed at the usual phases, '
+      'not at zero', () {
+    // The teacher's phases lie far from zero, half at one setting, half at
+    // the other, and pressure follows them.
+    const low = HarmonicPhases(.8, 1.8, 25),
+        high = HarmonicPhases(1.2, 2.2, 25);
+    final teacher = [
+      for (var i = 0; i < 20; i++)
+        (
+          v3Rec(i, prv: 30, harmonics: i.isEven ? low : high),
+          BpValue(i.isEven ? 125 : 135, 80),
+        ),
+    ];
+    final cuff = [(v3Rec(40, prv: 30, harmonics: low), const BpValue(125, 80))];
+    final model = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: cuff,
+      version: OfflineBpVersion.v3,
+    )!;
+    final a = model.estimate(v3Rec(41, prv: 30, harmonics: low))!.systolic;
+    final b = model.estimate(v3Rec(41, prv: 30, harmonics: high))!.systolic;
+    final without = model.estimate(v3Rec(41, prv: 30))!.systolic;
+    // Between the two settings (their mean), not beyond them.
+    expect(without, inInclusiveRange(math.min(a, b), math.max(a, b)));
+    expect(without, closeTo((a + b) / 2, .5));
+  });
 }
