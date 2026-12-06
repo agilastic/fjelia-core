@@ -103,10 +103,13 @@ class BpRecording {
   }
 }
 
-/// A blood pressure reading.
+/// A blood pressure reading, with the cuff's pulse where it gave one.
 class BpValue {
-  const BpValue(this.systolic, this.diastolic);
+  const BpValue(this.systolic, this.diastolic, {this.heartRate});
   final double systolic, diastolic;
+
+  /// Beats per minute the cuff counted; null when unknown.
+  final double? heartRate;
   double of(bool systolic) => systolic ? this.systolic : diastolic;
 }
 
@@ -129,6 +132,19 @@ const offlineBpRidge = 2.0;
 
 /// Fewer teacher pairs than this make no model.
 const offlineBpMinTeacher = 8;
+
+/// A cuff reading and a recording are one pair only when their pulses
+/// differ by at most this many beats per minute; otherwise one of them
+/// misread, and the pair neither sets the level nor checks it.
+const offlineBpPulseMismatch = 10.0;
+
+/// Whether [pair]'s recording and cuff counted about the same pulse; true
+/// when the cuff gave none.
+bool offlineBpPulseAgrees((BpRecording, BpValue) pair) {
+  final shape = pair.$1.shape, hr = pair.$2.heartRate;
+  if (shape == null || hr == null) return true;
+  return (shape.heartRate - hr).abs() <= offlineBpPulseMismatch;
+}
 
 /// Cuff readings this close to the first of a round are one round.
 const offlineBpRound = Duration(minutes: 10);
@@ -208,7 +224,7 @@ class OfflineBpModel {
     ];
     final c = [
       for (final p in cuff)
-        if (p.$1.shape != null) p,
+        if (p.$1.shape != null && offlineBpPulseAgrees(p)) p,
     ]..sort((a, b) => a.$1.start.compareTo(b.$1.start));
     if (t.length < offlineBpMinTeacher || c.isEmpty) return null;
     final fits = <bool, _Fit>{};
@@ -347,9 +363,10 @@ List<double> _solve(List<List<double>> a) {
 
 /// From this moment on, version 3 is fixed: a cuff reading after it was
 /// never seen while the version was chosen, so it tests the version
-/// prospectively. (Moved from 09:00 to 10:00 UTC the same day, before any
-/// later reading, when missing phases began to take the teacher's mean.)
-final offlineBpV3FixedAt = DateTime.utc(2026, 12, 6, 10);
+/// prospectively. (Moved from 09:00 to 10:00 UTC the same day when missing
+/// phases began to take the teacher's mean, and to 18:00 UTC when pairs
+/// whose pulses disagree were left out: readings before then were seen.)
+final offlineBpV3FixedAt = DateTime.utc(2026, 12, 6, 18);
 
 /// One cuff reading against the estimate made without it.
 class OfflineBpCheck {
@@ -381,10 +398,14 @@ List<OfflineBpCheck> offlineBpChecks({
   final checks = <OfflineBpCheck>[];
   for (final held in cuff) {
     final r = held.$1;
-    if (r.shape == null || !isTest(r)) continue;
+    if (r.shape == null || !isTest(r) || !offlineBpPulseAgrees(held)) {
+      continue;
+    }
     final before = [
       for (final p in cuff)
-        if (p.$1.start.isBefore(r.start.subtract(gap))) p,
+        if (p.$1.start.isBefore(r.start.subtract(gap)) &&
+            offlineBpPulseAgrees(p))
+          p,
     ];
     if (before.isEmpty) continue;
     final model = OfflineBpModel.fit(

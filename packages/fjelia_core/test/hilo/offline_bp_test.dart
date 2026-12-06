@@ -357,4 +357,59 @@ void main() {
     expect(without, inInclusiveRange(math.min(a, b), math.max(a, b)));
     expect(without, closeTo((a + b) / 2, .5));
   });
+
+  test('a cuff pair whose pulses disagree neither sets the level nor checks '
+      'it', () {
+    final teacher = [
+      for (var i = 0; i < 20; i++)
+        (v3Rec(i, prv: 30, hr: 55.0 + i % 7), BpValue(120.0 + i % 5, 75)),
+    ];
+    final good = (
+      v3Rec(40, prv: 30, hr: 60),
+      const BpValue(130, 80, heartRate: 62),
+    );
+    // The pod counted 47, the cuff 76: one of them misread.
+    final bad = (
+      v3Rec(41, prv: 30, hr: 47),
+      const BpValue(170, 110, heartRate: 76),
+    );
+    expect(offlineBpPulseAgrees(good), isTrue);
+    expect(offlineBpPulseAgrees(bad), isFalse);
+    // Without the cuff's pulse a pair counts.
+    expect(
+      offlineBpPulseAgrees((v3Rec(42, hr: 47), const BpValue(130, 80))),
+      isTrue,
+    );
+    final model = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: [good, bad],
+      version: OfflineBpVersion.v3,
+    )!;
+    final only = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: [good],
+      version: OfflineBpVersion.v3,
+    )!;
+    expect(model.cuffPairs, 1);
+    expect(model.anchor(true), only.anchor(true));
+    expect(model.anchor(false), only.anchor(false));
+
+    final later = DateTime(2026, 12, 3, 12);
+    final testGood = (
+      v3Rec(50, prv: 30, hr: 60, start: later),
+      const BpValue(131, 81, heartRate: 59),
+    );
+    final testBad = (
+      v3Rec(51, prv: 30, hr: 47, start: later.add(const Duration(hours: 1))),
+      const BpValue(150, 95, heartRate: 76),
+    );
+    final checks = offlineBpChecks(
+      teacher: teacher,
+      cuff: [good, bad, testGood, testBad],
+      isTest: (r) => r.start.isAfter(DateTime(2026, 12, 3)),
+    );
+    expect([for (final c in checks) c.at], [testGood.$1.start]);
+    // The baseline, too, leaves the bad pair out.
+    expect(checks.single.baseline.systolic, 130);
+  });
 }
