@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:fjelia_core/services/hilo/harmonic_phase.dart';
 import 'package:fjelia_core/services/hilo/offline_bp.dart';
 import 'package:fjelia_core/services/hilo/pulse_shape.dart';
 import 'package:test/test.dart';
@@ -105,8 +106,9 @@ void main() {
     expect(model.teacherPairs, 20);
     expect(model.cuffPairs, 1);
     expect(model.weights(true)['w50_s'], lessThan(-3));
-    expect(model.weights(true)['night'], lessThan(-4));
-    expect(model.weights(false)['night'], lessThan(-5));
+    // Per standard deviation: half the pairs at night, so 0.5 of the 8.
+    expect(model.weights(true)['night'], lessThan(-3));
+    expect(model.weights(false)['night'], lessThan(-4));
 
     // The cuff's own recording comes out at the cuff's reading.
     final atCuff = model.estimate(cuff.single.$1)!;
@@ -198,4 +200,134 @@ void main() {
     expect(v2.estimate(early)!.systolic, lessThan(120));
     expect(v1.estimate(early)!.systolic, greaterThan(125));
   });
+
+  test('every version reads times, rates and the time of day only', () {
+    for (final version in OfflineBpVersion.values) {
+      for (final systolic in [true, false]) {
+        final columns = version.columns(systolic);
+        expect(
+          offlineBpTimingColumns,
+          containsAll(columns),
+          reason: '${version.name} ${systolic ? 'sys' : 'dia'}',
+        );
+        expect(columns, isNot(contains('up_slope')));
+      }
+    }
+  });
+
+  BpRecording v3Rec(
+    int i, {
+    double? prv,
+    double hr = 60,
+    HarmonicPhases? harmonics,
+    DateTime? start,
+  }) => BpRecording(
+    id: 'v3-$i',
+    start: start ?? DateTime(2026, 12, 1, 9).add(Duration(minutes: 37 * i)),
+    night: false,
+    shape: _shape(hr: hr),
+    prv: prv,
+    harmonics: harmonics,
+  );
+
+  test('version 3 reads the pulse rate variability; one without takes the '
+      'usual', () {
+    // The teacher (synthetic): 12 mmHg lower for each doubling of the PRV.
+    final teacher = [
+      for (var i = 0; i < 30; i++)
+        () {
+          final prv = 15.0 * math.pow(2, (i % 5) / 2);
+          return (
+            v3Rec(
+              i,
+              prv: prv,
+              harmonics: HarmonicPhases(.3 * (i % 3), -.2 * (i % 4), 25),
+            ),
+            BpValue(135 - 12 * math.log(prv / 15) / math.ln2, 80),
+          );
+        }(),
+    ];
+    final cuff = [(v3Rec(40, prv: 30), const BpValue(129, 82))];
+    final model = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: cuff,
+      version: OfflineBpVersion.v3,
+    )!;
+    expect(model.weights(true)['ln_prv'], lessThan(-5));
+    expect(model.estimate(cuff.single.$1)!.systolic, closeTo(129, .01));
+    final calm = model.estimate(v3Rec(41, prv: 60))!.systolic;
+    final tense = model.estimate(v3Rec(42, prv: 15))!.systolic;
+    expect(tense - calm, greaterThan(10));
+    // No PRV: the teacher's median, between the two.
+    final none = model.estimate(v3Rec(43))!.systolic;
+    expect(none, inExclusiveRange(calm, tense));
+  });
+
+  test('a round of cuff readings minutes apart counts once', () {
+    final teacher = [
+      for (var i = 0; i < 10; i++) (v3Rec(i, prv: 30), const BpValue(130, 80)),
+    ];
+    final round = DateTime(2026, 12, 3, 17);
+    final cuff = [
+      for (var k = 0; k < 3; k++)
+        (
+          v3Rec(50 + k, prv: 30, start: round.add(Duration(minutes: k))),
+          const BpValue(130, 80),
+        ),
+      (
+        v3Rec(60, prv: 30, start: round.add(const Duration(hours: 3))),
+        const BpValue(120, 70),
+      ),
+    ];
+    final model = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: cuff,
+      version: OfflineBpVersion.v3,
+    )!;
+    // (130 + 120) / 2, not (3 * 130 + 120) / 4.
+    expect(model.estimate(v3Rec(70, prv: 30))!.systolic, closeTo(125, .01));
+  });
+
+  test(
+    'a check estimates each cuff reading from what came before it alone',
+    () {
+      final day = DateTime(2026, 12, 2, 8);
+      final teacher = [
+        for (var i = 0; i < 20; i++)
+          (
+            v3Rec(i, prv: 30, start: day.add(Duration(minutes: 20 * i))),
+            const BpValue(130, 80),
+          ),
+      ];
+      BpRecording at(int i, int hours) =>
+          v3Rec(100 + i, prv: 30, start: day.add(Duration(hours: hours)));
+      final cuff = [
+        (at(0, 1), const BpValue(120, 80)),
+        (at(1, 9), const BpValue(140, 90)),
+        (at(2, 30), const BpValue(130, 85)),
+      ];
+      final checks = offlineBpChecks(
+        teacher: teacher,
+        cuff: cuff,
+        isTest: (_) => true,
+      );
+      // The first has nothing before it.
+      expect(checks, hasLength(2));
+      // The second knows only the first: its level and baseline are 120.
+      expect(checks.first.baseline.systolic, 120);
+      expect(checks.first.estimate.systolic, closeTo(120, .01));
+      expect(checks.last.baseline.systolic, 130);
+      final score = OfflineBpScore.of(checks)!;
+      expect(score.count, 2);
+      // |120 − 140| and |130 − 130|.
+      expect(score.estimate.systolic, closeTo(10, .01));
+      expect(score.baseline.systolic, closeTo(10, .01));
+      expect(OfflineBpScore.of(const []), isNull);
+      // Calibration readings are no test.
+      expect(
+        offlineBpChecks(teacher: teacher, cuff: cuff, isTest: (_) => false),
+        isEmpty,
+      );
+    },
+  );
 }

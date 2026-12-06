@@ -1,60 +1,100 @@
 import 'dart:math' as math;
 
+import 'harmonic_phase.dart';
 import 'pulse_shape.dart';
 
-/// Blood pressure from the wrist's pulse shape, on the phone, for research.
+/// Blood pressure from the wrist's pulse, on the phone, for research.
 ///
-/// How the pulse shape moves blood pressure (the weights) is learned from
-/// the bracelet's own readings of the same recordings, the teacher. Where
-/// the level lies is set by cuff readings alone. So an estimate is the cuff's
-/// level plus how this recording's shape differs from the usual:
+/// How the pulse moves blood pressure (the weights) is learned from the
+/// bracelet's own readings of the same recordings, the teacher. Where the
+/// level lies is set by cuff readings alone. So an estimate is the cuff's
+/// level plus how this recording differs from the usual:
 ///
-///     BP = anchor + Σ w_j·c_j + Σ w_k·(f_k − μ_k)/σ_k
+///     BP = anchor + Σ w_j·(x_j − μ_j)/σ_j
 ///
 /// with the weights from ridge regression on the teacher pairs and the
-/// anchor the mean of (cuff − shape part) over the cuff readings. The
-/// context terms c_j are the [OfflineBpVersion]'s: night, and in version 2
-/// also the time of day.
-const offlineBpModelVersion = 'offline-bp-1';
+/// anchor the mean of (cuff − the rest) over the cuff readings, a round of
+/// readings within minutes of each other counted once. The columns x_j are
+/// the [OfflineBpVersion]'s.
+///
+/// Every column is a time, a rate or the time of day: no amplitude of the
+/// pulse wave and no ratio of amplitudes is ever one
+/// ([offlineBpTimingColumns]).
+const offlineBpModelVersion = 'offline-bp-3';
+
+/// The columns a model may use: times, rates and the time of day. A column
+/// outside these is refused, so no amplitude-derived value reaches a model.
+const offlineBpTimingColumns = {
+  'night',
+  'day_sin',
+  'day_cos',
+  'hr',
+  'p1_t',
+  'w50_s',
+  'w75_s',
+  'ln_prv',
+  'h2_cos',
+  'h2_sin',
+  'h3_cos',
+  'h3_sin',
+};
 
 /// The model's versions; each is fitted and shown on its own.
 enum OfflineBpVersion {
-  /// The bracelet's night mode only.
+  /// The bracelet's night mode and the pulse shape's times.
   v1('offline-bp-1'),
 
-  /// Night and the time of day, as a daily curve (sine and cosine of the
-  /// hour): blood pressure follows a daily rhythm beyond sleep.
-  v2('offline-bp-2');
+  /// Version 1 and the time of day, as a daily curve (sine and cosine of
+  /// the hour): blood pressure follows a daily rhythm beyond sleep.
+  v2('offline-bp-2'),
+
+  /// The time of day, the heart rate, the pulse rate variability within the
+  /// recording ([BpRecording.prv]) and the harmonics' phases
+  /// ([HarmonicPhases]); none of the pulse shape's points.
+  v3('offline-bp-3');
 
   const OfflineBpVersion(this.id);
   final String id;
 
-  /// The names of the context terms, for [OfflineBpModel.weights].
-  List<String> get terms =>
-      this == v1 ? const ['night'] : const ['night', 'day_sin', 'day_cos'];
-
-  /// [r]'s context terms.
-  List<double> of(BpRecording r) {
-    final night = r.night ? 1.0 : 0.0;
-    if (this == v1) return [night];
-    final angle = 2 * math.pi * r.hourOfDay / 24;
-    return [night, math.sin(angle), math.cos(angle)];
-  }
+  /// The names of the columns of systolic or diastolic pressure.
+  List<String> columns(bool systolic) => switch (this) {
+    v1 => ['night', ...offlineBpFeatures[systolic]!],
+    v2 => ['night', 'day_sin', 'day_cos', ...offlineBpFeatures[systolic]!],
+    v3 => const [
+      'night',
+      'day_sin',
+      'day_cos',
+      'hr',
+      'ln_prv',
+      'h2_cos',
+      'h2_sin',
+      'h3_cos',
+      'h3_sin',
+    ],
+  };
 }
 
 /// One 30 s recording: when it started, whether the bracelet measured in
-/// its night mode, and its pulse shape (null without clean beats).
+/// its night mode, its pulse shape (null without clean beats), and, for
+/// version 3, its pulse rate variability and harmonic phases.
 class BpRecording {
   const BpRecording({
     required this.id,
     required this.start,
     required this.night,
     required this.shape,
+    this.prv,
+    this.harmonics,
   });
   final String id;
   final DateTime start;
   final bool night;
   final PulseShape? shape;
+
+  /// The RMSSD of the recording's pulse intervals in ms; null when too few
+  /// were valid.
+  final double? prv;
+  final HarmonicPhases? harmonics;
 
   /// The local time of day of the start, in hours (0 to 24).
   double get hourOfDay {
@@ -77,42 +117,63 @@ class OfflineBpEstimate {
   final BpValue value;
 }
 
-/// The pulse features each pressure is read from; night is added to both.
+/// The pulse shape's times each pressure is read from in versions 1 and 2.
 const offlineBpFeatures = {
-  true: ['up_slope', 'p1_t', 'w50_s', 'hr'],
-  false: ['w75_s', 'up_slope', 'hr'],
+  true: ['p1_t', 'w50_s', 'hr'],
+  false: ['w75_s', 'hr'],
 };
 
 /// How strongly the weights are pulled towards zero, in units of the
-/// (standardised) features' sum of squares.
+/// (standardised) columns' sum of squares.
 const offlineBpRidge = 2.0;
 
 /// Fewer teacher pairs than this make no model.
 const offlineBpMinTeacher = 8;
 
+/// Cuff readings this close to the first of a round are one round.
+const offlineBpRound = Duration(minutes: 10);
+
+/// The logarithm of a pulse rate variability, at least 5 ms's; a
+/// recording without one takes the teacher's median.
+double _lnPrv(double prv) => math.log(math.max(5, prv));
+
+/// [r]'s value of [column]; [lnPrvFill] for a recording without a pulse
+/// rate variability, no phase without harmonics.
+double _value(BpRecording r, String column, double lnPrvFill) {
+  if (!offlineBpTimingColumns.contains(column)) {
+    throw ArgumentError.value(column, 'column', 'not a timing column');
+  }
+  final angle = 2 * math.pi * r.hourOfDay / 24;
+  final h = r.harmonics;
+  return switch (column) {
+    'night' => r.night ? 1 : 0,
+    'day_sin' => math.sin(angle),
+    'day_cos' => math.cos(angle),
+    'ln_prv' => r.prv == null ? lnPrvFill : _lnPrv(r.prv!),
+    'h2_cos' => h == null ? 0 : math.cos(h.second),
+    'h2_sin' => h == null ? 0 : math.sin(h.second),
+    'h3_cos' => h == null ? 0 : math.cos(h.third),
+    'h3_sin' => h == null ? 0 : math.sin(h.third),
+    _ => r.shape![column],
+  };
+}
+
 /// The fitted weights of one pressure.
 class _Fit {
-  _Fit(this.version, this.keys, this.weights, this.mean, this.sd);
-  final OfflineBpVersion version;
-  final List<String> keys;
+  _Fit(this.columns, this.weights, this.mean, this.sd, this.lnPrvFill);
+  final List<String> columns;
 
-  /// Intercept, the context terms, then one per key.
+  /// Intercept, then one per column.
   final List<double> weights;
-  final Map<String, double> mean, sd;
+  final List<double> mean, sd;
+  final double lnPrvFill;
 
   /// The model without its intercept: how this recording differs.
   double shape(BpRecording r) {
-    final terms = version.of(r);
     var v = 0.0;
-    for (var j = 0; j < terms.length; j++) {
-      v += weights[j + 1] * terms[j];
-    }
-    final s = r.shape!;
-    for (var k = 0; k < keys.length; k++) {
+    for (var j = 0; j < columns.length; j++) {
       v +=
-          weights[k + 1 + terms.length] *
-          (s[keys[k]] - mean[keys[k]]!) /
-          sd[keys[k]]!;
+          weights[j + 1] * (_value(r, columns[j], lnPrvFill) - mean[j]) / sd[j];
     }
     return v;
   }
@@ -148,18 +209,30 @@ class OfflineBpModel {
     final c = [
       for (final p in cuff)
         if (p.$1.shape != null) p,
-    ];
+    ]..sort((a, b) => a.$1.start.compareTo(b.$1.start));
     if (t.length < offlineBpMinTeacher || c.isEmpty) return null;
     final fits = <bool, _Fit>{};
     final anchor = <bool, double>{};
     for (final systolic in [true, false]) {
-      final fit = _ridge(version, t, systolic, offlineBpFeatures[systolic]!);
+      final fit = _ridge(t, systolic, version.columns(systolic));
       fits[systolic] = fit;
+      // One value per round of readings, the rounds averaged.
+      final rounds = <List<double>>[];
+      DateTime? first;
+      for (final p in c) {
+        final rest = p.$2.of(systolic) - fit.shape(p.$1);
+        if (first != null && p.$1.start.difference(first) < offlineBpRound) {
+          rounds.last.add(rest);
+        } else {
+          rounds.add([rest]);
+          first = p.$1.start;
+        }
+      }
       anchor[systolic] =
-          c
-              .map((p) => p.$2.of(systolic) - fit.shape(p.$1))
+          rounds
+              .map((r) => r.reduce((a, b) => a + b) / r.length)
               .reduce((a, b) => a + b) /
-          c.length;
+          rounds.length;
     }
     return OfflineBpModel._(version, fits, anchor, t.length, c.length);
   }
@@ -171,62 +244,64 @@ class OfflineBpModel {
     return BpValue(of(true), of(false));
   }
 
-  /// mmHg per standard deviation of each feature, and per context term.
+  /// mmHg per standard deviation of each column.
   Map<String, double> weights(bool systolic) {
     final f = _fits[systolic]!;
-    final terms = version.terms;
     return {
-      for (var j = 0; j < terms.length; j++) terms[j]: f.weights[j + 1],
-      for (var k = 0; k < f.keys.length; k++)
-        f.keys[k]: f.weights[k + 1 + terms.length],
+      for (var j = 0; j < f.columns.length; j++) f.columns[j]: f.weights[j + 1],
     };
   }
 
   double anchor(bool systolic) => _anchor[systolic]!;
 }
 
-/// Ridge regression of one pressure on the [version]'s context terms and
-/// the standardised [keys]; the intercept is not pulled towards zero.
+/// Ridge regression of one pressure on the standardised [columns]; the
+/// intercept is not pulled towards zero.
 _Fit _ridge(
-  OfflineBpVersion version,
   List<(BpRecording, BpValue)> pairs,
   bool systolic,
-  List<String> keys,
+  List<String> columns,
 ) {
-  final mean = <String, double>{}, sd = <String, double>{};
-  for (final k in keys) {
-    final v = [for (final p in pairs) p.$1.shape![k]];
-    final m = v.reduce((a, b) => a + b) / v.length;
-    mean[k] = m;
-    sd[k] =
+  final prvs = [
+    for (final p in pairs)
+      if (p.$1.prv case final v?) _lnPrv(v),
+  ]..sort();
+  final lnPrvFill = prvs.isEmpty ? math.log(30) : prvs[prvs.length ~/ 2];
+  final x = [
+    for (final p in pairs)
+      [for (final c in columns) _value(p.$1, c, lnPrvFill)],
+  ];
+  final m = columns.length;
+  final mean = List<double>.filled(m, 0), sd = List<double>.filled(m, 0);
+  for (var j = 0; j < m; j++) {
+    final v = [for (final row in x) row[j]];
+    mean[j] = v.reduce((a, b) => a + b) / v.length;
+    sd[j] =
         math.sqrt(
-          v.map((x) => (x - m) * (x - m)).reduce((a, b) => a + b) / v.length,
+          v.map((e) => (e - mean[j]) * (e - mean[j])).reduce((a, b) => a + b) /
+              v.length,
         ) +
         1e-9;
   }
   final rows = [
-    for (final p in pairs)
-      [
-        1.0,
-        ...version.of(p.$1),
-        for (final k in keys) (p.$1.shape![k] - mean[k]!) / sd[k]!,
-      ],
+    for (final row in x)
+      [1.0, for (var j = 0; j < m; j++) (row[j] - mean[j]) / sd[j]],
   ];
   final y = [for (final p in pairs) p.$2.of(systolic)];
-  final m = keys.length + 1 + version.terms.length;
-  final a = List.generate(m, (_) => List<double>.filled(m + 1, 0));
+  final n = m + 1;
+  final a = List.generate(n, (_) => List<double>.filled(n + 1, 0));
   for (var i = 0; i < rows.length; i++) {
-    for (var j = 0; j < m; j++) {
-      for (var k = 0; k < m; k++) {
+    for (var j = 0; j < n; j++) {
+      for (var k = 0; k < n; k++) {
         a[j][k] += rows[i][j] * rows[i][k];
       }
-      a[j][m] += rows[i][j] * y[i];
+      a[j][n] += rows[i][j] * y[i];
     }
   }
-  for (var j = 1; j < m; j++) {
+  for (var j = 1; j < n; j++) {
     a[j][j] += offlineBpRidge;
   }
-  return _Fit(version, keys, _solve(a), mean, sd);
+  return _Fit(columns, _solve(a), mean, sd, lnPrvFill);
 }
 
 /// Solves the augmented system [a] by Gaussian elimination with pivoting.
@@ -256,6 +331,102 @@ List<double> _solve(List<List<double>> a) {
     x[r] = s / a[r][r];
   }
   return x;
+}
+
+/// From this moment on, version 3 is fixed: a cuff reading after it was
+/// never seen while the version was chosen, so it tests the version
+/// prospectively.
+final offlineBpV3FixedAt = DateTime.utc(2026, 12, 6, 9);
+
+/// One cuff reading against the estimate made without it.
+class OfflineBpCheck {
+  const OfflineBpCheck({
+    required this.at,
+    required this.cuff,
+    required this.estimate,
+    required this.baseline,
+  });
+  final DateTime at;
+  final BpValue cuff, estimate;
+
+  /// The mean of the earlier cuff readings: what knowing only the cuff
+  /// gives.
+  final BpValue baseline;
+}
+
+/// Each of [cuff]'s test readings ([isTest]) estimated as it would have
+/// been when it was taken: from the teacher pairs and the cuff readings
+/// before it alone (the cuff's more than [gap] before). A reading with no
+/// cuff reading before it, or too few teacher pairs, is left out.
+List<OfflineBpCheck> offlineBpChecks({
+  required List<(BpRecording, BpValue)> teacher,
+  required List<(BpRecording, BpValue)> cuff,
+  required bool Function(BpRecording) isTest,
+  OfflineBpVersion version = OfflineBpVersion.v3,
+  Duration gap = const Duration(minutes: 30),
+}) {
+  final checks = <OfflineBpCheck>[];
+  for (final held in cuff) {
+    final r = held.$1;
+    if (r.shape == null || !isTest(r)) continue;
+    final before = [
+      for (final p in cuff)
+        if (p.$1.start.isBefore(r.start.subtract(gap))) p,
+    ];
+    if (before.isEmpty) continue;
+    final model = OfflineBpModel.fit(
+      teacher: [
+        for (final p in teacher)
+          if (p.$1.start.isBefore(r.start)) p,
+      ],
+      cuff: before,
+      version: version,
+    );
+    final estimate = model?.estimate(r);
+    if (estimate == null) continue;
+    double mean(bool sys) =>
+        before.map((p) => p.$2.of(sys)).reduce((a, b) => a + b) / before.length;
+    checks.add(
+      OfflineBpCheck(
+        at: r.start,
+        cuff: held.$2,
+        estimate: estimate,
+        baseline: BpValue(mean(true), mean(false)),
+      ),
+    );
+  }
+  return checks..sort((a, b) => a.at.compareTo(b.at));
+}
+
+/// The mean absolute errors of [OfflineBpCheck]s: the estimate's and the
+/// baseline's, systolic and diastolic.
+class OfflineBpScore {
+  const OfflineBpScore({
+    required this.count,
+    required this.estimate,
+    required this.baseline,
+  });
+  final int count;
+  final BpValue estimate, baseline;
+
+  /// The score of [checks]; null without any.
+  static OfflineBpScore? of(Iterable<OfflineBpCheck> checks) {
+    final l = checks.toList();
+    if (l.isEmpty) return null;
+    double mae(double Function(OfflineBpCheck) error) =>
+        l.map((c) => error(c).abs()).reduce((a, b) => a + b) / l.length;
+    return OfflineBpScore(
+      count: l.length,
+      estimate: BpValue(
+        mae((c) => c.estimate.systolic - c.cuff.systolic),
+        mae((c) => c.estimate.diastolic - c.cuff.diastolic),
+      ),
+      baseline: BpValue(
+        mae((c) => c.baseline.systolic - c.cuff.systolic),
+        mae((c) => c.baseline.diastolic - c.cuff.diastolic),
+      ),
+    );
+  }
 }
 
 /// A reading of the bracelet's own, or of the cuff, at [at].
