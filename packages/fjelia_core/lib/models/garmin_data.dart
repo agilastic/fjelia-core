@@ -596,6 +596,11 @@ class SleepData {
   final bool phasesEstimated;
 
   /// Time asleep as a share of time in bed, 0–100.
+  /// Whether the device measured sleep stages: one without them (the Hilo
+  /// bracelet, Apple Health nights without stages) records no deep and no
+  /// REM sleep at all.
+  bool get hasStages => deepSleep > Duration.zero || remSleep > Duration.zero;
+
   double get efficiency {
     if (sleepStart == null || sleepEnd == null) return 0.0;
     final inBedMinutes = sleepEnd!.difference(sleepStart!).inMinutes;

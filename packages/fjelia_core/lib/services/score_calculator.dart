@@ -99,13 +99,19 @@ class ScoreCalculator {
     } else {
       final durationScore =
           (sleep.totalSleep.inMinutes / need.inMinutes).clamp(0.0, 1.0) * 40;
-      final deepScore = (sleep.deepPercent / 20).clamp(0.0, 1.0) * 25;
-      final remScore = (sleep.remPercent / 25).clamp(0.0, 1.0) * 25;
       final effScore = (sleep.efficiency / 100).clamp(0.0, 1.0) * 10;
-      score = (durationScore + deepScore + remScore + effScore).clamp(
-        0.0,
-        100.0,
-      );
+      if (sleep.hasStages) {
+        final deepScore = (sleep.deepPercent / 20).clamp(0.0, 1.0) * 25;
+        final remScore = (sleep.remPercent / 25).clamp(0.0, 1.0) * 25;
+        score = (durationScore + deepScore + remScore + effScore).clamp(
+          0.0,
+          100.0,
+        );
+      } else {
+        // Stages not measured are no poor stages: duration and efficiency
+        // alone, on the same scale.
+        score = ((durationScore + effScore) * 2).clamp(0.0, 100.0);
+      }
     }
 
     return SleepScore(
@@ -162,12 +168,14 @@ class ScoreCalculator {
         sleepComp = (garminScore / 100).clamp(0.0, 1.0);
       } else {
         final duration = (sleep.totalSleep.inMinutes / 480).clamp(0.0, 1.0);
-        final quality =
-            (sleep.deepPercent / 20 * 0.5 + sleep.remPercent / 25 * 0.5).clamp(
-              0.0,
-              1.0,
-            );
-        sleepComp = (duration * 0.6 + quality * 0.4).clamp(0.0, 1.0);
+        if (sleep.hasStages) {
+          final quality =
+              (sleep.deepPercent / 20 * 0.5 + sleep.remPercent / 25 * 0.5)
+                  .clamp(0.0, 1.0);
+          sleepComp = (duration * 0.6 + quality * 0.4).clamp(0.0, 1.0);
+        } else {
+          sleepComp = duration;
+        }
       }
     }
 
