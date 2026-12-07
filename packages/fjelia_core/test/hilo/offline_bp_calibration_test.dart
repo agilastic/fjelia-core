@@ -181,4 +181,82 @@ void main() {
     expect(offlineBpCalibrationAt([c, next], c.at), same(c));
     expect(offlineBpCalibrationAt([c, next], _start), isNull);
   });
+
+  test('each check also says what the calibration value alone would have '
+      'said, and the checks sum up as ISO 81060-2 counts', () {
+    final c = offlineBpCalibrate(
+      teacher: _teacher,
+      cuff: rounds,
+      at: day2.add(const Duration(days: 1)),
+    )!;
+    final checks = [
+      ..._round(c.at.add(const Duration(days: 2)), 60, offset: 2),
+      ..._round(c.at.add(const Duration(days: 5)), 80, offset: -2),
+    ];
+    final s = OfflineBpCalibrationStatus.of(
+      calibrations: [c],
+      cuff: [...rounds, ...checks],
+      now: c.at.add(const Duration(days: 6)),
+    );
+    expect(s.allChecks, hasLength(2));
+    // The calibration's rounds: hours 8, 13 and 19 of day 2.
+    final level =
+        [
+          for (final h in [8, 13, 19]) 120 + .5 * (_hr(h) - 60),
+        ].reduce((a, b) => a + b) /
+        3;
+    expect(s.allChecks.first.baseline.systolic, closeTo(level, 1e-9));
+    // At 80 bpm the cuff is 10 above the level; the model follows the
+    // pulse, the calibration value alone does not.
+    final fast = s.allChecks.last;
+    expect(fast.error.systolic, closeTo(2, 1));
+    expect(fast.baselineError.systolic, closeTo(level - 128, 1e-9));
+    final a = OfflineBpAccuracy.of(s.allChecks)!;
+    expect(a.count, 2);
+    expect(a.mean.systolic, closeTo(0, 1));
+    expect(a.sd.systolic, closeTo(2.8, 1));
+    expect(a.baselineSd.systolic, greaterThan(a.sd.systolic));
+    expect(a.withinIso, isTrue);
+    expect(OfflineBpAccuracy.of(const []), isNull);
+  });
+
+  test('a change test compares how much the estimate rose with how much '
+      'the cuff did, and its readings are no calibration and no check', () {
+    final c = offlineBpCalibrate(
+      teacher: _teacher,
+      cuff: rounds,
+      at: day2.add(const Duration(days: 1)),
+    )!;
+    final rest = c.at.add(const Duration(days: 1));
+    final raised = rest.add(const Duration(minutes: 4));
+    final restPair = (
+      _rec('rest', rest.add(const Duration(seconds: 20)), 60),
+      const BpValue(120, 80),
+    );
+    final raisedPair = (
+      _rec('raised', raised.add(const Duration(seconds: 10)), 90),
+      const BpValue(145, 95),
+    );
+    final marks = [(rest: rest, raised: raised)];
+    final tests = offlineBpChangeTests(
+      cuff: [...rounds, restPair, raisedPair],
+      marks: marks,
+      estimate: c.model.estimate,
+    );
+    expect(tests, hasLength(1));
+    expect(tests.single.cuffChange.systolic, 25);
+    // The model rises 0.5 mmHg per beat per minute: 30 bpm, 15 mmHg.
+    expect(tests.single.estimateChange.systolic, closeTo(15, 1));
+    expect(offlineBpInChangeTest(raisedPair, marks), isTrue);
+    expect(offlineBpInChangeTest(rounds.first, marks), isFalse);
+    // Without the raised reading there is no test.
+    expect(
+      offlineBpChangeTests(
+        cuff: [restPair],
+        marks: marks,
+        estimate: c.model.estimate,
+      ),
+      isEmpty,
+    );
+  });
 }
