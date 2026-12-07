@@ -193,6 +193,30 @@ class _Fit {
     }
     return v;
   }
+
+  Map<String, Object> toJson() => {
+    'columns': columns,
+    'weights': weights,
+    'mean': mean,
+    'sd': sd,
+    'fills': fills,
+  };
+
+  static _Fit fromJson(Map<String, dynamic> j) {
+    List<double> numbers(String key) => [
+      for (final v in j[key] as List) (v as num).toDouble(),
+    ];
+    final columns = [for (final c in j['columns'] as List) c as String];
+    for (final c in columns) {
+      if (!offlineBpTimingColumns.contains(c)) {
+        throw FormatException('not a timing column: $c');
+      }
+    }
+    return _Fit(columns, numbers('weights'), numbers('mean'), numbers('sd'), {
+      for (final e in (j['fills'] as Map).entries)
+        e.key as String: (e.value as num).toDouble(),
+    });
+  }
 }
 
 /// A person's model: weights from the teacher, level from the cuff.
@@ -269,6 +293,36 @@ class OfflineBpModel {
   }
 
   double anchor(bool systolic) => _anchor[systolic]!;
+
+  /// The model as it stands, to be kept: it estimates the same from it
+  /// without the pairs it was fitted on ([fromJson]).
+  Map<String, Object> toJson() => {
+    'version': version.id,
+    'systolic': {..._fits[true]!.toJson(), 'anchor': _anchor[true]!},
+    'diastolic': {..._fits[false]!.toJson(), 'anchor': _anchor[false]!},
+    'teacherPairs': teacherPairs,
+    'cuffPairs': cuffPairs,
+  };
+
+  /// A kept model; throws a [FormatException] for anything else.
+  static OfflineBpModel fromJson(Map<String, dynamic> j) {
+    final version = OfflineBpVersion.values.firstWhere(
+      (v) => v.id == j['version'],
+      orElse: () => throw FormatException('unknown version ${j['version']}'),
+    );
+    final sys = (j['systolic'] as Map).cast<String, dynamic>();
+    final dia = (j['diastolic'] as Map).cast<String, dynamic>();
+    return OfflineBpModel._(
+      version,
+      {true: _Fit.fromJson(sys), false: _Fit.fromJson(dia)},
+      {
+        true: (sys['anchor'] as num).toDouble(),
+        false: (dia['anchor'] as num).toDouble(),
+      },
+      j['teacherPairs'] as int,
+      j['cuffPairs'] as int,
+    );
+  }
 }
 
 /// Ridge regression of one pressure on the standardised [columns]; the
