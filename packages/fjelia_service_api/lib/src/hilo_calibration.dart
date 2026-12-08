@@ -12,6 +12,12 @@ abstract interface class HiloCalibrationService {
   /// calibration stays as it is.
   Future<void> startResearchMeasurement();
   Future<void> cancelCalibration();
+
+  /// While [on], the cuff is kept connected between measurements and asked
+  /// for its state about once a minute, so it does not switch itself off
+  /// (it does after some minutes without a connection): a day of hourly
+  /// measurements finds it. Off releases it.
+  Future<void> keepCuffAwake(bool on);
 }
 
 enum HiloCalibrationPhase {
@@ -104,4 +110,6 @@ class UnavailableHiloCalibrationService implements HiloCalibrationService {
   Future<void> startResearchMeasurement() async {}
   @override
   Future<void> cancelCalibration() async {}
+  @override
+  Future<void> keepCuffAwake(bool on) async {}
 }
