@@ -4,6 +4,7 @@ import '../models/plan_views.dart';
 
 import 'package:fjelia_core/models/garmin_data.dart';
 import 'package:fjelia_core/models/heart_rate.dart';
+import 'package:fjelia_core/utils/geo.dart';
 import 'package:fjelia_core/utils/log.dart';
 
 /// Decodes a stored JSON column. A missing or blank value means there is no
@@ -80,7 +81,9 @@ GarminActivity decodeActivityRecord(ActivityView r) {
     maxHeartRate: r.maxHeartRate,
     trainingLoad: r.trainingLoad,
     avgPower: r.avgWatts ?? _avgFromSamples(samples),
-    elevationGain: r.totalElevation,
+    // A phone recording keeps only its GPS altitude: the climb from it.
+    elevationGain:
+        r.totalElevation ?? ascentMeters(samples.map((s) => s.elevation)),
     route: route,
     samples: samples,
     hrZoneSeconds: hrZones,

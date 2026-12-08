@@ -50,8 +50,9 @@ GpxTrack? parseGpx(String xml) {
       text(track, 'name') ?? (metadata == null ? null : text(metadata, 'name'));
   final samples = <Map<String, num>>[];
   final route = <Map<String, double>>[];
-  var distance = 0.0, ascent = 0.0;
-  double? lastLat, lastLng, lastEle;
+  var distance = 0.0;
+  double? lastLat, lastLng;
+  final elevations = <double>[];
   for (final point in named(track, 'trkpt')) {
     final lat = double.tryParse(point.getAttribute('lat') ?? '');
     final lng = double.tryParse(point.getAttribute('lon') ?? '');
@@ -66,16 +67,7 @@ GpxTrack? parseGpx(String xml) {
     lastLat = lat;
     lastLng = lng;
     final ele = double.tryParse(text(point, 'ele') ?? '');
-    // GPS altitude jitters by a few metres; count a climb only once it
-    // has risen 3 m above the last turning point.
-    if (ele != null && ele.isFinite) {
-      if (lastEle == null || lastEle - ele >= 3) {
-        lastEle = ele;
-      } else if (ele - lastEle >= 3) {
-        ascent += ele - lastEle;
-        lastEle = ele;
-      }
-    }
+    if (ele != null && ele.isFinite) elevations.add(ele);
     if (time == null) continue;
     double? extension(List<String> names) {
       for (final e in named(
@@ -113,7 +105,7 @@ GpxTrack? parseGpx(String xml) {
     start: start,
     durationSeconds: seconds,
     distanceMeters: distance > 0 ? distance : null,
-    ascentMeters: lastEle != null ? ascent : null,
+    ascentMeters: ascentMeters(elevations),
     samples: samples,
     route: route,
   );
