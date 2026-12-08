@@ -77,6 +77,23 @@ void main() {
     expect(pulseShapeOf(_ppg(seconds: 4), 100), isNull);
   });
 
+  test('a wrist movement leaves its beats out, not the recording', () {
+    // For 1.2 s the light jumps, as when the band shifts on the wrist.
+    final moved = _ppg();
+    for (var i = 1014; i < 1130; i++) {
+      moved[i] += 29054;
+    }
+    final s = pulseShapeOf(moved, 100)!;
+    expect(s.heartRate, closeTo(60, 1));
+    expect(s.beats, lessThan(pulseShapeOf(_ppg(), 100)!.beats));
+  });
+
+  test('a period at the fastest searched, 180 a minute, is no pulse found', () {
+    final fast = _ppg(bpm: 185);
+    expect(pulseBeatsOf(fast, 100)!.lag, 100 * 60 ~/ 180);
+    expect(pulseShapeOf(fast, 100), isNull);
+  });
+
   test('weights from the teacher, the level from the cuff', () {
     // The teacher: systolic falls 20 mmHg per 0.1 s of width and 8 at
     // night, around 130; diastolic 10 lower at night.

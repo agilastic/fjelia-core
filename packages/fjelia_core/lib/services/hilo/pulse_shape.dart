@@ -115,12 +115,14 @@ PulseBeats? pulseBeatsOf(List<int> samples, int rateHz) {
 }
 
 /// The pulse shape of [samples] taken at [rateHz]; null without six clean
-/// beats, or when a beat lies wholly below its baseline (motion, a loose
-/// band). Beats are cut foot to foot ([pulseBeatsOf]), and each beat's
-/// baseline is the straight line between its feet.
+/// beats, or when the period found is the shortest searched (180 a minute:
+/// no pulse stood out, the signal is drift and motion). Beats are cut foot
+/// to foot ([pulseBeatsOf]), and each beat's baseline is the straight line
+/// between its feet; a beat that lies wholly below it (a wrist movement) is
+/// left out, as is one unlike the median beat.
 PulseShape? pulseShapeOf(List<int> samples, int rateHz) {
   final beats = pulseBeatsOf(samples, rateHz);
-  if (beats == null) return null;
+  if (beats == null || beats.lag <= rateHz * 60 ~/ 180) return null;
   final feet = beats.feet, best = beats.clarity;
 
   // Beats: each with its baseline taken off, resampled, scaled to height 1.
@@ -141,10 +143,9 @@ PulseShape? pulseShapeOf(List<int> samples, int rateHz) {
         _interpolate(seg, k * (n - 1) / (_points - 1)),
     ];
     final top = beat.reduce(math.max);
-    // A beat that never rises above the line between its feet: the feet
-    // are wrong, so are the others'.
-    // (Rounding leaves a few millionths of the beat's range above it.)
-    if (top <= range * 1e-6) return null;
+    // A beat that never rises above the line between its feet: moved, left
+    // out. (Rounding leaves a few millionths of the beat's range above it.)
+    if (top <= range * 1e-6) continue;
     shapes.add([for (final v in beat) v / top]);
     lengths.add(b - a);
   }
