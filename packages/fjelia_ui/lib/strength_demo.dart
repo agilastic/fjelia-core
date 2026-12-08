@@ -1,15 +1,15 @@
-
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-
 /// Simplified, looping figure demonstrations of the built-in exercises.
 ///
-/// Drawn in code, not bundled media: a side-view stick figure is posed by
+/// Drawn in code, not bundled media: a side-view figure is posed by
 /// its hip, torso angle and the targets of its hands and feet; elbows and
 /// knees follow by two-bone inverse kinematics, so a hand on the floor or a
-/// bar stays there. Poses ease into each other with short holds. Units are
+/// bar stays there. Poses ease into each other with short holds. The body
+/// is drawn in rounded, tapering segments, the far side darker, and the
+/// muscle groups an exercise works glow. Units are
 /// "figure units": standing height ≈ 1, the floor at y = 0, y pointing down,
 /// the figure facing right.
 
@@ -776,8 +776,7 @@ final Map<String, _Demo> _demos = {
     ],
   ),
   'dead_bug': _Demo(
-    cue:
-        'Back flat on the floor. Reach one arm back as the opposite leg extends.',
+    cue: 'Back flat on the floor. Reach one arm back as the opposite leg extends.',
     knee: 1,
     farKnee: 1,
     elbow: 1,
@@ -847,8 +846,7 @@ final Map<String, _Demo> _demos = {
     ],
   ),
   'step_up': _Demo(
-    cue:
-        'Whole foot on the box. Drive up through the front leg, step down slowly.',
+    cue: 'Whole foot on the box. Drive up through the front leg, step down slowly.',
     prop: _Prop.dumbbells,
     scene: const _Scene(bench: Rect.fromLTRB(.04, -.22, .36, -.17)),
     elbow: 1,
@@ -881,8 +879,7 @@ final Map<String, _Demo> _demos = {
     ],
   ),
   'single_leg_rdl': _Demo(
-    cue:
-        'Stand on one leg. Hinge forward as the free leg reaches back, back flat.',
+    cue: 'Stand on one leg. Hinge forward as the free leg reaches back, back flat.',
     prop: _Prop.dumbbell,
     elbow: 1,
     keys: const [
@@ -947,8 +944,7 @@ final Map<String, _Demo> _demos = {
     ],
   ),
   'leg_curl': _Demo(
-    cue:
-        'Seated, pad above the heels. Curl the heels under the seat, return slowly.',
+    cue: 'Seated, pad above the heels. Curl the heels under the seat, return slowly.',
     scene: const _Scene(seat: Rect.fromLTRB(-.36, -.24, .1, -.19)),
     knee: -1,
     elbow: 1,
@@ -976,8 +972,7 @@ final Map<String, _Demo> _demos = {
     ],
   ),
   'lat_pulldown': _Demo(
-    cue:
-        'Seated, chest up. Pull the bar to the upper chest, let it rise under control.',
+    cue: 'Seated, chest up. Pull the bar to the upper chest, let it rise under control.',
     scene: const _Scene(
       seat: Rect.fromLTRB(-.34, -.24, .06, -.19),
       bandAnchor: Offset(-.04, -1.05),
@@ -1059,8 +1054,7 @@ final Map<String, _Demo> _demos = {
     ],
   ),
   'pallof_press': _Demo(
-    cue:
-        'Side-on to the band. Press the hands straight out and resist the turn.',
+    cue: 'Side-on to the band. Press the hands straight out and resist the turn.',
     scene: const _Scene(bandAnchor: Offset(-.58, -.66)),
     elbow: 1,
     keys: const [
@@ -1137,13 +1131,132 @@ _Demo _bench(_Prop prop, String cue) => _Demo(
 
 // ── Drawing ───────────────────────────────────────────────────────────────
 
+/// A limb segment: the hull of a circle of radius [ra] at [a] and one of
+/// [rb] at [b], so it tapers from one joint to the next.
+Path _capsule(Offset a, Offset b, double ra, double rb) {
+  final d = b - a;
+  final len = d.distance;
+  if (len < 1e-6) {
+    return Path()..addOval(Rect.fromCircle(center: a, radius: ra));
+  }
+  final u = d / len;
+  // The angle of the outer tangents to two circles of different radii.
+  final phi = math.asin(((ra - rb) / len).clamp(-.99, .99));
+  Offset rot(Offset v, double t) => Offset(
+    v.dx * math.cos(t) - v.dy * math.sin(t),
+    v.dx * math.sin(t) + v.dy * math.cos(t),
+  );
+  final n1 = rot(Offset(-u.dy, u.dx), -phi);
+  final n2 = rot(Offset(u.dy, -u.dx), phi);
+  final angle1 = math.atan2(n1.dy, n1.dx), angle2 = math.atan2(n2.dy, n2.dx);
+  var sweepB = angle2 - angle1;
+  while (sweepB <= 0) {
+    sweepB += 2 * math.pi;
+  }
+  final path = Path()..moveTo(a.dx + n1.dx * ra, a.dy + n1.dy * ra);
+  path.lineTo(b.dx + n1.dx * rb, b.dy + n1.dy * rb);
+  // Round over the far end of b, then back along the other side.
+  path.arcTo(
+    Rect.fromCircle(center: b, radius: rb),
+    angle1,
+    -(2 * math.pi - sweepB),
+    false,
+  );
+  path.lineTo(a.dx + n2.dx * ra, a.dy + n2.dy * ra);
+  path.arcTo(Rect.fromCircle(center: a, radius: ra), angle2, -sweepB, false);
+  return path..close();
+}
+
+/// The torso from hip to shoulder: pelvis, a narrower waist, the chest.
+Path _trunk(Offset hip, Offset shoulder) {
+  final d = shoulder - hip;
+  final len = d.distance;
+  final u = d / len, n = Offset(-u.dy, u.dx);
+  Offset at(double along, double side) => hip + u * (len * along) + n * side;
+  return Path()
+    ..moveTo(at(0, .07).dx, at(0, .07).dy)
+    ..quadraticBezierTo(
+      at(.45, .056).dx,
+      at(.45, .056).dy,
+      at(.78, .082).dx,
+      at(.78, .082).dy,
+    )
+    ..quadraticBezierTo(
+      at(1.05, .085).dx,
+      at(1.05, .085).dy,
+      at(1.08, 0).dx,
+      at(1.08, 0).dy,
+    )
+    ..quadraticBezierTo(
+      at(1.05, -.08).dx,
+      at(1.05, -.08).dy,
+      at(.78, -.074).dx,
+      at(.78, -.074).dy,
+    )
+    ..quadraticBezierTo(
+      at(.45, -.06).dx,
+      at(.45, -.06).dy,
+      at(0, -.072).dx,
+      at(0, -.072).dy,
+    )
+    ..arcTo(
+      Rect.fromCircle(center: hip, radius: .072),
+      math.atan2(-n.dy, -n.dx),
+      -math.pi,
+      false,
+    )
+    ..close();
+}
+
+/// Where a muscle group sits on the side-view figure.
+enum _Region {
+  thigh,
+  hipTop,
+  shin,
+  lowerTrunk,
+  upperTrunk,
+  shoulder,
+  upperArm,
+  forearm,
+}
+
+const _regionsOf = <String, List<_Region>>{
+  'quads': [_Region.thigh],
+  'hamstrings': [_Region.thigh],
+  'adductors': [_Region.thigh],
+  'glutes': [_Region.hipTop],
+  'calves': [_Region.shin],
+  'core': [_Region.lowerTrunk],
+  'obliques': [_Region.lowerTrunk],
+  'lowerBack': [_Region.lowerTrunk],
+  'lats': [_Region.upperTrunk],
+  'upperBack': [_Region.upperTrunk],
+  'chest': [_Region.upperTrunk],
+  'shoulders': [_Region.shoulder],
+  'triceps': [_Region.upperArm],
+  'biceps': [_Region.upperArm],
+  'forearms': [_Region.forearm],
+};
+
 class _DemoPainter extends CustomPainter {
-  _DemoPainter(this.demo, this.seconds, this.color, this.ink);
+  _DemoPainter(
+    this.demo,
+    this.seconds,
+    this.color,
+    this.ink, {
+    this.primary = const {},
+    this.secondary = const {},
+    this.accent = exerciseDemoAccent,
+  });
   final _Demo demo;
   final double seconds;
 
   /// The figure's colour, and that of the floor, bench and bar.
   final Color color, ink;
+
+  /// Muscle groups lit on the figure, by [StrengthMuscle] name.
+  final Set<String> primary, secondary;
+  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1156,54 +1269,93 @@ class _DemoPainter extends CustomPainter {
     );
     canvas.scale(scale);
     final b = _Body(demo, demo.poseAt(seconds));
-    const w = .034;
-    Paint line(Color c, [double width = w]) => Paint()
+    Paint line(Color c, double width) => Paint()
       ..color = c
       ..strokeWidth = width
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final scenery = line(ink.withValues(alpha: .24), .02);
-    final equipment = line(ink.withValues(alpha: .6), .022);
-    final far = line(color.withValues(alpha: .4));
-    final near = line(color);
+    final scenery = line(ink.withValues(alpha: .26), .018);
+    final rim = line(ink.withValues(alpha: .7), .016);
+    final padFill = Paint()..color = ink.withValues(alpha: .16);
 
-    // Floor and fixed equipment.
+    // Floor, and a soft shadow under the figure.
     canvas.drawLine(
       Offset(view.left, 0),
       Offset(view.right, 0),
-      line(ink.withValues(alpha: .12), .012),
+      line(ink.withValues(alpha: .12), .01),
     );
+    final feetX = (b.ankle.dx + b.farAnkle.dx) / 2 + .03;
+    final lowest = [
+      b.ankle.dy,
+      b.farAnkle.dy,
+      b.hand.dy,
+      b.hip.dy,
+    ].reduce(math.max);
+    if (lowest > -.25) {
+      final shadow = Rect.fromCenter(
+        center: Offset(feetX, 0),
+        width: .42,
+        height: .05,
+      );
+      canvas.drawOval(
+        shadow,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              const Color(0xFF000000).withValues(alpha: .35),
+              const Color(0xFF000000).withValues(alpha: 0),
+            ],
+          ).createShader(shadow),
+      );
+    }
+
+    // Fixed equipment.
     final s = demo.scene;
     for (final r in [s.bench, s.seat].whereType<Rect>()) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(r, const Radius.circular(.015)),
-        Paint()..color = ink.withValues(alpha: .12),
+      for (final x in [r.left + .05, r.right - .05]) {
+        canvas.drawLine(
+          Offset(x, r.bottom),
+          Offset(x, 0),
+          line(ink.withValues(alpha: .3), .022),
+        );
+      }
+      final pad = RRect.fromRectAndRadius(
+        r.inflate(.006),
+        const Radius.circular(.028),
       );
+      canvas.drawRRect(pad, padFill);
       canvas.drawLine(
-        Offset(r.left + .04, r.bottom),
-        Offset(r.left + .04, 0),
-        scenery,
-      );
-      canvas.drawLine(
-        Offset(r.right - .04, r.bottom),
-        Offset(r.right - .04, 0),
-        scenery,
+        Offset(r.left + .02, r.top + .004),
+        Offset(r.right - .02, r.top + .004),
+        line(ink.withValues(alpha: .28), .008),
       );
     }
     if (s.pullBar case final y?) {
-      canvas.drawLine(Offset(-.3, y), Offset(.3, y), equipment);
-      canvas.drawLine(Offset(-.3, y), Offset(-.3, 0), scenery);
+      canvas.drawLine(
+        Offset(-.3, y),
+        Offset(-.3, 0),
+        line(ink.withValues(alpha: .3), .024),
+      );
+      canvas.drawLine(
+        Offset(-.34, y),
+        Offset(.34, y),
+        line(ink.withValues(alpha: .75), .026),
+      );
     }
     if (s.bandAnchor case final a?) {
       canvas.drawLine(Offset(a.dx, a.dy - .06), Offset(a.dx, 0), scenery);
-      canvas.drawLine(a, b.hand, line(const Color(0xFFFFC857), .014));
+      canvas.drawLine(a, b.hand, line(const Color(0xFFFFC857), .016));
     }
     if (s.sled) {
       final along = b.ankle - b.hip;
       final n = Offset(-along.dy, along.dx) / along.distance;
-      final foot = b.ankle + along / along.distance * .03;
-      canvas.drawLine(foot - n * .13, foot + n * .13, equipment);
+      final foot = b.ankle + along / along.distance * .035;
+      canvas.drawLine(
+        foot - n * .14,
+        foot + n * .14,
+        line(ink.withValues(alpha: .7), .03),
+      );
       canvas.drawLine(
         b.hip + along / along.distance * .1,
         foot + along / along.distance * .25,
@@ -1211,65 +1363,196 @@ class _DemoPainter extends CustomPainter {
       );
     }
 
-    // Far limbs, body, near limbs.
-    void limb(Paint p, Offset a, Offset j, Offset e) => canvas.drawPath(
-      Path()
-        ..moveTo(a.dx, a.dy)
-        ..lineTo(j.dx, j.dy)
-        ..lineTo(e.dx, e.dy),
-      p,
-    );
-    void foot(Paint p, Offset ankle) {
+    // Body shapes, far side first.
+    final hsv = HSLColor.fromColor(color);
+    Color tone(double l) =>
+        hsv.withLightness((hsv.lightness + l).clamp(0, 1)).toColor();
+    final top = view.top, bottom = view.bottom;
+    final nearFill = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [tone(.1), tone(-.1)],
+      ).createShader(Rect.fromLTRB(view.left, top, view.right, bottom));
+    // The far side: darker and greyer, so it reads as behind.
+    final farFill = Paint()
+      ..color = hsv
+          .withSaturation(hsv.saturation * .35)
+          .withLightness((hsv.lightness - .34).clamp(0, 1))
+          .toColor();
+    final outline = Paint()
+      ..color = tone(-.42).withValues(alpha: .9)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .007
+      ..strokeJoin = StrokeJoin.round;
+    final pulse = .62 + .38 * math.sin(seconds * 2 * math.pi / 1.6);
+
+    Offset toe(Offset ankle) {
       final onFloor = ankle.dy > -.12;
-      canvas.drawLine(ankle, Offset(ankle.dx + .07, onFloor ? 0 : ankle.dy), p);
+      return Offset(ankle.dx + .085, onFloor ? -.014 : ankle.dy + .01);
     }
 
-    limb(far, b.hip, b.farKnee, b.farAnkle);
-    foot(far, b.farAnkle);
-    limb(far, b.shoulder, b.farElbow, b.farHand);
-    canvas.drawLine(b.hip, b.shoulder, near..strokeWidth = w * 1.25);
-    near.strokeWidth = w;
-    canvas.drawCircle(b.head, _headR, Paint()..color = color);
-    limb(near, b.hip, b.knee, b.ankle);
-    foot(near, b.ankle);
+    Map<_Region, Path> side({
+      required Offset knee,
+      required Offset ankle,
+      required Offset elbow,
+      required Offset hand,
+    }) => {
+      _Region.thigh: _capsule(b.hip, knee, .062, .044),
+      _Region.hipTop: _capsule(b.hip, b.hip + (knee - b.hip) * .35, .074, .062),
+      _Region.shin: _capsule(knee, ankle, .044, .03),
+      _Region.upperArm: _capsule(b.shoulder, elbow, .044, .034),
+      _Region.forearm: _capsule(elbow, hand, .034, .026),
+    };
+    final far = side(
+      knee: b.farKnee,
+      ankle: b.farAnkle,
+      elbow: b.farElbow,
+      hand: b.farHand,
+    );
+    final near = side(
+      knee: b.knee,
+      ankle: b.ankle,
+      elbow: b.elbow,
+      hand: b.hand,
+    );
+    final along = b.shoulder - b.hip;
+    final trunk = _trunk(b.hip, b.shoulder);
+    final regions = <_Region, Path>{
+      _Region.lowerTrunk: _capsule(b.hip, b.hip + along * .55, .066, .058),
+      _Region.upperTrunk: _capsule(b.hip + along * .5, b.shoulder, .062, .07),
+      _Region.shoulder: Path()
+        ..addOval(Rect.fromCircle(center: b.shoulder, radius: .056)),
+    };
+
+    void lit(Map<_Region, Path> parts, double strength) {
+      for (final set in [(primary, 1.0), (secondary, .45)]) {
+        for (final m in set.$1) {
+          for (final r in _regionsOf[m] ?? const <_Region>[]) {
+            final path = parts[r];
+            if (path == null) continue;
+            canvas.drawPath(
+              path,
+              Paint()
+                ..color = accent.withValues(
+                  alpha: .78 * pulse * set.$2 * strength,
+                ),
+            );
+          }
+        }
+      }
+    }
+
+    void limbs(
+      Map<_Region, Path> parts,
+      Paint fill,
+      Offset ankle,
+      Offset hand, {
+      required bool arms,
+      required bool legs,
+    }) {
+      if (legs) {
+        for (final r in [_Region.thigh, _Region.shin]) {
+          canvas.drawPath(parts[r]!, fill);
+        }
+        canvas.drawPath(_capsule(ankle, toe(ankle), .03, .022), fill);
+      }
+      if (arms) {
+        for (final r in [_Region.upperArm, _Region.forearm]) {
+          canvas.drawPath(parts[r]!, fill);
+        }
+        canvas.drawCircle(hand, .03, fill);
+      }
+    }
+
+    limbs(far, farFill, b.farAnkle, b.farHand, arms: true, legs: true);
+    lit({
+      _Region.thigh: far[_Region.thigh]!,
+      _Region.shin: far[_Region.shin]!,
+      _Region.upperArm: far[_Region.upperArm]!,
+      _Region.forearm: far[_Region.forearm]!,
+    }, .55);
+    canvas.drawPath(trunk, nearFill);
+    canvas.drawPath(_capsule(b.shoulder, b.head, .03, .028), nearFill);
+    canvas.drawCircle(b.head, _headR * 1.08, nearFill);
+    limbs(near, nearFill, b.ankle, b.hand, arms: false, legs: true);
+    canvas.drawPath(near[_Region.hipTop]!, nearFill);
+    lit({
+      _Region.lowerTrunk: regions[_Region.lowerTrunk]!,
+      _Region.upperTrunk: regions[_Region.upperTrunk]!,
+      _Region.thigh: near[_Region.thigh]!,
+      _Region.hipTop: near[_Region.hipTop]!,
+      _Region.shin: near[_Region.shin]!,
+    }, 1);
 
     // Equipment held in the hands sits between the arms.
-    final plate = Paint()..color = ink.withValues(alpha: .12);
+    void plate(Offset c, double r) {
+      canvas.drawCircle(c, r, padFill);
+      canvas.drawCircle(c, r, rim);
+      if (r > .06) {
+        canvas.drawCircle(c, r * .62, line(ink.withValues(alpha: .3), .008));
+      }
+      canvas.drawCircle(
+        c,
+        math.max(.014, r * .2),
+        Paint()..color = ink.withValues(alpha: .75),
+      );
+    }
+
     switch (demo.prop) {
       case _Prop.barbell:
-        canvas.drawCircle(b.hand, .11, plate);
-        canvas.drawCircle(b.hand, .11, equipment);
-        canvas.drawCircle(b.hand, .018, Paint()..color = ink.withValues(alpha: .6));
+        plate(b.hand, .11);
       case _Prop.curlBar:
-        canvas.drawCircle(b.hand, .065, plate);
-        canvas.drawCircle(b.hand, .065, equipment);
+        plate(b.hand, .065);
       case _Prop.dumbbells:
         for (final h in [b.farHand, b.hand]) {
-          canvas.drawCircle(h, .04, plate);
-          canvas.drawCircle(h, .04, equipment);
+          plate(h, .042);
         }
       case _Prop.dumbbell:
-        canvas.drawCircle(b.hand, .045, plate);
-        canvas.drawCircle(b.hand, .045, equipment);
+        plate(b.hand, .046);
       case _Prop.goblet:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: b.hand, width: .07, height: .11),
-            const Radius.circular(.02),
-          ),
-          equipment,
+        final bell = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: b.hand, width: .075, height: .115),
+          const Radius.circular(.022),
         );
+        canvas.drawRRect(bell, padFill);
+        canvas.drawRRect(bell, rim);
       case _Prop.none:
         break;
     }
-    limb(near, b.shoulder, b.elbow, b.hand);
+    limbs(near, nearFill, b.ankle, b.hand, arms: true, legs: false);
+    // The near arm crosses the torso: a thin edge keeps it apart.
+    canvas.drawPath(
+      Path.combine(
+        PathOperation.union,
+        Path.combine(
+          PathOperation.union,
+          near[_Region.upperArm]!,
+          near[_Region.forearm]!,
+        ),
+        Path()..addOval(Rect.fromCircle(center: b.hand, radius: .03)),
+      ),
+      outline,
+    );
+    lit({
+      _Region.upperArm: near[_Region.upperArm]!,
+      _Region.forearm: near[_Region.forearm]!,
+      _Region.shoulder: regions[_Region.shoulder]!,
+    }, 1);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_DemoPainter old) =>
-      old.seconds != seconds || old.demo != demo || old.color != color;
+      old.seconds != seconds ||
+      old.demo != demo ||
+      old.color != color ||
+      old.primary != primary ||
+      old.secondary != secondary;
 }
+
+/// The worked muscles' glow by default: Fjelia's turquoise.
+const exerciseDemoAccent = Color(0xFF2EE6C5);
 
 /// The figure's colour by default: Fjelia's strength purple.
 const exerciseDemoColor = Color(0xFFBD91FF);
@@ -1290,8 +1573,16 @@ class ExerciseDemo extends StatefulWidget {
     this.background,
     this.label,
     this.cueStyle,
+    this.primary = const {},
+    this.secondary = const {},
+    this.accent = exerciseDemoAccent,
   });
   final String variantId, name;
+
+  /// Muscle groups to light on the figure, by `StrengthMuscle` name
+  /// (`quads`, `chest`, …): the primary ones full, the secondary ones faint.
+  final Set<String> primary, secondary;
+  final Color accent;
   final double height;
   final bool showCue;
   final Color color;
@@ -1375,6 +1666,9 @@ class _ExerciseDemoState extends State<ExerciseDemo>
                   still ? stillAt : controller.value * 3600,
                   widget.color,
                   ink,
+                  primary: widget.primary,
+                  secondary: widget.secondary,
+                  accent: widget.accent,
                 ),
               ),
             ),
@@ -1407,7 +1701,16 @@ void paintStrengthDemo(
   double seconds, {
   Color color = exerciseDemoColor,
   Color ink = const Color(0xFF000000),
-}) => _DemoPainter(_demos[variantId]!, seconds, color, ink).paint(canvas, size);
+  Set<String> primary = const {},
+  Set<String> secondary = const {},
+}) => _DemoPainter(
+  _demos[variantId]!,
+  seconds,
+  color,
+  ink,
+  primary: primary,
+  secondary: secondary,
+).paint(canvas, size);
 
 /// The demonstration's key-pose times: the start of each key.
 List<double> strengthDemoKeyTimes(String variantId) {
