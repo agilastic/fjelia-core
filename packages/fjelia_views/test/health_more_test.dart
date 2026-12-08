@@ -92,6 +92,47 @@ void main() {
     },
   );
 
+  test('blood pressure by day: the cloud\'s summary where it has one, '
+      'else the offline estimates, else every reading', () async {
+    Future<void> bp(DateTime at, int sys, int dia, String type) => db
+        .into(db.bpMeasurements)
+        .insert(
+          BpMeasurementsCompanion.insert(
+            measuredAt: at,
+            systolic: sys,
+            diastolic: dia,
+            heartRate: 60,
+            measurementType: Value(type),
+          ),
+        );
+    await db
+        .into(db.dailyBpSummaries)
+        .insert(
+          DailyBpSummariesCompanion.insert(
+            date: DateTime(2026, 11, 27),
+            avgSystolic: 121,
+            avgDiastolic: 75,
+            avgHeartRate: 60,
+            maxSystolic: 130,
+            minSystolic: 110,
+            count: 40,
+            rawJson: '{}',
+          ),
+        );
+    await bp(DateTime(2026, 11, 27, 9), 150, 95, 'OFFLINE');
+    // Offline beside Hilo's: the offline ones.
+    await bp(DateTime(2026, 11, 28, 9), 130, 80, 'OFFLINE');
+    await bp(DateTime(2026, 11, 28, 10), 126, 78, 'OFFLINE');
+    await bp(DateTime(2026, 11, 28, 10), 140, 90, 'POD');
+    // A day of the bracelet's readings only.
+    await bp(DateTime(2026, 11, 29, 9), 118, 72, 'POD');
+    final days = (await loadHealth(db, now: now)).bloodPressure;
+    expect(
+      [for (final d in days) (d.date.day, d.systolic, d.diastolic, d.count)],
+      [(27, 121.0, 75.0, 40), (28, 128.0, 79.0, 2), (29, 118.0, 72.0, 1)],
+    );
+  });
+
   test('sleep: last night against the need, as the phone scores it', () async {
     await db
         .into(db.sleepRecords)

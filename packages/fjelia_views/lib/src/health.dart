@@ -298,6 +298,31 @@ Future<HealthView> loadHealth(
             )
             ..orderBy([(t) => OrderingTerm(expression: t.date)]))
           .get();
+  // A day the cloud summarised keeps its summary; any other day (the
+  // bracelet offline, without the Hilo cloud) is the mean of its stored
+  // readings, the offline estimates where it has them.
+  final summarised = {for (final b in bp) dayOf(b.date.toLocal())};
+  final readingsByDay = <DateTime, List<BpMeasurement>>{};
+  for (final r
+      in await (db.select(db.bpMeasurements)..where(
+            (t) =>
+                t.measuredAt.isBiggerOrEqualValue(from) &
+                t.measuredAt.isSmallerThanValue(until),
+          ))
+          .get()) {
+    final day = dayOf(r.measuredAt.toLocal());
+    if (r.systolic > r.diastolic && !summarised.contains(day)) {
+      (readingsByDay[day] ??= []).add(r);
+    }
+  }
+  final recorded = <BloodPressureDay>[];
+  for (final MapEntry(key: day, value: all) in readingsByDay.entries) {
+    final offline = [
+      for (final r in all)
+        if (r.measurementType == 'OFFLINE') r,
+    ];
+    recorded.add(_bpDay(day, offline.isEmpty ? all : offline));
+  }
   final readiness = <DateTime, ReadinessLevel>{};
   for (final r
       in await (db.select(db.dailyReadinessRecords)..where(
@@ -422,7 +447,8 @@ Future<HealthView> loadHealth(
             b.avgDiastolic,
             b.count,
           ),
-    ],
+      ...recorded,
+    ]..sort((a, b) => a.date.compareTo(b.date)),
     energy: energy,
     composition: {
       for (final v in BodyValue.values)
@@ -486,6 +512,14 @@ Future<HealthView> loadHealth(
     ],
   );
 }
+
+BloodPressureDay _bpDay(DateTime day, List<BpMeasurement> readings) =>
+    BloodPressureDay(
+      day,
+      readings.fold<double>(0, (s, r) => s + r.systolic) / readings.length,
+      readings.fold<double>(0, (s, r) => s + r.diastolic) / readings.length,
+      readings.length,
+    );
 
 Duration? _seconds(int? s) => s == null || s <= 0 ? null : Duration(seconds: s);
 
