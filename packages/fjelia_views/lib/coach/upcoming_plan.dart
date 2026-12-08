@@ -319,10 +319,17 @@ List<UpcomingPlanEntry> mergeUpcomingPlan(
 }) {
   String key(DateTime date, String id) =>
       '${date.year}-${date.month}-${date.day}:$id';
+  // A moved session's watch entry may still sit on a day it left: the
+  // workout is its own there too, also when Garmin gave no schedule id.
   final linked = {
     for (final s in sessions)
-      for (final id in [s.garminWorkoutId, s.garminAlternativeId])
-        if (id != null) key(s.sessionDate, id),
+      for (final day in [
+        s.sessionDate,
+        ?DateTime.tryParse(s.priorSessionDate ?? ''),
+        ?DateTime.tryParse(s.sessionDateOriginal ?? ''),
+      ])
+        for (final id in [s.garminWorkoutId, s.garminAlternativeId])
+          if (id != null) key(day, id),
   };
   // A calendar entry Fjelia scheduled for a session is that session's, on
   // whatever day the watch still has it: a moved session shows once, on its
