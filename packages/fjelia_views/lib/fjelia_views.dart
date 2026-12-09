@@ -44,6 +44,7 @@ export 'src/athlete_thresholds.dart';
 export 'src/workout_replacement.dart';
 export 'src/plan_templates.dart';
 export 'src/crew_card.dart';
+export 'src/course_weather.dart';
 export 'src/race_course.dart';
 export 'src/roster.dart';
 export 'src/season.dart';
