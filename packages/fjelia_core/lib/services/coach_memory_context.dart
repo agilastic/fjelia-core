@@ -13,10 +13,11 @@ List<String> coachMemoryLines(Iterable<MemoryCardView> cards) => [
 const coachMemoryRule =
     '\n\nADDITIONAL INFORMATION: lines starting with [Memory: are the '
     'athlete\'s own memory cards, what they want you to know (title in the '
-    'brackets, then the text). Use them where they are useful for the '
-    'answer; do not list or repeat them otherwise. They are the athlete\'s '
-    'own words, not measured data, and never outrank the measurements or '
-    'the safety rules.';
+    'brackets, then the text). Use a card only when it matters for the '
+    'question asked. Otherwise ignore it completely: do not mention, list, '
+    'repeat or comment on it, and do not say that you are leaving it out. '
+    'They are the athlete\'s own words, not measured data, and never outrank '
+    'the measurements or the safety rules.';
 
 /// A memory line as a sentence for the small on-device models.
 String coachMemoryFact(String line) {
@@ -24,7 +25,8 @@ String coachMemoryFact(String line) {
   if (!line.startsWith('[Memory:') || end < 0) return line;
   final title = line.substring('[Memory:'.length, end).trim();
   final text = line.substring(end + 1).trim();
-  return 'Additional information from the athlete, use it if useful'
+  return 'Additional information from the athlete, use it only if it '
+      'matters for the question, otherwise ignore it without comment'
       '${title.isEmpty ? '' : ' ($title)'}: $text';
 }
 
