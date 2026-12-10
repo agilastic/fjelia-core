@@ -189,12 +189,15 @@ enum LiveEvent { started, paused, resumed, finished, reconnected }
 /// [fast] (10 minutes) while much changes, at once on start, pause, resume,
 /// finish and when the connection is back. Fast stays on for [fastHold]
 /// after the last sign of change, so the interval does not flip back and
-/// forth. A failed send waits 1, 2, 4 … minutes, at most [normal].
+/// forth. A failed send tries again after 1, 2, 4 … minutes, at most
+/// [maxRetry]: the app cannot see the network come back, so a retry finds
+/// out, and one small request every few minutes costs little.
 class LiveSyncSchedule {
   LiveSyncSchedule({
     this.normal = const Duration(minutes: 30),
     this.fast = const Duration(minutes: 10),
     this.fastHold = const Duration(minutes: 30),
+    this.maxRetry = const Duration(minutes: 5),
     this.distanceM = 3000,
     this.offRouteM = 250,
     this.turnDegrees = 60,
@@ -202,7 +205,7 @@ class LiveSyncSchedule {
     this.route = const [],
   });
 
-  final Duration normal, fast, fastHold;
+  final Duration normal, fast, fastHold, maxRetry;
 
   /// Metres since the last batch that count as much ground covered.
   final double distanceM;
@@ -289,7 +292,10 @@ class LiveSyncSchedule {
 
   void failed(DateTime now) {
     failures++;
-    final minutes = math.min(normal.inMinutes, 1 << math.min(failures - 1, 5));
+    final minutes = math.min(
+      maxRetry.inMinutes,
+      1 << math.min(failures - 1, 5),
+    );
     retryAt = now.add(Duration(minutes: minutes));
   }
 

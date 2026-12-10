@@ -124,7 +124,7 @@ void main() {
       expect(turn.intervalAt(t0), const Duration(minutes: 10));
     });
 
-    test('a failed send waits longer each time, never past 30 minutes', () {
+    test('a failed send waits longer each time, never past 5 minutes', () {
       final s = LiveSyncSchedule()..event(LiveEvent.finished);
       s.failed(t0);
       expect(s.due(t0.add(const Duration(seconds: 59))), isFalse);
@@ -132,7 +132,7 @@ void main() {
       for (var i = 0; i < 10; i++) {
         s.failed(t0);
       }
-      expect(s.retryAt, t0.add(const Duration(minutes: 30)));
+      expect(s.retryAt, t0.add(const Duration(minutes: 5)));
       s.event(LiveEvent.reconnected);
       expect(s.due(t0), isTrue);
     });
