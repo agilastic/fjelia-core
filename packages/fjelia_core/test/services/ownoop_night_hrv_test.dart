@@ -12,13 +12,16 @@ void main() {
     int seconds, {
     int sleep = 1,
     bool beats = true,
+    int heartRate = 59,
+    int skin = 3400,
   }) => [
     for (var i = 0; i < seconds; i++)
       OwnoopSensorRecord(
         timestamp: from.add(Duration(seconds: i)),
-        heartRate: 59,
+        heartRate: heartRate,
         rrMs: beats ? [i.isEven ? 1000 : 1040] : const [],
         sleepState: sleep,
+        skinTemperatureRaw: skin,
       ),
   ];
 
@@ -76,5 +79,40 @@ void main() {
         ...stretch(bed.add(Duration(minutes: k)), 10),
     ], now: bed.add(const Duration(hours: 2)));
     expect(nights.single.hrv, isNull);
+  });
+
+  test('resting heart rate is the lowest five-minute mean', () {
+    final nights = ownoopNights([
+      ...stretch(bed, 600, heartRate: 60),
+      ...stretch(bed.add(const Duration(seconds: 600)), 300, heartRate: 50),
+      // Four lower minutes are too short to count on their own.
+      ...stretch(bed.add(const Duration(seconds: 900)), 240, heartRate: 40),
+      ...stretch(bed.add(const Duration(seconds: 1140)), 600, heartRate: 60),
+    ], now: bed.add(const Duration(hours: 3)));
+    final resting = nights.single.restingHr!;
+    expect(resting, lessThan(50));
+    expect(resting, closeTo((60 * 50 + 240 * 40) / 300, 1e-9));
+  });
+
+  test('skin temperature: a delta only against three nights before', () {
+    final nights = ownoopNights([
+      for (var d = 0; d < 4; d++)
+        ...stretch(
+          bed.add(Duration(days: d)),
+          120,
+          skin: d < 3 ? 3400 + d * 10 : 3500,
+        ),
+    ], now: bed.add(const Duration(days: 5)));
+    expect(nights.map((n) => n.skinTempC), [34.0, 34.1, 34.2, 35.0]);
+    expect(nights.take(3).map((n) => n.skinTempDelta), everyElement(isNull));
+    expect(nights.last.skinTempDelta, closeTo(.9, 1e-9));
+  });
+
+  test('a strap off the wrist does not make a skin temperature', () {
+    final nights = ownoopNights(
+      stretch(bed, 120, skin: 2100),
+      now: bed.add(const Duration(hours: 2)),
+    );
+    expect(nights.single.skinTempC, isNull);
   });
 }

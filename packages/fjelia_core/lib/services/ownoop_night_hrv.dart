@@ -1,20 +1,39 @@
-/// An Ownoop strap's night HRV from the beat-to-beat intervals it records
-/// each second, the same way as the Hilo bracelet's pulse variability: a
-/// night is the median RMSSD of its stretches of unbroken beats, and
-/// stretches are never joined.
+/// An Ownoop strap's nights: HRV from the beat-to-beat intervals it records
+/// each second, the same way as the Hilo bracelet's pulse variability (a
+/// night is the median RMSSD of its stretches of unbroken beats, never
+/// joined), the resting heart rate and the skin temperature.
 library;
+
+import 'dart:math' as math;
 
 import 'hilo/pulse_rate_variability.dart';
 import 'ownoop_protocol.dart';
 
 /// A night of sleep the strap saw, its HRV and the day it belongs to (the
 /// local date it ended).
+///
+/// [restingHr]: the lowest mean heart rate over [ownoopRestingWindow].
+/// [skinTempC]: the night's median skin temperature (Ownoop 5).
+/// [skinTempDelta]: that against the median of up to
+/// [ownoopSkinBaselineNights] nights before, once there are
+/// [ownoopSkinBaselineMin]; null before.
 typedef OwnoopNight = ({
   DateTime start,
   DateTime end,
   DateTime day,
   NightlyPrv? hrv,
+  double? restingHr,
+  double? skinTempC,
+  double? skinTempDelta,
 });
+
+/// The span the resting heart rate is the lowest mean over.
+const ownoopRestingWindow = Duration(minutes: 5);
+
+/// The skin temperature's baseline: the median of this many nights before
+/// at most, and no baseline with fewer than [ownoopSkinBaselineMin].
+const ownoopSkinBaselineNights = 14;
+const ownoopSkinBaselineMin = 3;
 
 /// Asleep seconds further apart than this are separate nights.
 const ownoopNightGap = Duration(hours: 3);
@@ -50,18 +69,70 @@ List<OwnoopNight> ownoopNights(
   spans.add((start!, end!));
 
   final last = sorted.last.timestamp;
-  return [
-    for (final (s, e) in spans)
-      if (now.difference(e) >= ownoopNightSettled || last.isAfter(e))
-        (
-          start: s,
-          end: e,
-          day: DateTime(e.toLocal().year, e.toLocal().month, e.toLocal().day),
-          hrv: nightlyPrv([
-            for (final run in _runs(sorted, s, e)) _window(run),
-          ]),
-        ),
-  ];
+  final nights = <OwnoopNight>[];
+  final skins = <double>[];
+  for (final (s, e) in spans) {
+    if (now.difference(e) < ownoopNightSettled && !last.isAfter(e)) continue;
+    final inside = [
+      for (final r in sorted)
+        if (!r.timestamp.isBefore(s) && !r.timestamp.isAfter(e)) r,
+    ];
+    final skin = _median([
+      for (final r in inside)
+        // Ownoop 5 only (it has a sleep state): hundredths of a degree; a
+        // strap off the wrist reads the room.
+        if (r.sleepState != null)
+          if (r.skinTemperatureRaw case final t?)
+            if (t >= 2500 && t <= 4200) t / 100,
+    ]);
+    final before = skins.length > ownoopSkinBaselineNights
+        ? skins.sublist(skins.length - ownoopSkinBaselineNights)
+        : skins;
+    nights.add((
+      start: s,
+      end: e,
+      day: DateTime(e.toLocal().year, e.toLocal().month, e.toLocal().day),
+      hrv: nightlyPrv([for (final run in _runs(sorted, s, e)) _window(run)]),
+      restingHr: _lowestMean(inside),
+      skinTempC: skin,
+      skinTempDelta: skin == null || before.length < ownoopSkinBaselineMin
+          ? null
+          : skin - _median(before)!,
+    ));
+    if (skin != null) skins.add(skin);
+  }
+  return nights;
+}
+
+/// The lowest mean heart rate over [ownoopRestingWindow] of consecutive
+/// readings; null when the night has none that long.
+double? _lowestMean(List<OwnoopSensorRecord> records) {
+  final window = ownoopRestingWindow.inSeconds;
+  double? lowest;
+  var sum = 0.0;
+  final run = <(DateTime, int)>[];
+  for (final r in records) {
+    final hr = r.heartRate;
+    if (hr == null ||
+        (run.isNotEmpty &&
+            r.timestamp.difference(run.last.$1) > const Duration(seconds: 2))) {
+      run.clear();
+      sum = 0;
+      if (hr == null) continue;
+    }
+    run.add((r.timestamp, hr));
+    sum += hr;
+    if (run.length > window) sum -= run.removeAt(0).$2;
+    if (run.length == window) lowest = math.min(lowest ?? 999, sum / window);
+  }
+  return lowest;
+}
+
+double? _median(List<double> values) {
+  if (values.isEmpty) return null;
+  final s = [...values]..sort();
+  final m = s.length ~/ 2;
+  return s.length.isOdd ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
 /// Stretches of unbroken beats between [from] and [to], each long enough
