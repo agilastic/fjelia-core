@@ -39,6 +39,13 @@ extension DeviceFamilyX on DeviceFamily {
     }
   }
 
+  /// The memory-fault characteristic (Ownoop 5 only): the strap's own
+  /// diagnostics, not sensor history. Not an Ownoop protocol stream.
+  String? get memFaultCharacteristicUuidString => switch (this) {
+    DeviceFamily.ownoop4 => null,
+    DeviceFamily.ownoop5 => 'fd4b0007-cce1-4033-93ce-002d5875f58a',
+  };
+
   List<String> get characteristicUuidStrings {
     switch (this) {
       case DeviceFamily.ownoop4:
