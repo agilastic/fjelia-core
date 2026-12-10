@@ -35,10 +35,18 @@ class OwnoopSensorRecord {
     this.redRaw,
     this.infraredRaw,
     this.respirationRaw,
+    this.sleepState,
   });
   final DateTime timestamp;
   final int? heartRate;
+
+  /// Beat-to-beat intervals in milliseconds. An Ownoop 5 counts them in
+  /// 1/1024 s: against its own heart rate, ms read 2.4 % long.
   final List<int> rrMs;
+
+  /// An Ownoop 5's sleep state, byte 81's bits 4–5; 0 awake. What 1–3 mean
+  /// is not established.
+  final int? sleepState;
   final List<double>? gravity;
   final int? skinTemperatureRaw, redRaw, infraredRaw, respirationRaw;
 }
@@ -90,7 +98,7 @@ class OwnoopPacket {
     DateTime? clockAt,
   }) {
     int tsAt, hrAt, rrAt, rrFirst;
-    int? gravityAt, tempAt, redAt, irAt, respAt;
+    int? gravityAt, tempAt, redAt, irAt, respAt, sleepAt;
     var maxRr = 4;
     if (type == 40) {
       tsAt = header + 2;
@@ -104,6 +112,7 @@ class OwnoopPacket {
       rrFirst = 24;
       gravityAt = 45;
       tempAt = 73;
+      sleepAt = 81;
     } else if (type == 47 &&
         family == DeviceFamily.ownoop4 &&
         [5, 7, 9, 12, 24].contains(sequence)) {
@@ -135,8 +144,10 @@ class OwnoopPacket {
     final hr = bytes[hrAt];
     final count = bytes[rrAt];
     if (count > maxRr || rrFirst + count * 2 > end) return null;
+    final tick = family == DeviceFamily.ownoop5 ? 1000 / 1024 : 1.0;
     final rr = [
-      for (var i = 0; i < count; i++) ownoopU16(bytes, rrFirst + 2 * i),
+      for (var i = 0; i < count; i++)
+        (ownoopU16(bytes, rrFirst + 2 * i) * tick).round(),
     ];
     List<double>? gravity;
     if (gravityAt != null && end >= gravityAt + 12) {
@@ -158,6 +169,9 @@ class OwnoopPacket {
       redRaw: raw(redAt),
       infraredRaw: raw(irAt),
       respirationRaw: raw(respAt),
+      sleepState: sleepAt != null && end > sleepAt
+          ? (bytes[sleepAt] >> 4) & 3
+          : null,
     );
   }
 }
