@@ -244,6 +244,45 @@ extension SummaryMetricPersistence on AppDatabase {
     });
   }
 
+  /// Re-pick the winning device for each night's HRV and resting heart rate
+  /// from the per-source nights, using the current priority order. Call after
+  /// the sleep data-source priority changes so [HrvRecords] (and its origins)
+  /// reflect the new order without a full device re-sync. Returns how many
+  /// nights were touched.
+  Future<int> reapplyHrvNightPriority() async {
+    final rows =
+        await (select(hrvNightSources)
+              ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+            .get();
+    final days = <DateTime>{};
+    for (final r in rows) {
+      // Feed each source's stored value back through the merge; _mergeSummary
+      // re-picks the winner by the current order, regardless of feed order.
+      if (r.rmssd != null) {
+        await upsertHrv(
+          HrvRecordsCompanion(
+            date: Value(r.date),
+            hrvLastNight: Value(r.rmssd),
+            source: Value(r.source),
+          ),
+          metricSources: {'hrv_last_night': r.source},
+        );
+      }
+      if (r.restingHr != null) {
+        await upsertHrv(
+          HrvRecordsCompanion(
+            date: Value(r.date),
+            restingHeartRate: Value(r.restingHr!.round()),
+            source: Value(r.source),
+          ),
+          metricSources: {'resting_heart_rate': r.source},
+        );
+      }
+      days.add(r.date);
+    }
+    return days.length;
+  }
+
   /// The columns of one night's stage measurement, see [_mergeSummary].
   static const _nightColumns = {
     'total_sleep_seconds',
