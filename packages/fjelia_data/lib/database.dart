@@ -1784,7 +1784,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 80;
+  int get schemaVersion => 81;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -3878,12 +3878,33 @@ class AppDatabase extends _$AppDatabase {
             AND COALESCE(o.source, h.source) NOT IN ('mixed', 'unknown')
         ''');
       }
-      if (from < 80) {
-        await _addColumnIfMissing(
-          'hrv_night_sources',
-          'resting_hr',
-          () => m.addColumn(hrvNightSources, hrvNightSources.restingHr),
+      // Resting heart rate per source lives in hrv_night_sources beside the
+      // HRV. The table must be rebuilt so rmssd becomes nullable (a night may
+      // have a resting heart rate without HRV) and resting_hr is added; SQLite
+      // cannot drop a NOT NULL with ALTER. Runs for both <80 (never had the
+      // column) and ==80 (an earlier build added the column but left rmssd
+      // NOT NULL), so it is written to tolerate either old shape.
+      if (from < 81) {
+        final columns = await customSelect(
+          "SELECT name FROM pragma_table_info('hrv_night_sources')",
+        ).get();
+        final hadRestingHr = columns.any(
+          (r) => r.read<String>('name') == 'resting_hr',
         );
+        await transaction(() async {
+          await customStatement(
+            'ALTER TABLE hrv_night_sources RENAME TO hrv_night_sources_old',
+          );
+          await m.createTable(hrvNightSources);
+          await customStatement('''
+            INSERT INTO hrv_night_sources
+              (date, source, rmssd, resting_hr, coverage, updated_at)
+            SELECT date, source, rmssd,
+              ${hadRestingHr ? 'resting_hr' : 'NULL'}, coverage, updated_at
+            FROM hrv_night_sources_old
+          ''');
+          await customStatement('DROP TABLE hrv_night_sources_old');
+        });
         // The resting heart rates so far, under the device each came from.
         await customStatement('''
           INSERT INTO hrv_night_sources
