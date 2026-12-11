@@ -93,7 +93,12 @@ class HrvRecords extends Table {
 class HrvNightSources extends Table {
   DateTimeColumn get date => dateTime()();
   TextColumn get source => text()();
-  RealColumn get rmssd => real()();
+  RealColumn get rmssd => real().nullable()();
+
+  /// The device's own resting heart rate for the night (bpm), kept per source
+  /// like the HRV: devices measure it differently, so each is shown on its
+  /// own. A night may have one metric without the other.
+  RealColumn get restingHr => real().nullable()();
 
   /// The share of the night's recordings that were usable (0 to 1), for a
   /// device that measures in short recordings.
@@ -1779,7 +1784,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 79;
+  int get schemaVersion => 80;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -1817,16 +1822,22 @@ class AppDatabase extends _$AppDatabase {
     HrvRecordsCompanion entry, {
     Map<String, String> metricSources = const {},
   }) async {
-    // Each device's own night value is kept, whether or not it wins.
+    // Each device's own night value is kept, whether or not it wins, so the
+    // HRV and resting-heart-rate charts can show every device at once.
+    bool usable(String? s) =>
+        s != null && !const {'mixed', 'unknown', 'manual'}.contains(s);
+    final rowSource = entry.source.present ? entry.source.value : null;
     final hrv = entry.hrvLastNight.present ? entry.hrvLastNight.value : null;
-    final source =
-        metricSources['hrv_last_night'] ??
-        (entry.source.present ? entry.source.value : null);
-    if (hrv != null &&
-        hrv > 0 &&
-        source != null &&
-        !const {'mixed', 'unknown', 'manual'}.contains(source)) {
-      await saveHrvNight(entry.date.value, source, hrv);
+    final hrvSource = metricSources['hrv_last_night'] ?? rowSource;
+    if (hrv != null && hrv > 0 && usable(hrvSource)) {
+      await saveHrvNight(entry.date.value, hrvSource!, hrv);
+    }
+    final rhr = entry.restingHeartRate.present
+        ? entry.restingHeartRate.value
+        : null;
+    final rhrSource = metricSources['resting_heart_rate'] ?? rowSource;
+    if (rhr != null && rhr > 0 && usable(rhrSource)) {
+      await saveRestingHrNight(entry.date.value, rhrSource!, rhr.toDouble());
     }
     await _mergeSummary(
       hrvRecords,
@@ -3865,6 +3876,30 @@ class AppDatabase extends _$AppDatabase {
           WHERE h.hrv_last_night IS NOT NULL
             AND COALESCE(o.source, h.source) IS NOT NULL
             AND COALESCE(o.source, h.source) NOT IN ('mixed', 'unknown')
+        ''');
+      }
+      if (from < 80) {
+        await _addColumnIfMissing(
+          'hrv_night_sources',
+          'resting_hr',
+          () => m.addColumn(hrvNightSources, hrvNightSources.restingHr),
+        );
+        // The resting heart rates so far, under the device each came from.
+        await customStatement('''
+          INSERT INTO hrv_night_sources
+            (date, source, rmssd, resting_hr, coverage, updated_at)
+          SELECT h.date, COALESCE(o.source, h.source), NULL,
+            h.resting_heart_rate, NULL, CAST(strftime('%s', 'now') AS INTEGER)
+          FROM hrv_records h
+          LEFT JOIN summary_metric_origins o
+            ON o.summary_table = 'hrv_records' AND o.date = h.date
+            AND o.metric = 'resting_heart_rate'
+          WHERE h.resting_heart_rate IS NOT NULL
+            AND COALESCE(o.source, h.source) IS NOT NULL
+            AND COALESCE(o.source, h.source) NOT IN ('mixed', 'unknown')
+          ON CONFLICT(date, source) DO UPDATE SET
+            resting_hr = excluded.resting_hr,
+            updated_at = excluded.updated_at
         ''');
       }
     },

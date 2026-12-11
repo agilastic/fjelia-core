@@ -2810,9 +2810,20 @@ class $HrvNightSourcesTable extends HrvNightSources
   late final GeneratedColumn<double> rmssd = GeneratedColumn<double>(
     'rmssd',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _restingHrMeta = const VerificationMeta(
+    'restingHr',
+  );
+  @override
+  late final GeneratedColumn<double> restingHr = GeneratedColumn<double>(
+    'resting_hr',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _coverageMeta = const VerificationMeta(
     'coverage',
@@ -2841,6 +2852,7 @@ class $HrvNightSourcesTable extends HrvNightSources
     date,
     source,
     rmssd,
+    restingHr,
     coverage,
     updatedAt,
   ];
@@ -2877,8 +2889,12 @@ class $HrvNightSourcesTable extends HrvNightSources
         _rmssdMeta,
         rmssd.isAcceptableOrUnknown(data['rmssd']!, _rmssdMeta),
       );
-    } else if (isInserting) {
-      context.missing(_rmssdMeta);
+    }
+    if (data.containsKey('resting_hr')) {
+      context.handle(
+        _restingHrMeta,
+        restingHr.isAcceptableOrUnknown(data['resting_hr']!, _restingHrMeta),
+      );
     }
     if (data.containsKey('coverage')) {
       context.handle(
@@ -2914,7 +2930,11 @@ class $HrvNightSourcesTable extends HrvNightSources
       rmssd: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}rmssd'],
-      )!,
+      ),
+      restingHr: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}resting_hr'],
+      ),
       coverage: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}coverage'],
@@ -2935,7 +2955,12 @@ class $HrvNightSourcesTable extends HrvNightSources
 class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   final DateTime date;
   final String source;
-  final double rmssd;
+  final double? rmssd;
+
+  /// The device's own resting heart rate for the night (bpm), kept per source
+  /// like the HRV: devices measure it differently, so each is shown on its
+  /// own. A night may have one metric without the other.
+  final double? restingHr;
 
   /// The share of the night's recordings that were usable (0 to 1), for a
   /// device that measures in short recordings.
@@ -2944,7 +2969,8 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   const HrvNightSource({
     required this.date,
     required this.source,
-    required this.rmssd,
+    this.rmssd,
+    this.restingHr,
     this.coverage,
     required this.updatedAt,
   });
@@ -2953,7 +2979,12 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     final map = <String, Expression>{};
     map['date'] = Variable<DateTime>(date);
     map['source'] = Variable<String>(source);
-    map['rmssd'] = Variable<double>(rmssd);
+    if (!nullToAbsent || rmssd != null) {
+      map['rmssd'] = Variable<double>(rmssd);
+    }
+    if (!nullToAbsent || restingHr != null) {
+      map['resting_hr'] = Variable<double>(restingHr);
+    }
     if (!nullToAbsent || coverage != null) {
       map['coverage'] = Variable<double>(coverage);
     }
@@ -2965,7 +2996,12 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     return HrvNightSourcesCompanion(
       date: Value(date),
       source: Value(source),
-      rmssd: Value(rmssd),
+      rmssd: rmssd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rmssd),
+      restingHr: restingHr == null && nullToAbsent
+          ? const Value.absent()
+          : Value(restingHr),
       coverage: coverage == null && nullToAbsent
           ? const Value.absent()
           : Value(coverage),
@@ -2981,7 +3017,8 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     return HrvNightSource(
       date: serializer.fromJson<DateTime>(json['date']),
       source: serializer.fromJson<String>(json['source']),
-      rmssd: serializer.fromJson<double>(json['rmssd']),
+      rmssd: serializer.fromJson<double?>(json['rmssd']),
+      restingHr: serializer.fromJson<double?>(json['restingHr']),
       coverage: serializer.fromJson<double?>(json['coverage']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -2992,7 +3029,8 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     return <String, dynamic>{
       'date': serializer.toJson<DateTime>(date),
       'source': serializer.toJson<String>(source),
-      'rmssd': serializer.toJson<double>(rmssd),
+      'rmssd': serializer.toJson<double?>(rmssd),
+      'restingHr': serializer.toJson<double?>(restingHr),
       'coverage': serializer.toJson<double?>(coverage),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -3001,13 +3039,15 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   HrvNightSource copyWith({
     DateTime? date,
     String? source,
-    double? rmssd,
+    Value<double?> rmssd = const Value.absent(),
+    Value<double?> restingHr = const Value.absent(),
     Value<double?> coverage = const Value.absent(),
     DateTime? updatedAt,
   }) => HrvNightSource(
     date: date ?? this.date,
     source: source ?? this.source,
-    rmssd: rmssd ?? this.rmssd,
+    rmssd: rmssd.present ? rmssd.value : this.rmssd,
+    restingHr: restingHr.present ? restingHr.value : this.restingHr,
     coverage: coverage.present ? coverage.value : this.coverage,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -3016,6 +3056,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       date: data.date.present ? data.date.value : this.date,
       source: data.source.present ? data.source.value : this.source,
       rmssd: data.rmssd.present ? data.rmssd.value : this.rmssd,
+      restingHr: data.restingHr.present ? data.restingHr.value : this.restingHr,
       coverage: data.coverage.present ? data.coverage.value : this.coverage,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -3027,6 +3068,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           ..write('date: $date, ')
           ..write('source: $source, ')
           ..write('rmssd: $rmssd, ')
+          ..write('restingHr: $restingHr, ')
           ..write('coverage: $coverage, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3034,7 +3076,8 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   }
 
   @override
-  int get hashCode => Object.hash(date, source, rmssd, coverage, updatedAt);
+  int get hashCode =>
+      Object.hash(date, source, rmssd, restingHr, coverage, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3042,6 +3085,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           other.date == this.date &&
           other.source == this.source &&
           other.rmssd == this.rmssd &&
+          other.restingHr == this.restingHr &&
           other.coverage == this.coverage &&
           other.updatedAt == this.updatedAt);
 }
@@ -3049,7 +3093,8 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
 class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
   final Value<DateTime> date;
   final Value<String> source;
-  final Value<double> rmssd;
+  final Value<double?> rmssd;
+  final Value<double?> restingHr;
   final Value<double?> coverage;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -3057,6 +3102,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.date = const Value.absent(),
     this.source = const Value.absent(),
     this.rmssd = const Value.absent(),
+    this.restingHr = const Value.absent(),
     this.coverage = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3064,18 +3110,19 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
   HrvNightSourcesCompanion.insert({
     required DateTime date,
     required String source,
-    required double rmssd,
+    this.rmssd = const Value.absent(),
+    this.restingHr = const Value.absent(),
     this.coverage = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
   }) : date = Value(date),
        source = Value(source),
-       rmssd = Value(rmssd),
        updatedAt = Value(updatedAt);
   static Insertable<HrvNightSource> custom({
     Expression<DateTime>? date,
     Expression<String>? source,
     Expression<double>? rmssd,
+    Expression<double>? restingHr,
     Expression<double>? coverage,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -3084,6 +3131,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       if (date != null) 'date': date,
       if (source != null) 'source': source,
       if (rmssd != null) 'rmssd': rmssd,
+      if (restingHr != null) 'resting_hr': restingHr,
       if (coverage != null) 'coverage': coverage,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3093,7 +3141,8 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
   HrvNightSourcesCompanion copyWith({
     Value<DateTime>? date,
     Value<String>? source,
-    Value<double>? rmssd,
+    Value<double?>? rmssd,
+    Value<double?>? restingHr,
     Value<double?>? coverage,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -3102,6 +3151,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       date: date ?? this.date,
       source: source ?? this.source,
       rmssd: rmssd ?? this.rmssd,
+      restingHr: restingHr ?? this.restingHr,
       coverage: coverage ?? this.coverage,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -3119,6 +3169,9 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     }
     if (rmssd.present) {
       map['rmssd'] = Variable<double>(rmssd.value);
+    }
+    if (restingHr.present) {
+      map['resting_hr'] = Variable<double>(restingHr.value);
     }
     if (coverage.present) {
       map['coverage'] = Variable<double>(coverage.value);
@@ -3138,6 +3191,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
           ..write('date: $date, ')
           ..write('source: $source, ')
           ..write('rmssd: $rmssd, ')
+          ..write('restingHr: $restingHr, ')
           ..write('coverage: $coverage, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -55726,7 +55780,8 @@ typedef $$HrvNightSourcesTableCreateCompanionBuilder =
     HrvNightSourcesCompanion Function({
       required DateTime date,
       required String source,
-      required double rmssd,
+      Value<double?> rmssd,
+      Value<double?> restingHr,
       Value<double?> coverage,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -55735,7 +55790,8 @@ typedef $$HrvNightSourcesTableUpdateCompanionBuilder =
     HrvNightSourcesCompanion Function({
       Value<DateTime> date,
       Value<String> source,
-      Value<double> rmssd,
+      Value<double?> rmssd,
+      Value<double?> restingHr,
       Value<double?> coverage,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -55762,6 +55818,11 @@ class $$HrvNightSourcesTableFilterComposer
 
   ColumnFilters<double> get rmssd => $composableBuilder(
     column: $table.rmssd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get restingHr => $composableBuilder(
+    column: $table.restingHr,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -55800,6 +55861,11 @@ class $$HrvNightSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get restingHr => $composableBuilder(
+    column: $table.restingHr,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get coverage => $composableBuilder(
     column: $table.coverage,
     builder: (column) => ColumnOrderings(column),
@@ -55828,6 +55894,9 @@ class $$HrvNightSourcesTableAnnotationComposer
 
   GeneratedColumn<double> get rmssd =>
       $composableBuilder(column: $table.rmssd, builder: (column) => column);
+
+  GeneratedColumn<double> get restingHr =>
+      $composableBuilder(column: $table.restingHr, builder: (column) => column);
 
   GeneratedColumn<double> get coverage =>
       $composableBuilder(column: $table.coverage, builder: (column) => column);
@@ -55875,7 +55944,8 @@ class $$HrvNightSourcesTableTableManager
               ({
                 Value<DateTime> date = const Value.absent(),
                 Value<String> source = const Value.absent(),
-                Value<double> rmssd = const Value.absent(),
+                Value<double?> rmssd = const Value.absent(),
+                Value<double?> restingHr = const Value.absent(),
                 Value<double?> coverage = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -55883,6 +55953,7 @@ class $$HrvNightSourcesTableTableManager
                 date: date,
                 source: source,
                 rmssd: rmssd,
+                restingHr: restingHr,
                 coverage: coverage,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -55891,7 +55962,8 @@ class $$HrvNightSourcesTableTableManager
               ({
                 required DateTime date,
                 required String source,
-                required double rmssd,
+                Value<double?> rmssd = const Value.absent(),
+                Value<double?> restingHr = const Value.absent(),
                 Value<double?> coverage = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -55899,6 +55971,7 @@ class $$HrvNightSourcesTableTableManager
                 date: date,
                 source: source,
                 rmssd: rmssd,
+                restingHr: restingHr,
                 coverage: coverage,
                 updatedAt: updatedAt,
                 rowid: rowid,

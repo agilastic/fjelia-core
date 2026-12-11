@@ -69,18 +69,46 @@ extension SummaryMetricPersistence on AppDatabase {
     HrvNightSourcesCompanion.insert(
       date: AppDatabase._dayStart(date),
       source: source,
-      rmssd: rmssd,
+      rmssd: Value(rmssd),
       coverage: Value(coverage),
       updatedAt: DateTime.now(),
     ),
   );
 
-  /// Every device's night HRV of the last [days] days, oldest first.
+  /// A device's own resting heart rate for the night (bpm), beside its HRV.
+  /// Leaves any HRV already stored for the same night and source untouched.
+  Future<void> saveRestingHrNight(DateTime date, String source, double bpm) =>
+      into(hrvNightSources).insertOnConflictUpdate(
+        HrvNightSourcesCompanion.insert(
+          date: AppDatabase._dayStart(date),
+          source: source,
+          restingHr: Value(bpm),
+          updatedAt: DateTime.now(),
+        ),
+      );
+
+  /// Every device's night HRV of the last [days] days, oldest first; only the
+  /// nights that have an HRV.
   Future<List<HrvNightSource>> getHrvNightsBySource(int days) {
     final now = DateTime.now();
     final since = DateTime(now.year, now.month, now.day - days);
     return (select(hrvNightSources)
-          ..where((t) => t.date.isBiggerOrEqualValue(since))
+          ..where(
+            (t) => t.date.isBiggerOrEqualValue(since) & t.rmssd.isNotNull(),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.date)]))
+        .get();
+  }
+
+  /// Every device's night resting heart rate of the last [days] days, oldest
+  /// first; only the nights that have one.
+  Future<List<HrvNightSource>> getRestingHrNightsBySource(int days) {
+    final now = DateTime.now();
+    final since = DateTime(now.year, now.month, now.day - days);
+    return (select(hrvNightSources)
+          ..where(
+            (t) => t.date.isBiggerOrEqualValue(since) & t.restingHr.isNotNull(),
+          )
           ..orderBy([(t) => OrderingTerm.asc(t.date)]))
         .get();
   }
