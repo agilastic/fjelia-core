@@ -16,6 +16,8 @@ analyzer:
     - android/**
     - third_party/**
     - macos/**
+    # Vendored AGPL code from OpenStrap/analytics, kept as-is (see its LICENSE).
+    - lib/src/openstrap/**
 
 linter:
   # The lint rules applied to this project can be customized in the
