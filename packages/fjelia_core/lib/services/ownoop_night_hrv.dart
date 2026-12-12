@@ -42,12 +42,19 @@ const ownoopNightGap = Duration(hours: 3);
 /// strap saw [now] awake.
 const ownoopNightSettled = Duration(minutes: 30);
 
+/// A night lasts at least this long. The strap's sleep state also holds for a
+/// still wrist at a desk or on a sofa, and 20 minutes of that is no night:
+/// its heart rate would pass for the night's resting heart rate.
+const ownoopMinNight = Duration(hours: 3);
+
 /// The nights in [records] (any order), from the strap's sleep state, with
-/// the HRV of each; only nights that are over by [now]. Nothing is
+/// the HRV of each; only nights that are over by [now] and last at least
+/// [minNight]. Of several on one day the longest is the night. Nothing is
 /// invented: a night without usable stretches has no HRV.
 List<OwnoopNight> ownoopNights(
   Iterable<OwnoopSensorRecord> records, {
   required DateTime now,
+  Duration minNight = ownoopMinNight,
 }) {
   final sorted = records.toList()
     ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
@@ -67,6 +74,22 @@ List<OwnoopNight> ownoopNights(
     end = r.timestamp;
   }
   spans.add((start!, end!));
+
+  // Only long spells are nights, and a day has one: the longest.
+  final longest = <DateTime, (DateTime, DateTime)>{};
+  for (final span in spans) {
+    final length = span.$2.difference(span.$1);
+    if (length < minNight) continue;
+    final local = span.$2.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    final kept = longest[day];
+    if (kept == null || length > kept.$2.difference(kept.$1)) {
+      longest[day] = span;
+    }
+  }
+  spans
+    ..clear()
+    ..addAll(longest.values.toList()..sort((a, b) => a.$1.compareTo(b.$1)));
 
   final last = sorted.last.timestamp;
   final nights = <OwnoopNight>[];

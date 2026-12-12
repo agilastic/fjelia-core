@@ -25,6 +25,12 @@ void main() {
       ),
   ];
 
+  /// The nights with the minimum length off, so a few minutes make one.
+  List<OwnoopNight> shortNights(
+    Iterable<OwnoopSensorRecord> records, {
+    required DateTime now,
+  }) => ownoopNights(records, now: now, minNight: Duration.zero);
+
   test('a night is the median RMSSD of its unbroken stretches', () {
     final records = [
       ...stretch(bed.subtract(const Duration(minutes: 5)), 60, sleep: 0),
@@ -34,10 +40,7 @@ void main() {
       ...stretch(bed.add(const Duration(seconds: 122)), 60),
       ...stretch(bed.add(const Duration(hours: 7)), 60, sleep: 0),
     ];
-    final nights = ownoopNights(
-      records,
-      now: bed.add(const Duration(hours: 8)),
-    );
+    final nights = shortNights(records, now: bed.add(const Duration(hours: 8)));
     expect(nights, hasLength(1));
     final night = nights.single;
     expect(night.start, bed);
@@ -49,20 +52,20 @@ void main() {
 
   test('no sleep state, no night; a night still going is not over', () {
     expect(
-      ownoopNights(
+      shortNights(
         stretch(bed, 120, sleep: 0),
         now: bed.add(const Duration(hours: 9)),
       ),
       isEmpty,
     );
     expect(
-      ownoopNights(stretch(bed, 120), now: bed.add(const Duration(minutes: 5))),
+      shortNights(stretch(bed, 120), now: bed.add(const Duration(minutes: 5))),
       isEmpty,
     );
   });
 
   test('sleep further apart than three hours makes two nights', () {
-    final nights = ownoopNights([
+    final nights = shortNights([
       ...stretch(bed, 120),
       ...stretch(bed.add(const Duration(hours: 24)), 120),
     ], now: bed.add(const Duration(hours: 30)));
@@ -74,7 +77,7 @@ void main() {
   });
 
   test('stretches too short for an RMSSD give a night without HRV', () {
-    final nights = ownoopNights([
+    final nights = shortNights([
       for (var k = 0; k < 10; k++)
         ...stretch(bed.add(Duration(minutes: k)), 10),
     ], now: bed.add(const Duration(hours: 2)));
@@ -82,7 +85,7 @@ void main() {
   });
 
   test('resting heart rate is the lowest five-minute mean', () {
-    final nights = ownoopNights([
+    final nights = shortNights([
       ...stretch(bed, 600, heartRate: 60),
       ...stretch(bed.add(const Duration(seconds: 600)), 300, heartRate: 50),
       // Four lower minutes are too short to count on their own.
@@ -95,7 +98,7 @@ void main() {
   });
 
   test('skin temperature: a delta only against three nights before', () {
-    final nights = ownoopNights([
+    final nights = shortNights([
       for (var d = 0; d < 4; d++)
         ...stretch(
           bed.add(Duration(days: d)),
@@ -109,10 +112,68 @@ void main() {
   });
 
   test('a strap off the wrist does not make a skin temperature', () {
-    final nights = ownoopNights(
+    final nights = shortNights(
       stretch(bed, 120, skin: 2100),
       now: bed.add(const Duration(hours: 2)),
     );
     expect(nights.single.skinTempC, isNull);
+  });
+
+  group('a night is a long stretch', () {
+    // Real nights: hours, with the heart rate a test can tell apart.
+    List<OwnoopSensorRecord> spell(DateTime from, Duration length, int hr) =>
+        stretch(from, length.inSeconds, heartRate: hr);
+
+    test('a 40-minute still spell is no night, and does not change one', () {
+      final night = spell(bed, const Duration(hours: 7), 50);
+      // Next midday: still for 40 minutes at a higher heart rate.
+      final midday = spell(
+        bed.add(const Duration(hours: 14)),
+        const Duration(minutes: 40),
+        62,
+      );
+      final nights = ownoopNights([
+        ...night,
+        ...midday,
+      ], now: bed.add(const Duration(hours: 20)));
+      expect(nights, hasLength(1));
+      expect(nights.single.start, bed);
+      expect(nights.single.restingHr, 50);
+    });
+
+    test('with nothing but a short spell there is no night at all', () {
+      expect(
+        ownoopNights(
+          spell(bed, const Duration(minutes: 40), 62),
+          now: bed.add(const Duration(hours: 3)),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('of two long spells ending the same day the longer is the night', () {
+      final day = DateTime.utc(2026, 12, 10, 23);
+      final nights = ownoopNights([
+        // 3 h to 02:00 and 4 h from 06:00 to 10:00: the same local day.
+        ...spell(day, const Duration(hours: 3), 50),
+        ...spell(DateTime.utc(2026, 12, 11, 6), const Duration(hours: 4), 60),
+      ], now: day.add(const Duration(hours: 20)));
+      expect(nights, hasLength(1));
+      expect(nights.single.restingHr, 60);
+    });
+
+    test('three hours is the least a night can be', () {
+      // N records one second apart span N - 1 seconds.
+      final just = ownoopNights(
+        spell(bed, const Duration(hours: 3, seconds: 1), 50),
+        now: bed.add(const Duration(hours: 8)),
+      );
+      final under = ownoopNights(
+        spell(bed, const Duration(hours: 3) - const Duration(seconds: 30), 50),
+        now: bed.add(const Duration(hours: 8)),
+      );
+      expect(just, hasLength(1));
+      expect(under, isEmpty);
+    });
   });
 }

@@ -14,16 +14,22 @@ import '../src/openstrap/sleep/accounting.dart' show SleepStage;
 import '../src/openstrap/sleep/cardio_stager.dart' show cardioStager;
 import '../src/openstrap/sleep/van_hees.dart' show vanHeesSleepWindow;
 import '../src/openstrap/types.dart' show AccelSample;
-import 'ownoop_night_hrv.dart' show ownoopNightGap;
+import 'ownoop_night_hrv.dart' show ownoopMinNight, ownoopNightGap;
 import 'ownoop_protocol.dart' show OwnoopSensorRecord;
 
 /// The result of staging one night: the phases and the staged span.
 typedef OwnoopSleep = ({DateTime start, DateTime end, SleepData data});
 
+/// A night is final once the wrist moved this long after it ended; otherwise
+/// once [ownoopSleep]'s `settled` time has passed.
+const ownoopAwakeAfterWake = Duration(minutes: 10);
+
 /// Stages every night the strap saw in [records] (any order), returning one
-/// [SleepData] per night that is over by [now]. A night without enough data to
-/// stage is skipped. [sleepStates] (false by default) also lets the strap's own
-/// sleep-state byte end a night, but it is never the stager.
+/// [SleepData] per night that is over by [now], dated by the day it ended
+/// (the app's convention for a night). A strap worn day and night records one
+/// stretch, so the record is cut at local noon first: every noon-to-noon
+/// stretch holds at most one night. A night shorter than [ownoopMinNight] is
+/// not staged; a night without enough data to stage is skipped.
 List<OwnoopSleep> ownoopSleep(
   Iterable<OwnoopSensorRecord> records, {
   required DateTime now,
@@ -33,31 +39,42 @@ List<OwnoopSleep> ownoopSleep(
     ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   if (sorted.length < 2) return const [];
 
-  // Split into candidate nights: runs of records with no gap longer than
-  // [ownoopNightGap]. van Hees then finds the actual in-bed window inside each.
-  final spans = <List<OwnoopSensorRecord>>[];
+  // Candidate stretches: one noon-to-noon day, no gap longer than
+  // [ownoopNightGap]. van Hees then finds the in-bed window inside each.
+  final runs = <List<OwnoopSensorRecord>>[];
   var run = <OwnoopSensorRecord>[];
+  DateTime? runDay;
   for (final r in sorted) {
+    final day = _noonDay(r.timestamp);
     if (run.isNotEmpty &&
-        r.timestamp.difference(run.last.timestamp) > ownoopNightGap) {
-      spans.add(run);
+        (day != runDay ||
+            r.timestamp.difference(run.last.timestamp) > ownoopNightGap)) {
+      runs.add(run);
       run = [];
     }
+    runDay = day;
     run.add(r);
   }
-  spans.add(run);
+  runs.add(run);
 
   final out = <OwnoopSleep>[];
-  for (final span in spans) {
-    final last = sorted.last.timestamp;
-    final end = span.last.timestamp;
-    // A night counts once its tail is settled, or the strap kept recording past
-    // it (so we know it ended).
-    if (now.difference(end) < settled && !last.isAfter(end)) continue;
+  for (final span in runs) {
     final staged = _stageSpan(span);
-    if (staged != null) out.add(staged);
+    if (staged == null) continue;
+    // Final once the wrist moved again after waking, or enough time passed.
+    final awake = span.last.timestamp.difference(staged.end);
+    if (now.difference(staged.end) < settled && awake < ownoopAwakeAfterWake) {
+      continue;
+    }
+    out.add(staged);
   }
   return out;
+}
+
+/// The local day a record belongs to when days run noon to noon.
+DateTime _noonDay(DateTime t) {
+  final local = t.toLocal().subtract(const Duration(hours: 12));
+  return DateTime(local.year, local.month, local.day);
 }
 
 /// One candidate night → [OwnoopSleep], or null when it cannot be staged.
@@ -95,7 +112,7 @@ OwnoopSleep? _stageSpan(List<OwnoopSensorRecord> span) {
   if (window == null) return null;
   final onset = window.onsetIdx.clamp(0, seconds);
   final offset = window.offsetIdx.clamp(onset, seconds);
-  if (offset - onset < 20 * 60) return null;
+  if (offset - onset < ownoopMinNight.inSeconds) return null;
 
   final windowAccel = accel.sublist(onset, offset);
   final windowHr = hr.sublist(onset, offset);
@@ -153,11 +170,9 @@ OwnoopSleep? _stageSpan(List<OwnoopSensorRecord> span) {
 
   final totalSleep = Duration(seconds: light + remS);
   if (totalSleep.inMinutes < 20) return null;
-  final day = DateTime(
-    windowStart.toLocal().year,
-    windowStart.toLocal().month,
-    windowStart.toLocal().day,
-  );
+  // A night belongs to the day it ended (like every other source's night).
+  final windowEnd = windowStart.add(Duration(seconds: total)).toLocal();
+  final day = DateTime(windowEnd.year, windowEnd.month, windowEnd.day);
   final data = SleepData(
     date: day,
     totalSleep: totalSleep,
