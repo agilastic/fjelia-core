@@ -250,10 +250,10 @@ extension SummaryMetricPersistence on AppDatabase {
   /// reflect the new order without a full device re-sync. Returns how many
   /// nights were touched.
   Future<int> reapplyHrvNightPriority() async {
-    final rows =
-        await (select(hrvNightSources)
-              ..orderBy([(t) => OrderingTerm.asc(t.date)]))
-            .get();
+    final rows = await (select(
+      hrvNightSources,
+    )..orderBy([(t) => OrderingTerm.asc(t.date)])).get();
+    await _forgetOrphanedNightWinners(rows);
     final days = <DateTime>{};
     for (final r in rows) {
       // Feed each source's stored value back through the merge; _mergeSummary
@@ -281,6 +281,105 @@ extension SummaryMetricPersistence on AppDatabase {
       days.add(r.date);
     }
     return days.length;
+  }
+
+  /// A night's HRV or resting heart rate that wins the summary though its
+  /// device has no night for it any more (it was removed, e.g. a stretch of
+  /// stillness found not to be a night): the value goes, and the next-ranked
+  /// device's night can take its place. Values whose source keeps no night
+  /// rows (manual, computed, mixed, unknown) are not touched.
+  Future<void> _forgetOrphanedNightWinners(List<HrvNightSource> rows) async {
+    final backed = <(DateTime, String, String)>{
+      for (final r in rows) ...[
+        if (r.rmssd != null) (r.date, r.source, 'hrv_last_night'),
+        if (r.restingHr != null) (r.date, r.source, 'resting_heart_rate'),
+      ],
+    };
+    final origins =
+        await (select(summaryMetricOrigins)..where(
+              (t) =>
+                  t.summaryTable.equals('hrv_records') &
+                  t.metric.isIn(const ['hrv_last_night', 'resting_heart_rate']),
+            ))
+            .get();
+    for (final o in origins) {
+      if (const {'mixed', 'unknown', 'manual', 'computed'}.contains(o.source)) {
+        continue;
+      }
+      if (backed.contains((o.date, o.source, o.metric))) continue;
+      final from = o.date.millisecondsSinceEpoch ~/ 1000;
+      await transaction(() async {
+        await customStatement(
+          'UPDATE hrv_records SET "${o.metric}" = NULL '
+          'WHERE date >= ? AND date < ?',
+          [from, from + 86400],
+        );
+        await (delete(summaryMetricOrigins)..where(
+              (t) =>
+                  t.summaryTable.equals('hrv_records') &
+                  t.date.equals(o.date) &
+                  t.metric.equals(o.metric),
+            ))
+            .go();
+      });
+    }
+  }
+
+  /// Forget [source]'s night of [date] (its HRV and resting heart rate).
+  Future<void> deleteHrvNightSource(DateTime date, String source) =>
+      (delete(hrvNightSources)..where(
+            (t) =>
+                t.date.equals(AppDatabase._dayStart(date)) &
+                t.source.equals(source),
+          ))
+          .go();
+
+  /// Take [source]'s night out of [date]'s sleep summary, if it wrote it. A
+  /// night nobody measured is a total of 0 seconds, which any source may
+  /// replace. The row goes when nothing else on it has a source; otherwise
+  /// what other sources wrote stays. Returns whether there was a night of
+  /// [source] to remove.
+  Future<bool> clearSleepNightFrom(DateTime date, String source) async {
+    final day = AppDatabase._dayStart(date);
+    final origins = await getMetricOrigins('sleep_records', day);
+    if (origins['total_sleep_seconds']?.source != source) return false;
+    final from = day.millisecondsSinceEpoch ~/ 1000;
+    await transaction(() async {
+      await customStatement(
+        'UPDATE sleep_records SET total_sleep_seconds = 0, '
+        'deep_sleep_seconds = 0, light_sleep_seconds = 0, '
+        'rem_sleep_seconds = 0, awake_sleep_seconds = 0, sleep_start = NULL, '
+        'sleep_end = NULL, phases_json = NULL, night_curves_json = NULL '
+        'WHERE date >= ? AND date < ?',
+        [from, from + 86400],
+      );
+      await (delete(summaryMetricOrigins)..where(
+            (t) =>
+                t.summaryTable.equals('sleep_records') &
+                t.date.equals(day) &
+                t.metric.isIn(_nightColumns),
+          ))
+          .go();
+      final left =
+          await (select(summaryMetricOrigins)..where(
+                (t) =>
+                    t.summaryTable.equals('sleep_records') & t.date.equals(day),
+              ))
+              .get();
+      if (left.isEmpty) {
+        await customStatement(
+          'DELETE FROM sleep_records WHERE date >= ? AND date < ?',
+          [from, from + 86400],
+        );
+      } else {
+        final sources = {for (final o in left) o.source};
+        await customStatement(
+          'UPDATE sleep_records SET source = ? WHERE date >= ? AND date < ?',
+          [sources.length == 1 ? sources.single : 'mixed', from, from + 86400],
+        );
+      }
+    });
+    return true;
   }
 
   /// The columns of one night's stage measurement, see [_mergeSummary].
