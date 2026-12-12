@@ -51,13 +51,16 @@ const ownoopMinNight = Duration(hours: 3);
 /// the HRV of each; only nights that are over by [now] and last at least
 /// [minNight]. Of several on one day the longest is the night. A strap with
 /// no sleep state (the 4.0) has no nights of its own: the in-bed [windows]
-/// found from its movement stand in. Nothing is
-/// invented: a night without usable stretches has no HRV.
+/// found from its movement stand in. [priorSkins] are the skin temperatures
+/// of earlier nights not in [records], oldest first: the baseline when only
+/// recent records are read. Nothing is invented: a night without usable
+/// stretches has no HRV.
 List<OwnoopNight> ownoopNights(
   Iterable<OwnoopSensorRecord> records, {
   required DateTime now,
   Duration minNight = ownoopMinNight,
   Iterable<(DateTime, DateTime)> windows = const [],
+  Iterable<double> priorSkins = const [],
 }) {
   final sorted = records.toList()
     ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
@@ -105,7 +108,7 @@ List<OwnoopNight> ownoopNights(
 
   final last = sorted.last.timestamp;
   final nights = <OwnoopNight>[];
-  final skins = <double>[];
+  final skins = <double>[...priorSkins];
   for (final (s, e) in spans) {
     if (now.difference(e) < ownoopNightSettled && !last.isAfter(e)) continue;
     final inside = [

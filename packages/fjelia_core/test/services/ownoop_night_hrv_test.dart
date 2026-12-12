@@ -111,6 +111,18 @@ void main() {
     expect(nights.last.skinTempDelta, closeTo(.9, 1e-9));
   });
 
+  test('earlier nights not read give the same skin baseline', () {
+    // Only the last night is read; the three before come from what was
+    // saved of them.
+    final nights = ownoopNights(
+      stretch(bed.add(const Duration(days: 3)), 120, skin: 3500),
+      now: bed.add(const Duration(days: 5)),
+      minNight: Duration.zero,
+      priorSkins: const [34.0, 34.1, 34.2],
+    );
+    expect(nights.single.skinTempDelta, closeTo(.9, 1e-9));
+  });
+
   test('a strap off the wrist does not make a skin temperature', () {
     final nights = shortNights(
       stretch(bed, 120, skin: 2100),

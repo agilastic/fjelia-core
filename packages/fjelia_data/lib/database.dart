@@ -121,6 +121,9 @@ class HrvNightSources extends Table {
   RealColumn get stressLevel => real().nullable()();
   RealColumn get skinTempDelta => real().nullable()();
 
+  /// The night's own skin temperature (°C), the baseline of later nights.
+  RealColumn get skinTempC => real().nullable()();
+
   /// `measured` by the device itself, or `derived` by Fjelia from its raw
   /// signal (the H10's ECG, the strap's pulse).
   TextColumn get kind => text().withDefault(const Constant('measured'))();
@@ -181,6 +184,39 @@ class DeviceSleepNights extends Table {
 
   @override
   Set<Column> get primaryKey => {date, source};
+}
+
+/// How far a computation from a device's raw archive has got, so that it
+/// does not start over after every sync: nights up to [finalThrough] are
+/// final and not computed again, raw data up to [inputThrough] has been
+/// read, as [inputKey] describes it. A new [algoVersion] computes
+/// everything once more.
+class DerivationMarks extends Table {
+  TextColumn get source => text()();
+  TextColumn get derivation => text()();
+  IntColumn get algoVersion => integer()();
+  DateTimeColumn get finalThrough => dateTime().nullable()();
+  DateTimeColumn get inputThrough => dateTime().nullable()();
+
+  /// What the input looked like when last read (e.g. how many records and
+  /// the latest): unchanged, there is nothing new to compute.
+  TextColumn get inputKey => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {source, derivation};
+}
+
+/// The files of a device's raw archive with the time span of the records in
+/// each, so a computation reads only the files it needs.
+@DataClassName('RawArchiveFile')
+class ArchiveFiles extends Table {
+  TextColumn get source => text()();
+  TextColumn get name => text()();
+  DateTimeColumn get firstAt => dateTime().nullable()();
+  DateTimeColumn get lastAt => dateTime().nullable()();
+  DateTimeColumn get indexedAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {source, name};
 }
 
 /// Lets fjelia_core read this row through [WellnessDayView].
@@ -1752,6 +1788,8 @@ List<BpMeasurement> _validBpRows(List<BpMeasurement> rows) =>
     HrvNightSources,
     SleepRecords,
     DeviceSleepNights,
+    DerivationMarks,
+    ArchiveFiles,
     WellnessRecords,
     RenphoRecords,
     ActivityRecords,
@@ -1834,7 +1872,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 84;
+  int get schemaVersion => 85;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -4118,6 +4156,21 @@ class AppDatabase extends _$AppDatabase {
             'UPDATE bp_measurements SET source = ?, kind = ? '
             'WHERE measurement_type = ? AND source IS NULL',
             [bpSourceOfType(type), bpKindOfType(type), type],
+          );
+        }
+      }
+      // How far each computation from a raw archive has got; a night's own
+      // skin temperature.
+      if (from < 85) {
+        await m.createTable(derivationMarks);
+        await m.createTable(archiveFiles);
+        final have = await customSelect(
+          "SELECT 1 FROM pragma_table_info('hrv_night_sources') "
+          "WHERE name = 'skin_temp_c'",
+        ).get();
+        if (have.isEmpty) {
+          await customStatement(
+            'ALTER TABLE hrv_night_sources ADD COLUMN skin_temp_c REAL',
           );
         }
       }

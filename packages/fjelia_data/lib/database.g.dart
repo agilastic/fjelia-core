@@ -2975,6 +2975,17 @@ class $HrvNightSourcesTable extends HrvNightSources
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _skinTempCMeta = const VerificationMeta(
+    'skinTempC',
+  );
+  @override
+  late final GeneratedColumn<double> skinTempC = GeneratedColumn<double>(
+    'skin_temp_c',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _kindMeta = const VerificationMeta('kind');
   @override
   late final GeneratedColumn<String> kind = GeneratedColumn<String>(
@@ -3007,6 +3018,7 @@ class $HrvNightSourcesTable extends HrvNightSources
     respirationRate,
     stressLevel,
     skinTempDelta,
+    skinTempC,
     kind,
     updatedAt,
   ];
@@ -3089,6 +3101,12 @@ class $HrvNightSourcesTable extends HrvNightSources
         ),
       );
     }
+    if (data.containsKey('skin_temp_c')) {
+      context.handle(
+        _skinTempCMeta,
+        skinTempC.isAcceptableOrUnknown(data['skin_temp_c']!, _skinTempCMeta),
+      );
+    }
     if (data.containsKey('kind')) {
       context.handle(
         _kindMeta,
@@ -3148,6 +3166,10 @@ class $HrvNightSourcesTable extends HrvNightSources
         DriftSqlType.double,
         data['${effectivePrefix}skin_temp_delta'],
       ),
+      skinTempC: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}skin_temp_c'],
+      ),
       kind: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}kind'],
@@ -3186,6 +3208,9 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   final double? stressLevel;
   final double? skinTempDelta;
 
+  /// The night's own skin temperature (°C), the baseline of later nights.
+  final double? skinTempC;
+
   /// `measured` by the device itself, or `derived` by Fjelia from its raw
   /// signal (the H10's ECG, the strap's pulse).
   final String kind;
@@ -3200,6 +3225,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     this.respirationRate,
     this.stressLevel,
     this.skinTempDelta,
+    this.skinTempC,
     required this.kind,
     required this.updatedAt,
   });
@@ -3229,6 +3255,9 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     if (!nullToAbsent || skinTempDelta != null) {
       map['skin_temp_delta'] = Variable<double>(skinTempDelta);
     }
+    if (!nullToAbsent || skinTempC != null) {
+      map['skin_temp_c'] = Variable<double>(skinTempC);
+    }
     map['kind'] = Variable<String>(kind);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -3257,6 +3286,9 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       skinTempDelta: skinTempDelta == null && nullToAbsent
           ? const Value.absent()
           : Value(skinTempDelta),
+      skinTempC: skinTempC == null && nullToAbsent
+          ? const Value.absent()
+          : Value(skinTempC),
       kind: Value(kind),
       updatedAt: Value(updatedAt),
     );
@@ -3277,6 +3309,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       respirationRate: serializer.fromJson<double?>(json['respirationRate']),
       stressLevel: serializer.fromJson<double?>(json['stressLevel']),
       skinTempDelta: serializer.fromJson<double?>(json['skinTempDelta']),
+      skinTempC: serializer.fromJson<double?>(json['skinTempC']),
       kind: serializer.fromJson<String>(json['kind']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -3294,6 +3327,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       'respirationRate': serializer.toJson<double?>(respirationRate),
       'stressLevel': serializer.toJson<double?>(stressLevel),
       'skinTempDelta': serializer.toJson<double?>(skinTempDelta),
+      'skinTempC': serializer.toJson<double?>(skinTempC),
       'kind': serializer.toJson<String>(kind),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -3309,6 +3343,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     Value<double?> respirationRate = const Value.absent(),
     Value<double?> stressLevel = const Value.absent(),
     Value<double?> skinTempDelta = const Value.absent(),
+    Value<double?> skinTempC = const Value.absent(),
     String? kind,
     DateTime? updatedAt,
   }) => HrvNightSource(
@@ -3325,6 +3360,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     skinTempDelta: skinTempDelta.present
         ? skinTempDelta.value
         : this.skinTempDelta,
+    skinTempC: skinTempC.present ? skinTempC.value : this.skinTempC,
     kind: kind ?? this.kind,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -3345,6 +3381,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       skinTempDelta: data.skinTempDelta.present
           ? data.skinTempDelta.value
           : this.skinTempDelta,
+      skinTempC: data.skinTempC.present ? data.skinTempC.value : this.skinTempC,
       kind: data.kind.present ? data.kind.value : this.kind,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -3362,6 +3399,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           ..write('respirationRate: $respirationRate, ')
           ..write('stressLevel: $stressLevel, ')
           ..write('skinTempDelta: $skinTempDelta, ')
+          ..write('skinTempC: $skinTempC, ')
           ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3379,6 +3417,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     respirationRate,
     stressLevel,
     skinTempDelta,
+    skinTempC,
     kind,
     updatedAt,
   );
@@ -3395,6 +3434,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           other.respirationRate == this.respirationRate &&
           other.stressLevel == this.stressLevel &&
           other.skinTempDelta == this.skinTempDelta &&
+          other.skinTempC == this.skinTempC &&
           other.kind == this.kind &&
           other.updatedAt == this.updatedAt);
 }
@@ -3409,6 +3449,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
   final Value<double?> respirationRate;
   final Value<double?> stressLevel;
   final Value<double?> skinTempDelta;
+  final Value<double?> skinTempC;
   final Value<String> kind;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -3422,6 +3463,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.respirationRate = const Value.absent(),
     this.stressLevel = const Value.absent(),
     this.skinTempDelta = const Value.absent(),
+    this.skinTempC = const Value.absent(),
     this.kind = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3436,6 +3478,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.respirationRate = const Value.absent(),
     this.stressLevel = const Value.absent(),
     this.skinTempDelta = const Value.absent(),
+    this.skinTempC = const Value.absent(),
     this.kind = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -3452,6 +3495,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     Expression<double>? respirationRate,
     Expression<double>? stressLevel,
     Expression<double>? skinTempDelta,
+    Expression<double>? skinTempC,
     Expression<String>? kind,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -3466,6 +3510,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       if (respirationRate != null) 'respiration_rate': respirationRate,
       if (stressLevel != null) 'stress_level': stressLevel,
       if (skinTempDelta != null) 'skin_temp_delta': skinTempDelta,
+      if (skinTempC != null) 'skin_temp_c': skinTempC,
       if (kind != null) 'kind': kind,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3482,6 +3527,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     Value<double?>? respirationRate,
     Value<double?>? stressLevel,
     Value<double?>? skinTempDelta,
+    Value<double?>? skinTempC,
     Value<String>? kind,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -3496,6 +3542,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       respirationRate: respirationRate ?? this.respirationRate,
       stressLevel: stressLevel ?? this.stressLevel,
       skinTempDelta: skinTempDelta ?? this.skinTempDelta,
+      skinTempC: skinTempC ?? this.skinTempC,
       kind: kind ?? this.kind,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -3532,6 +3579,9 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     if (skinTempDelta.present) {
       map['skin_temp_delta'] = Variable<double>(skinTempDelta.value);
     }
+    if (skinTempC.present) {
+      map['skin_temp_c'] = Variable<double>(skinTempC.value);
+    }
     if (kind.present) {
       map['kind'] = Variable<String>(kind.value);
     }
@@ -3556,6 +3606,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
           ..write('respirationRate: $respirationRate, ')
           ..write('stressLevel: $stressLevel, ')
           ..write('skinTempDelta: $skinTempDelta, ')
+          ..write('skinTempC: $skinTempC, ')
           ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -5410,6 +5461,859 @@ class DeviceSleepNightsCompanion extends UpdateCompanion<DeviceSleepNight> {
           ..write('sleepNeedSeconds: $sleepNeedSeconds, ')
           ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DerivationMarksTable extends DerivationMarks
+    with TableInfo<$DerivationMarksTable, DerivationMark> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DerivationMarksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _derivationMeta = const VerificationMeta(
+    'derivation',
+  );
+  @override
+  late final GeneratedColumn<String> derivation = GeneratedColumn<String>(
+    'derivation',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _algoVersionMeta = const VerificationMeta(
+    'algoVersion',
+  );
+  @override
+  late final GeneratedColumn<int> algoVersion = GeneratedColumn<int>(
+    'algo_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _finalThroughMeta = const VerificationMeta(
+    'finalThrough',
+  );
+  @override
+  late final GeneratedColumn<DateTime> finalThrough = GeneratedColumn<DateTime>(
+    'final_through',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inputThroughMeta = const VerificationMeta(
+    'inputThrough',
+  );
+  @override
+  late final GeneratedColumn<DateTime> inputThrough = GeneratedColumn<DateTime>(
+    'input_through',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inputKeyMeta = const VerificationMeta(
+    'inputKey',
+  );
+  @override
+  late final GeneratedColumn<String> inputKey = GeneratedColumn<String>(
+    'input_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    source,
+    derivation,
+    algoVersion,
+    finalThrough,
+    inputThrough,
+    inputKey,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'derivation_marks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DerivationMark> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('derivation')) {
+      context.handle(
+        _derivationMeta,
+        derivation.isAcceptableOrUnknown(data['derivation']!, _derivationMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_derivationMeta);
+    }
+    if (data.containsKey('algo_version')) {
+      context.handle(
+        _algoVersionMeta,
+        algoVersion.isAcceptableOrUnknown(
+          data['algo_version']!,
+          _algoVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_algoVersionMeta);
+    }
+    if (data.containsKey('final_through')) {
+      context.handle(
+        _finalThroughMeta,
+        finalThrough.isAcceptableOrUnknown(
+          data['final_through']!,
+          _finalThroughMeta,
+        ),
+      );
+    }
+    if (data.containsKey('input_through')) {
+      context.handle(
+        _inputThroughMeta,
+        inputThrough.isAcceptableOrUnknown(
+          data['input_through']!,
+          _inputThroughMeta,
+        ),
+      );
+    }
+    if (data.containsKey('input_key')) {
+      context.handle(
+        _inputKeyMeta,
+        inputKey.isAcceptableOrUnknown(data['input_key']!, _inputKeyMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source, derivation};
+  @override
+  DerivationMark map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DerivationMark(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      derivation: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}derivation'],
+      )!,
+      algoVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}algo_version'],
+      )!,
+      finalThrough: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}final_through'],
+      ),
+      inputThrough: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}input_through'],
+      ),
+      inputKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}input_key'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DerivationMarksTable createAlias(String alias) {
+    return $DerivationMarksTable(attachedDatabase, alias);
+  }
+}
+
+class DerivationMark extends DataClass implements Insertable<DerivationMark> {
+  final String source;
+  final String derivation;
+  final int algoVersion;
+  final DateTime? finalThrough;
+  final DateTime? inputThrough;
+
+  /// What the input looked like when last read (e.g. how many records and
+  /// the latest): unchanged, there is nothing new to compute.
+  final String? inputKey;
+  final DateTime updatedAt;
+  const DerivationMark({
+    required this.source,
+    required this.derivation,
+    required this.algoVersion,
+    this.finalThrough,
+    this.inputThrough,
+    this.inputKey,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['derivation'] = Variable<String>(derivation);
+    map['algo_version'] = Variable<int>(algoVersion);
+    if (!nullToAbsent || finalThrough != null) {
+      map['final_through'] = Variable<DateTime>(finalThrough);
+    }
+    if (!nullToAbsent || inputThrough != null) {
+      map['input_through'] = Variable<DateTime>(inputThrough);
+    }
+    if (!nullToAbsent || inputKey != null) {
+      map['input_key'] = Variable<String>(inputKey);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  DerivationMarksCompanion toCompanion(bool nullToAbsent) {
+    return DerivationMarksCompanion(
+      source: Value(source),
+      derivation: Value(derivation),
+      algoVersion: Value(algoVersion),
+      finalThrough: finalThrough == null && nullToAbsent
+          ? const Value.absent()
+          : Value(finalThrough),
+      inputThrough: inputThrough == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inputThrough),
+      inputKey: inputKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inputKey),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory DerivationMark.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DerivationMark(
+      source: serializer.fromJson<String>(json['source']),
+      derivation: serializer.fromJson<String>(json['derivation']),
+      algoVersion: serializer.fromJson<int>(json['algoVersion']),
+      finalThrough: serializer.fromJson<DateTime?>(json['finalThrough']),
+      inputThrough: serializer.fromJson<DateTime?>(json['inputThrough']),
+      inputKey: serializer.fromJson<String?>(json['inputKey']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'derivation': serializer.toJson<String>(derivation),
+      'algoVersion': serializer.toJson<int>(algoVersion),
+      'finalThrough': serializer.toJson<DateTime?>(finalThrough),
+      'inputThrough': serializer.toJson<DateTime?>(inputThrough),
+      'inputKey': serializer.toJson<String?>(inputKey),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  DerivationMark copyWith({
+    String? source,
+    String? derivation,
+    int? algoVersion,
+    Value<DateTime?> finalThrough = const Value.absent(),
+    Value<DateTime?> inputThrough = const Value.absent(),
+    Value<String?> inputKey = const Value.absent(),
+    DateTime? updatedAt,
+  }) => DerivationMark(
+    source: source ?? this.source,
+    derivation: derivation ?? this.derivation,
+    algoVersion: algoVersion ?? this.algoVersion,
+    finalThrough: finalThrough.present ? finalThrough.value : this.finalThrough,
+    inputThrough: inputThrough.present ? inputThrough.value : this.inputThrough,
+    inputKey: inputKey.present ? inputKey.value : this.inputKey,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  DerivationMark copyWithCompanion(DerivationMarksCompanion data) {
+    return DerivationMark(
+      source: data.source.present ? data.source.value : this.source,
+      derivation: data.derivation.present
+          ? data.derivation.value
+          : this.derivation,
+      algoVersion: data.algoVersion.present
+          ? data.algoVersion.value
+          : this.algoVersion,
+      finalThrough: data.finalThrough.present
+          ? data.finalThrough.value
+          : this.finalThrough,
+      inputThrough: data.inputThrough.present
+          ? data.inputThrough.value
+          : this.inputThrough,
+      inputKey: data.inputKey.present ? data.inputKey.value : this.inputKey,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DerivationMark(')
+          ..write('source: $source, ')
+          ..write('derivation: $derivation, ')
+          ..write('algoVersion: $algoVersion, ')
+          ..write('finalThrough: $finalThrough, ')
+          ..write('inputThrough: $inputThrough, ')
+          ..write('inputKey: $inputKey, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    source,
+    derivation,
+    algoVersion,
+    finalThrough,
+    inputThrough,
+    inputKey,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DerivationMark &&
+          other.source == this.source &&
+          other.derivation == this.derivation &&
+          other.algoVersion == this.algoVersion &&
+          other.finalThrough == this.finalThrough &&
+          other.inputThrough == this.inputThrough &&
+          other.inputKey == this.inputKey &&
+          other.updatedAt == this.updatedAt);
+}
+
+class DerivationMarksCompanion extends UpdateCompanion<DerivationMark> {
+  final Value<String> source;
+  final Value<String> derivation;
+  final Value<int> algoVersion;
+  final Value<DateTime?> finalThrough;
+  final Value<DateTime?> inputThrough;
+  final Value<String?> inputKey;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const DerivationMarksCompanion({
+    this.source = const Value.absent(),
+    this.derivation = const Value.absent(),
+    this.algoVersion = const Value.absent(),
+    this.finalThrough = const Value.absent(),
+    this.inputThrough = const Value.absent(),
+    this.inputKey = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DerivationMarksCompanion.insert({
+    required String source,
+    required String derivation,
+    required int algoVersion,
+    this.finalThrough = const Value.absent(),
+    this.inputThrough = const Value.absent(),
+    this.inputKey = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       derivation = Value(derivation),
+       algoVersion = Value(algoVersion),
+       updatedAt = Value(updatedAt);
+  static Insertable<DerivationMark> custom({
+    Expression<String>? source,
+    Expression<String>? derivation,
+    Expression<int>? algoVersion,
+    Expression<DateTime>? finalThrough,
+    Expression<DateTime>? inputThrough,
+    Expression<String>? inputKey,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (derivation != null) 'derivation': derivation,
+      if (algoVersion != null) 'algo_version': algoVersion,
+      if (finalThrough != null) 'final_through': finalThrough,
+      if (inputThrough != null) 'input_through': inputThrough,
+      if (inputKey != null) 'input_key': inputKey,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DerivationMarksCompanion copyWith({
+    Value<String>? source,
+    Value<String>? derivation,
+    Value<int>? algoVersion,
+    Value<DateTime?>? finalThrough,
+    Value<DateTime?>? inputThrough,
+    Value<String?>? inputKey,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return DerivationMarksCompanion(
+      source: source ?? this.source,
+      derivation: derivation ?? this.derivation,
+      algoVersion: algoVersion ?? this.algoVersion,
+      finalThrough: finalThrough ?? this.finalThrough,
+      inputThrough: inputThrough ?? this.inputThrough,
+      inputKey: inputKey ?? this.inputKey,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (derivation.present) {
+      map['derivation'] = Variable<String>(derivation.value);
+    }
+    if (algoVersion.present) {
+      map['algo_version'] = Variable<int>(algoVersion.value);
+    }
+    if (finalThrough.present) {
+      map['final_through'] = Variable<DateTime>(finalThrough.value);
+    }
+    if (inputThrough.present) {
+      map['input_through'] = Variable<DateTime>(inputThrough.value);
+    }
+    if (inputKey.present) {
+      map['input_key'] = Variable<String>(inputKey.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DerivationMarksCompanion(')
+          ..write('source: $source, ')
+          ..write('derivation: $derivation, ')
+          ..write('algoVersion: $algoVersion, ')
+          ..write('finalThrough: $finalThrough, ')
+          ..write('inputThrough: $inputThrough, ')
+          ..write('inputKey: $inputKey, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ArchiveFilesTable extends ArchiveFiles
+    with TableInfo<$ArchiveFilesTable, RawArchiveFile> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ArchiveFilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _firstAtMeta = const VerificationMeta(
+    'firstAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> firstAt = GeneratedColumn<DateTime>(
+    'first_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastAtMeta = const VerificationMeta('lastAt');
+  @override
+  late final GeneratedColumn<DateTime> lastAt = GeneratedColumn<DateTime>(
+    'last_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _indexedAtMeta = const VerificationMeta(
+    'indexedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> indexedAt = GeneratedColumn<DateTime>(
+    'indexed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    source,
+    name,
+    firstAt,
+    lastAt,
+    indexedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'archive_files';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RawArchiveFile> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('first_at')) {
+      context.handle(
+        _firstAtMeta,
+        firstAt.isAcceptableOrUnknown(data['first_at']!, _firstAtMeta),
+      );
+    }
+    if (data.containsKey('last_at')) {
+      context.handle(
+        _lastAtMeta,
+        lastAt.isAcceptableOrUnknown(data['last_at']!, _lastAtMeta),
+      );
+    }
+    if (data.containsKey('indexed_at')) {
+      context.handle(
+        _indexedAtMeta,
+        indexedAt.isAcceptableOrUnknown(data['indexed_at']!, _indexedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_indexedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source, name};
+  @override
+  RawArchiveFile map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RawArchiveFile(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      firstAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}first_at'],
+      ),
+      lastAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_at'],
+      ),
+      indexedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}indexed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ArchiveFilesTable createAlias(String alias) {
+    return $ArchiveFilesTable(attachedDatabase, alias);
+  }
+}
+
+class RawArchiveFile extends DataClass implements Insertable<RawArchiveFile> {
+  final String source;
+  final String name;
+  final DateTime? firstAt;
+  final DateTime? lastAt;
+  final DateTime indexedAt;
+  const RawArchiveFile({
+    required this.source,
+    required this.name,
+    this.firstAt,
+    this.lastAt,
+    required this.indexedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || firstAt != null) {
+      map['first_at'] = Variable<DateTime>(firstAt);
+    }
+    if (!nullToAbsent || lastAt != null) {
+      map['last_at'] = Variable<DateTime>(lastAt);
+    }
+    map['indexed_at'] = Variable<DateTime>(indexedAt);
+    return map;
+  }
+
+  ArchiveFilesCompanion toCompanion(bool nullToAbsent) {
+    return ArchiveFilesCompanion(
+      source: Value(source),
+      name: Value(name),
+      firstAt: firstAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(firstAt),
+      lastAt: lastAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAt),
+      indexedAt: Value(indexedAt),
+    );
+  }
+
+  factory RawArchiveFile.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RawArchiveFile(
+      source: serializer.fromJson<String>(json['source']),
+      name: serializer.fromJson<String>(json['name']),
+      firstAt: serializer.fromJson<DateTime?>(json['firstAt']),
+      lastAt: serializer.fromJson<DateTime?>(json['lastAt']),
+      indexedAt: serializer.fromJson<DateTime>(json['indexedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'name': serializer.toJson<String>(name),
+      'firstAt': serializer.toJson<DateTime?>(firstAt),
+      'lastAt': serializer.toJson<DateTime?>(lastAt),
+      'indexedAt': serializer.toJson<DateTime>(indexedAt),
+    };
+  }
+
+  RawArchiveFile copyWith({
+    String? source,
+    String? name,
+    Value<DateTime?> firstAt = const Value.absent(),
+    Value<DateTime?> lastAt = const Value.absent(),
+    DateTime? indexedAt,
+  }) => RawArchiveFile(
+    source: source ?? this.source,
+    name: name ?? this.name,
+    firstAt: firstAt.present ? firstAt.value : this.firstAt,
+    lastAt: lastAt.present ? lastAt.value : this.lastAt,
+    indexedAt: indexedAt ?? this.indexedAt,
+  );
+  RawArchiveFile copyWithCompanion(ArchiveFilesCompanion data) {
+    return RawArchiveFile(
+      source: data.source.present ? data.source.value : this.source,
+      name: data.name.present ? data.name.value : this.name,
+      firstAt: data.firstAt.present ? data.firstAt.value : this.firstAt,
+      lastAt: data.lastAt.present ? data.lastAt.value : this.lastAt,
+      indexedAt: data.indexedAt.present ? data.indexedAt.value : this.indexedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RawArchiveFile(')
+          ..write('source: $source, ')
+          ..write('name: $name, ')
+          ..write('firstAt: $firstAt, ')
+          ..write('lastAt: $lastAt, ')
+          ..write('indexedAt: $indexedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(source, name, firstAt, lastAt, indexedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RawArchiveFile &&
+          other.source == this.source &&
+          other.name == this.name &&
+          other.firstAt == this.firstAt &&
+          other.lastAt == this.lastAt &&
+          other.indexedAt == this.indexedAt);
+}
+
+class ArchiveFilesCompanion extends UpdateCompanion<RawArchiveFile> {
+  final Value<String> source;
+  final Value<String> name;
+  final Value<DateTime?> firstAt;
+  final Value<DateTime?> lastAt;
+  final Value<DateTime> indexedAt;
+  final Value<int> rowid;
+  const ArchiveFilesCompanion({
+    this.source = const Value.absent(),
+    this.name = const Value.absent(),
+    this.firstAt = const Value.absent(),
+    this.lastAt = const Value.absent(),
+    this.indexedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ArchiveFilesCompanion.insert({
+    required String source,
+    required String name,
+    this.firstAt = const Value.absent(),
+    this.lastAt = const Value.absent(),
+    required DateTime indexedAt,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       name = Value(name),
+       indexedAt = Value(indexedAt);
+  static Insertable<RawArchiveFile> custom({
+    Expression<String>? source,
+    Expression<String>? name,
+    Expression<DateTime>? firstAt,
+    Expression<DateTime>? lastAt,
+    Expression<DateTime>? indexedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (name != null) 'name': name,
+      if (firstAt != null) 'first_at': firstAt,
+      if (lastAt != null) 'last_at': lastAt,
+      if (indexedAt != null) 'indexed_at': indexedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ArchiveFilesCompanion copyWith({
+    Value<String>? source,
+    Value<String>? name,
+    Value<DateTime?>? firstAt,
+    Value<DateTime?>? lastAt,
+    Value<DateTime>? indexedAt,
+    Value<int>? rowid,
+  }) {
+    return ArchiveFilesCompanion(
+      source: source ?? this.source,
+      name: name ?? this.name,
+      firstAt: firstAt ?? this.firstAt,
+      lastAt: lastAt ?? this.lastAt,
+      indexedAt: indexedAt ?? this.indexedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (firstAt.present) {
+      map['first_at'] = Variable<DateTime>(firstAt.value);
+    }
+    if (lastAt.present) {
+      map['last_at'] = Variable<DateTime>(lastAt.value);
+    }
+    if (indexedAt.present) {
+      map['indexed_at'] = Variable<DateTime>(indexedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ArchiveFilesCompanion(')
+          ..write('source: $source, ')
+          ..write('name: $name, ')
+          ..write('firstAt: $firstAt, ')
+          ..write('lastAt: $lastAt, ')
+          ..write('indexedAt: $indexedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -55442,6 +56346,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SleepRecordsTable sleepRecords = $SleepRecordsTable(this);
   late final $DeviceSleepNightsTable deviceSleepNights =
       $DeviceSleepNightsTable(this);
+  late final $DerivationMarksTable derivationMarks = $DerivationMarksTable(
+    this,
+  );
+  late final $ArchiveFilesTable archiveFiles = $ArchiveFilesTable(this);
   late final $WellnessRecordsTable wellnessRecords = $WellnessRecordsTable(
     this,
   );
@@ -55587,6 +56495,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     hrvNightSources,
     sleepRecords,
     deviceSleepNights,
+    derivationMarks,
+    archiveFiles,
     wellnessRecords,
     renphoRecords,
     activityRecords,
@@ -56768,38 +57678,36 @@ typedef $$DailyBpSummariesTableProcessedTableManager =
       DailyBpSummary,
       PrefetchHooks Function()
     >;
-typedef $$HrvRecordsTableCreateCompanionBuilder =
-    HrvRecordsCompanion Function({
-      Value<int> id,
-      required DateTime date,
-      Value<double?> hrvLastNight,
-      Value<double?> hrvWeeklyAvg,
-      Value<int?> restingHeartRate,
-      Value<double?> stressLevel,
-      Value<double?> bodyBattery,
-      Value<double?> computedEnergie,
-      Value<double?> spo2,
-      Value<double?> respirationRate,
-      Value<double?> skinTempDelta,
-      Value<String?> hrvIntradayJson,
-      Value<String?> source,
-    });
-typedef $$HrvRecordsTableUpdateCompanionBuilder =
-    HrvRecordsCompanion Function({
-      Value<int> id,
-      Value<DateTime> date,
-      Value<double?> hrvLastNight,
-      Value<double?> hrvWeeklyAvg,
-      Value<int?> restingHeartRate,
-      Value<double?> stressLevel,
-      Value<double?> bodyBattery,
-      Value<double?> computedEnergie,
-      Value<double?> spo2,
-      Value<double?> respirationRate,
-      Value<double?> skinTempDelta,
-      Value<String?> hrvIntradayJson,
-      Value<String?> source,
-    });
+typedef $$HrvRecordsTableCreateCompanionBuilder = HrvRecordsCompanion Function({
+  Value<int> id,
+  required DateTime date,
+  Value<double?> hrvLastNight,
+  Value<double?> hrvWeeklyAvg,
+  Value<int?> restingHeartRate,
+  Value<double?> stressLevel,
+  Value<double?> bodyBattery,
+  Value<double?> computedEnergie,
+  Value<double?> spo2,
+  Value<double?> respirationRate,
+  Value<double?> skinTempDelta,
+  Value<String?> hrvIntradayJson,
+  Value<String?> source,
+});
+typedef $$HrvRecordsTableUpdateCompanionBuilder = HrvRecordsCompanion Function({
+  Value<int> id,
+  Value<DateTime> date,
+  Value<double?> hrvLastNight,
+  Value<double?> hrvWeeklyAvg,
+  Value<int?> restingHeartRate,
+  Value<double?> stressLevel,
+  Value<double?> bodyBattery,
+  Value<double?> computedEnergie,
+  Value<double?> spo2,
+  Value<double?> respirationRate,
+  Value<double?> skinTempDelta,
+  Value<String?> hrvIntradayJson,
+  Value<String?> source,
+});
 
 class $$HrvRecordsTableFilterComposer
     extends Composer<_$AppDatabase, $HrvRecordsTable> {
@@ -57149,6 +58057,7 @@ typedef $$HrvNightSourcesTableCreateCompanionBuilder =
       Value<double?> respirationRate,
       Value<double?> stressLevel,
       Value<double?> skinTempDelta,
+      Value<double?> skinTempC,
       Value<String> kind,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -57164,6 +58073,7 @@ typedef $$HrvNightSourcesTableUpdateCompanionBuilder =
       Value<double?> respirationRate,
       Value<double?> stressLevel,
       Value<double?> skinTempDelta,
+      Value<double?> skinTempC,
       Value<String> kind,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -57220,6 +58130,11 @@ class $$HrvNightSourcesTableFilterComposer
 
   ColumnFilters<double> get skinTempDelta => $composableBuilder(
     column: $table.skinTempDelta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get skinTempC => $composableBuilder(
+    column: $table.skinTempC,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -57288,6 +58203,11 @@ class $$HrvNightSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get skinTempC => $composableBuilder(
+    column: $table.skinTempC,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get kind => $composableBuilder(
     column: $table.kind,
     builder: (column) => ColumnOrderings(column),
@@ -57340,6 +58260,9 @@ class $$HrvNightSourcesTableAnnotationComposer
     column: $table.skinTempDelta,
     builder: (column) => column,
   );
+
+  GeneratedColumn<double> get skinTempC =>
+      $composableBuilder(column: $table.skinTempC, builder: (column) => column);
 
   GeneratedColumn<String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
@@ -57394,6 +58317,7 @@ class $$HrvNightSourcesTableTableManager
                 Value<double?> respirationRate = const Value.absent(),
                 Value<double?> stressLevel = const Value.absent(),
                 Value<double?> skinTempDelta = const Value.absent(),
+                Value<double?> skinTempC = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -57407,6 +58331,7 @@ class $$HrvNightSourcesTableTableManager
                 respirationRate: respirationRate,
                 stressLevel: stressLevel,
                 skinTempDelta: skinTempDelta,
+                skinTempC: skinTempC,
                 kind: kind,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -57422,6 +58347,7 @@ class $$HrvNightSourcesTableTableManager
                 Value<double?> respirationRate = const Value.absent(),
                 Value<double?> stressLevel = const Value.absent(),
                 Value<double?> skinTempDelta = const Value.absent(),
+                Value<double?> skinTempC = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -57435,6 +58361,7 @@ class $$HrvNightSourcesTableTableManager
                 respirationRate: respirationRate,
                 stressLevel: stressLevel,
                 skinTempDelta: skinTempDelta,
+                skinTempC: skinTempC,
                 kind: kind,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -58339,6 +59266,476 @@ typedef $$DeviceSleepNightsTableProcessedTableManager =
         >,
       ),
       DeviceSleepNight,
+      PrefetchHooks Function()
+    >;
+typedef $$DerivationMarksTableCreateCompanionBuilder =
+    DerivationMarksCompanion Function({
+      required String source,
+      required String derivation,
+      required int algoVersion,
+      Value<DateTime?> finalThrough,
+      Value<DateTime?> inputThrough,
+      Value<String?> inputKey,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$DerivationMarksTableUpdateCompanionBuilder =
+    DerivationMarksCompanion Function({
+      Value<String> source,
+      Value<String> derivation,
+      Value<int> algoVersion,
+      Value<DateTime?> finalThrough,
+      Value<DateTime?> inputThrough,
+      Value<String?> inputKey,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$DerivationMarksTableFilterComposer
+    extends Composer<_$AppDatabase, $DerivationMarksTable> {
+  $$DerivationMarksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get derivation => $composableBuilder(
+    column: $table.derivation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get algoVersion => $composableBuilder(
+    column: $table.algoVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get finalThrough => $composableBuilder(
+    column: $table.finalThrough,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get inputThrough => $composableBuilder(
+    column: $table.inputThrough,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get inputKey => $composableBuilder(
+    column: $table.inputKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DerivationMarksTableOrderingComposer
+    extends Composer<_$AppDatabase, $DerivationMarksTable> {
+  $$DerivationMarksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get derivation => $composableBuilder(
+    column: $table.derivation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get algoVersion => $composableBuilder(
+    column: $table.algoVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get finalThrough => $composableBuilder(
+    column: $table.finalThrough,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get inputThrough => $composableBuilder(
+    column: $table.inputThrough,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get inputKey => $composableBuilder(
+    column: $table.inputKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DerivationMarksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DerivationMarksTable> {
+  $$DerivationMarksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get derivation => $composableBuilder(
+    column: $table.derivation,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get algoVersion => $composableBuilder(
+    column: $table.algoVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get finalThrough => $composableBuilder(
+    column: $table.finalThrough,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get inputThrough => $composableBuilder(
+    column: $table.inputThrough,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get inputKey =>
+      $composableBuilder(column: $table.inputKey, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$DerivationMarksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DerivationMarksTable,
+          DerivationMark,
+          $$DerivationMarksTableFilterComposer,
+          $$DerivationMarksTableOrderingComposer,
+          $$DerivationMarksTableAnnotationComposer,
+          $$DerivationMarksTableCreateCompanionBuilder,
+          $$DerivationMarksTableUpdateCompanionBuilder,
+          (
+            DerivationMark,
+            BaseReferences<
+              _$AppDatabase,
+              $DerivationMarksTable,
+              DerivationMark
+            >,
+          ),
+          DerivationMark,
+          PrefetchHooks Function()
+        > {
+  $$DerivationMarksTableTableManager(
+    _$AppDatabase db,
+    $DerivationMarksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DerivationMarksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DerivationMarksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DerivationMarksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> source = const Value.absent(),
+                Value<String> derivation = const Value.absent(),
+                Value<int> algoVersion = const Value.absent(),
+                Value<DateTime?> finalThrough = const Value.absent(),
+                Value<DateTime?> inputThrough = const Value.absent(),
+                Value<String?> inputKey = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DerivationMarksCompanion(
+                source: source,
+                derivation: derivation,
+                algoVersion: algoVersion,
+                finalThrough: finalThrough,
+                inputThrough: inputThrough,
+                inputKey: inputKey,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String source,
+                required String derivation,
+                required int algoVersion,
+                Value<DateTime?> finalThrough = const Value.absent(),
+                Value<DateTime?> inputThrough = const Value.absent(),
+                Value<String?> inputKey = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DerivationMarksCompanion.insert(
+                source: source,
+                derivation: derivation,
+                algoVersion: algoVersion,
+                finalThrough: finalThrough,
+                inputThrough: inputThrough,
+                inputKey: inputKey,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DerivationMarksTable, DerivationMark>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DerivationMarksTable,
+                    DerivationMark
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DerivationMarksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DerivationMarksTable,
+      DerivationMark,
+      $$DerivationMarksTableFilterComposer,
+      $$DerivationMarksTableOrderingComposer,
+      $$DerivationMarksTableAnnotationComposer,
+      $$DerivationMarksTableCreateCompanionBuilder,
+      $$DerivationMarksTableUpdateCompanionBuilder,
+      (
+        DerivationMark,
+        BaseReferences<_$AppDatabase, $DerivationMarksTable, DerivationMark>,
+      ),
+      DerivationMark,
+      PrefetchHooks Function()
+    >;
+typedef $$ArchiveFilesTableCreateCompanionBuilder =
+    ArchiveFilesCompanion Function({
+      required String source,
+      required String name,
+      Value<DateTime?> firstAt,
+      Value<DateTime?> lastAt,
+      required DateTime indexedAt,
+      Value<int> rowid,
+    });
+typedef $$ArchiveFilesTableUpdateCompanionBuilder =
+    ArchiveFilesCompanion Function({
+      Value<String> source,
+      Value<String> name,
+      Value<DateTime?> firstAt,
+      Value<DateTime?> lastAt,
+      Value<DateTime> indexedAt,
+      Value<int> rowid,
+    });
+
+class $$ArchiveFilesTableFilterComposer
+    extends Composer<_$AppDatabase, $ArchiveFilesTable> {
+  $$ArchiveFilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get firstAt => $composableBuilder(
+    column: $table.firstAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastAt => $composableBuilder(
+    column: $table.lastAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get indexedAt => $composableBuilder(
+    column: $table.indexedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ArchiveFilesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ArchiveFilesTable> {
+  $$ArchiveFilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get firstAt => $composableBuilder(
+    column: $table.firstAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastAt => $composableBuilder(
+    column: $table.lastAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get indexedAt => $composableBuilder(
+    column: $table.indexedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ArchiveFilesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ArchiveFilesTable> {
+  $$ArchiveFilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get firstAt =>
+      $composableBuilder(column: $table.firstAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastAt =>
+      $composableBuilder(column: $table.lastAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get indexedAt =>
+      $composableBuilder(column: $table.indexedAt, builder: (column) => column);
+}
+
+class $$ArchiveFilesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ArchiveFilesTable,
+          RawArchiveFile,
+          $$ArchiveFilesTableFilterComposer,
+          $$ArchiveFilesTableOrderingComposer,
+          $$ArchiveFilesTableAnnotationComposer,
+          $$ArchiveFilesTableCreateCompanionBuilder,
+          $$ArchiveFilesTableUpdateCompanionBuilder,
+          (
+            RawArchiveFile,
+            BaseReferences<_$AppDatabase, $ArchiveFilesTable, RawArchiveFile>,
+          ),
+          RawArchiveFile,
+          PrefetchHooks Function()
+        > {
+  $$ArchiveFilesTableTableManager(_$AppDatabase db, $ArchiveFilesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ArchiveFilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ArchiveFilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ArchiveFilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> source = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<DateTime?> firstAt = const Value.absent(),
+                Value<DateTime?> lastAt = const Value.absent(),
+                Value<DateTime> indexedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ArchiveFilesCompanion(
+                source: source,
+                name: name,
+                firstAt: firstAt,
+                lastAt: lastAt,
+                indexedAt: indexedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String source,
+                required String name,
+                Value<DateTime?> firstAt = const Value.absent(),
+                Value<DateTime?> lastAt = const Value.absent(),
+                required DateTime indexedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ArchiveFilesCompanion.insert(
+                source: source,
+                name: name,
+                firstAt: firstAt,
+                lastAt: lastAt,
+                indexedAt: indexedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ArchiveFilesTable, RawArchiveFile>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ArchiveFilesTable,
+                    RawArchiveFile
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ArchiveFilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ArchiveFilesTable,
+      RawArchiveFile,
+      $$ArchiveFilesTableFilterComposer,
+      $$ArchiveFilesTableOrderingComposer,
+      $$ArchiveFilesTableAnnotationComposer,
+      $$ArchiveFilesTableCreateCompanionBuilder,
+      $$ArchiveFilesTableUpdateCompanionBuilder,
+      (
+        RawArchiveFile,
+        BaseReferences<_$AppDatabase, $ArchiveFilesTable, RawArchiveFile>,
+      ),
+      RawArchiveFile,
       PrefetchHooks Function()
     >;
 typedef $$WellnessRecordsTableCreateCompanionBuilder =
@@ -64812,26 +66209,24 @@ typedef $$ActivitySportsTableProcessedTableManager =
       ActivitySport,
       PrefetchHooks Function()
     >;
-typedef $$AbsencesTableCreateCompanionBuilder =
-    AbsencesCompanion Function({
-      Value<int> id,
-      required String kind,
-      required DateTime startDay,
-      required DateTime endDay,
-      Value<String?> note,
-      required DateTime createdAt,
-      Value<bool> openEnd,
-    });
-typedef $$AbsencesTableUpdateCompanionBuilder =
-    AbsencesCompanion Function({
-      Value<int> id,
-      Value<String> kind,
-      Value<DateTime> startDay,
-      Value<DateTime> endDay,
-      Value<String?> note,
-      Value<DateTime> createdAt,
-      Value<bool> openEnd,
-    });
+typedef $$AbsencesTableCreateCompanionBuilder = AbsencesCompanion Function({
+  Value<int> id,
+  required String kind,
+  required DateTime startDay,
+  required DateTime endDay,
+  Value<String?> note,
+  required DateTime createdAt,
+  Value<bool> openEnd,
+});
+typedef $$AbsencesTableUpdateCompanionBuilder = AbsencesCompanion Function({
+  Value<int> id,
+  Value<String> kind,
+  Value<DateTime> startDay,
+  Value<DateTime> endDay,
+  Value<String?> note,
+  Value<DateTime> createdAt,
+  Value<bool> openEnd,
+});
 
 class $$AbsencesTableFilterComposer
     extends Composer<_$AppDatabase, $AbsencesTable> {
@@ -70329,24 +71724,22 @@ typedef $$HrvNativeCleanupsTableProcessedTableManager =
       HrvNativeCleanup,
       PrefetchHooks Function()
     >;
-typedef $$PlanGoalsTableCreateCompanionBuilder =
-    PlanGoalsCompanion Function({
-      required String planId,
-      required String goalId,
-      required String priority,
-      required String goalRevision,
-      Value<String> state,
-      Value<int> rowid,
-    });
-typedef $$PlanGoalsTableUpdateCompanionBuilder =
-    PlanGoalsCompanion Function({
-      Value<String> planId,
-      Value<String> goalId,
-      Value<String> priority,
-      Value<String> goalRevision,
-      Value<String> state,
-      Value<int> rowid,
-    });
+typedef $$PlanGoalsTableCreateCompanionBuilder = PlanGoalsCompanion Function({
+  required String planId,
+  required String goalId,
+  required String priority,
+  required String goalRevision,
+  Value<String> state,
+  Value<int> rowid,
+});
+typedef $$PlanGoalsTableUpdateCompanionBuilder = PlanGoalsCompanion Function({
+  Value<String> planId,
+  Value<String> goalId,
+  Value<String> priority,
+  Value<String> goalRevision,
+  Value<String> state,
+  Value<int> rowid,
+});
 
 class $$PlanGoalsTableFilterComposer
     extends Composer<_$AppDatabase, $PlanGoalsTable> {
@@ -73149,44 +74542,42 @@ typedef $$ThresholdRecordsTableProcessedTableManager =
       ThresholdRecord,
       PrefetchHooks Function()
     >;
-typedef $$RaceGoalsTableCreateCompanionBuilder =
-    RaceGoalsCompanion Function({
-      required String id,
-      required String athleteId,
-      required String name,
-      required String primarySport,
-      required double distanceM,
-      Value<int?> targetFinishSeconds,
-      required DateTime raceDate,
-      required String priority,
-      Value<double?> elevationM,
-      required String source,
-      Value<String?> garminEventId,
-      required DateTime createdAt,
-      Value<DateTime?> updatedAt,
-      Value<String> participation,
-      Value<String?> ambition,
-      Value<int> rowid,
-    });
-typedef $$RaceGoalsTableUpdateCompanionBuilder =
-    RaceGoalsCompanion Function({
-      Value<String> id,
-      Value<String> athleteId,
-      Value<String> name,
-      Value<String> primarySport,
-      Value<double> distanceM,
-      Value<int?> targetFinishSeconds,
-      Value<DateTime> raceDate,
-      Value<String> priority,
-      Value<double?> elevationM,
-      Value<String> source,
-      Value<String?> garminEventId,
-      Value<DateTime> createdAt,
-      Value<DateTime?> updatedAt,
-      Value<String> participation,
-      Value<String?> ambition,
-      Value<int> rowid,
-    });
+typedef $$RaceGoalsTableCreateCompanionBuilder = RaceGoalsCompanion Function({
+  required String id,
+  required String athleteId,
+  required String name,
+  required String primarySport,
+  required double distanceM,
+  Value<int?> targetFinishSeconds,
+  required DateTime raceDate,
+  required String priority,
+  Value<double?> elevationM,
+  required String source,
+  Value<String?> garminEventId,
+  required DateTime createdAt,
+  Value<DateTime?> updatedAt,
+  Value<String> participation,
+  Value<String?> ambition,
+  Value<int> rowid,
+});
+typedef $$RaceGoalsTableUpdateCompanionBuilder = RaceGoalsCompanion Function({
+  Value<String> id,
+  Value<String> athleteId,
+  Value<String> name,
+  Value<String> primarySport,
+  Value<double> distanceM,
+  Value<int?> targetFinishSeconds,
+  Value<DateTime> raceDate,
+  Value<String> priority,
+  Value<double?> elevationM,
+  Value<String> source,
+  Value<String?> garminEventId,
+  Value<DateTime> createdAt,
+  Value<DateTime?> updatedAt,
+  Value<String> participation,
+  Value<String?> ambition,
+  Value<int> rowid,
+});
 
 class $$RaceGoalsTableFilterComposer
     extends Composer<_$AppDatabase, $RaceGoalsTable> {
@@ -76001,36 +77392,34 @@ typedef $$SessionActualsTableProcessedTableManager =
       SessionActual,
       PrefetchHooks Function()
     >;
-typedef $$SessionNtsTableCreateCompanionBuilder =
-    SessionNtsCompanion Function({
-      required String id,
-      required String sessionId,
-      required String ntsType,
-      Value<int?> intensityTypeId,
-      Value<double> nts,
-      Value<double> ntsz1,
-      Value<double> ntsz2,
-      Value<double> ntsz3,
-      Value<double> ntsz4,
-      Value<double> ntsz5,
-      Value<double> ntsz6,
-      Value<int> rowid,
-    });
-typedef $$SessionNtsTableUpdateCompanionBuilder =
-    SessionNtsCompanion Function({
-      Value<String> id,
-      Value<String> sessionId,
-      Value<String> ntsType,
-      Value<int?> intensityTypeId,
-      Value<double> nts,
-      Value<double> ntsz1,
-      Value<double> ntsz2,
-      Value<double> ntsz3,
-      Value<double> ntsz4,
-      Value<double> ntsz5,
-      Value<double> ntsz6,
-      Value<int> rowid,
-    });
+typedef $$SessionNtsTableCreateCompanionBuilder = SessionNtsCompanion Function({
+  required String id,
+  required String sessionId,
+  required String ntsType,
+  Value<int?> intensityTypeId,
+  Value<double> nts,
+  Value<double> ntsz1,
+  Value<double> ntsz2,
+  Value<double> ntsz3,
+  Value<double> ntsz4,
+  Value<double> ntsz5,
+  Value<double> ntsz6,
+  Value<int> rowid,
+});
+typedef $$SessionNtsTableUpdateCompanionBuilder = SessionNtsCompanion Function({
+  Value<String> id,
+  Value<String> sessionId,
+  Value<String> ntsType,
+  Value<int?> intensityTypeId,
+  Value<double> nts,
+  Value<double> ntsz1,
+  Value<double> ntsz2,
+  Value<double> ntsz3,
+  Value<double> ntsz4,
+  Value<double> ntsz5,
+  Value<double> ntsz6,
+  Value<int> rowid,
+});
 
 class $$SessionNtsTableFilterComposer
     extends Composer<_$AppDatabase, $SessionNtsTable> {
@@ -76323,20 +77712,18 @@ typedef $$SessionNtsTableProcessedTableManager =
       SessionNt,
       PrefetchHooks Function()
     >;
-typedef $$SessionXpTableCreateCompanionBuilder =
-    SessionXpCompanion Function({
-      required String sessionId,
-      Value<int> earnedPoints,
-      Value<int> possiblePoints,
-      Value<int> rowid,
-    });
-typedef $$SessionXpTableUpdateCompanionBuilder =
-    SessionXpCompanion Function({
-      Value<String> sessionId,
-      Value<int> earnedPoints,
-      Value<int> possiblePoints,
-      Value<int> rowid,
-    });
+typedef $$SessionXpTableCreateCompanionBuilder = SessionXpCompanion Function({
+  required String sessionId,
+  Value<int> earnedPoints,
+  Value<int> possiblePoints,
+  Value<int> rowid,
+});
+typedef $$SessionXpTableUpdateCompanionBuilder = SessionXpCompanion Function({
+  Value<String> sessionId,
+  Value<int> earnedPoints,
+  Value<int> possiblePoints,
+  Value<int> rowid,
+});
 
 class $$SessionXpTableFilterComposer
     extends Composer<_$AppDatabase, $SessionXpTable> {
@@ -79867,30 +81254,28 @@ typedef $$CoachAthleteRelationsTableProcessedTableManager =
       CoachAthleteRelation,
       PrefetchHooks Function()
     >;
-typedef $$CoachNotesTableCreateCompanionBuilder =
-    CoachNotesCompanion Function({
-      required String id,
-      required String coachId,
-      required String athleteId,
-      Value<String?> sessionId,
-      required String content,
-      required String type,
-      Value<bool> isVisibleToAthlete,
-      required DateTime createdAt,
-      Value<int> rowid,
-    });
-typedef $$CoachNotesTableUpdateCompanionBuilder =
-    CoachNotesCompanion Function({
-      Value<String> id,
-      Value<String> coachId,
-      Value<String> athleteId,
-      Value<String?> sessionId,
-      Value<String> content,
-      Value<String> type,
-      Value<bool> isVisibleToAthlete,
-      Value<DateTime> createdAt,
-      Value<int> rowid,
-    });
+typedef $$CoachNotesTableCreateCompanionBuilder = CoachNotesCompanion Function({
+  required String id,
+  required String coachId,
+  required String athleteId,
+  Value<String?> sessionId,
+  required String content,
+  required String type,
+  Value<bool> isVisibleToAthlete,
+  required DateTime createdAt,
+  Value<int> rowid,
+});
+typedef $$CoachNotesTableUpdateCompanionBuilder = CoachNotesCompanion Function({
+  Value<String> id,
+  Value<String> coachId,
+  Value<String> athleteId,
+  Value<String?> sessionId,
+  Value<String> content,
+  Value<String> type,
+  Value<bool> isVisibleToAthlete,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
 
 class $$CoachNotesTableFilterComposer
     extends Composer<_$AppDatabase, $CoachNotesTable> {
@@ -81183,50 +82568,48 @@ typedef $$DfaAlpha1ResultsTableProcessedTableManager =
       DfaAlpha1Result,
       PrefetchHooks Function()
     >;
-typedef $$MediaItemsTableCreateCompanionBuilder =
-    MediaItemsCompanion Function({
-      required String id,
-      required String ownerKind,
-      required String ownerId,
-      Value<DateTime?> ownerDate,
-      Value<String?> ownerSport,
-      required String kind,
-      required String fileName,
-      Value<String?> thumbName,
-      Value<int> bytes,
-      Value<int?> width,
-      Value<int?> height,
-      Value<int?> durationMs,
-      Value<DateTime?> takenAt,
-      Value<double?> latitude,
-      Value<double?> longitude,
-      required int position,
-      required DateTime createdAt,
-      Value<String?> sourceRef,
-      Value<int> rowid,
-    });
-typedef $$MediaItemsTableUpdateCompanionBuilder =
-    MediaItemsCompanion Function({
-      Value<String> id,
-      Value<String> ownerKind,
-      Value<String> ownerId,
-      Value<DateTime?> ownerDate,
-      Value<String?> ownerSport,
-      Value<String> kind,
-      Value<String> fileName,
-      Value<String?> thumbName,
-      Value<int> bytes,
-      Value<int?> width,
-      Value<int?> height,
-      Value<int?> durationMs,
-      Value<DateTime?> takenAt,
-      Value<double?> latitude,
-      Value<double?> longitude,
-      Value<int> position,
-      Value<DateTime> createdAt,
-      Value<String?> sourceRef,
-      Value<int> rowid,
-    });
+typedef $$MediaItemsTableCreateCompanionBuilder = MediaItemsCompanion Function({
+  required String id,
+  required String ownerKind,
+  required String ownerId,
+  Value<DateTime?> ownerDate,
+  Value<String?> ownerSport,
+  required String kind,
+  required String fileName,
+  Value<String?> thumbName,
+  Value<int> bytes,
+  Value<int?> width,
+  Value<int?> height,
+  Value<int?> durationMs,
+  Value<DateTime?> takenAt,
+  Value<double?> latitude,
+  Value<double?> longitude,
+  required int position,
+  required DateTime createdAt,
+  Value<String?> sourceRef,
+  Value<int> rowid,
+});
+typedef $$MediaItemsTableUpdateCompanionBuilder = MediaItemsCompanion Function({
+  Value<String> id,
+  Value<String> ownerKind,
+  Value<String> ownerId,
+  Value<DateTime?> ownerDate,
+  Value<String?> ownerSport,
+  Value<String> kind,
+  Value<String> fileName,
+  Value<String?> thumbName,
+  Value<int> bytes,
+  Value<int?> width,
+  Value<int?> height,
+  Value<int?> durationMs,
+  Value<DateTime?> takenAt,
+  Value<double?> latitude,
+  Value<double?> longitude,
+  Value<int> position,
+  Value<DateTime> createdAt,
+  Value<String?> sourceRef,
+  Value<int> rowid,
+});
 
 class $$MediaItemsTableFilterComposer
     extends Composer<_$AppDatabase, $MediaItemsTable> {
@@ -81640,36 +83023,34 @@ typedef $$MediaItemsTableProcessedTableManager =
       MediaItem,
       PrefetchHooks Function()
     >;
-typedef $$GearTableCreateCompanionBuilder =
-    GearCompanion Function({
-      required String id,
-      required String kind,
-      required String name,
-      Value<String?> brand,
-      Value<String> sportsJson,
-      Value<bool> isDefault,
-      Value<double> startKm,
-      Value<double?> retireAtKm,
-      required DateTime firstUsed,
-      Value<DateTime?> retiredAt,
-      Value<String?> notes,
-      Value<int> rowid,
-    });
-typedef $$GearTableUpdateCompanionBuilder =
-    GearCompanion Function({
-      Value<String> id,
-      Value<String> kind,
-      Value<String> name,
-      Value<String?> brand,
-      Value<String> sportsJson,
-      Value<bool> isDefault,
-      Value<double> startKm,
-      Value<double?> retireAtKm,
-      Value<DateTime> firstUsed,
-      Value<DateTime?> retiredAt,
-      Value<String?> notes,
-      Value<int> rowid,
-    });
+typedef $$GearTableCreateCompanionBuilder = GearCompanion Function({
+  required String id,
+  required String kind,
+  required String name,
+  Value<String?> brand,
+  Value<String> sportsJson,
+  Value<bool> isDefault,
+  Value<double> startKm,
+  Value<double?> retireAtKm,
+  required DateTime firstUsed,
+  Value<DateTime?> retiredAt,
+  Value<String?> notes,
+  Value<int> rowid,
+});
+typedef $$GearTableUpdateCompanionBuilder = GearCompanion Function({
+  Value<String> id,
+  Value<String> kind,
+  Value<String> name,
+  Value<String?> brand,
+  Value<String> sportsJson,
+  Value<bool> isDefault,
+  Value<double> startKm,
+  Value<double?> retireAtKm,
+  Value<DateTime> firstUsed,
+  Value<DateTime?> retiredAt,
+  Value<String?> notes,
+  Value<int> rowid,
+});
 
 class $$GearTableFilterComposer extends Composer<_$AppDatabase, $GearTable> {
   $$GearTableFilterComposer({
@@ -82113,26 +83494,24 @@ typedef $$ActivityGearTableProcessedTableManager =
       ActivityGearRow,
       PrefetchHooks Function()
     >;
-typedef $$LabTestsTableCreateCompanionBuilder =
-    LabTestsCompanion Function({
-      required String id,
-      required DateTime date,
-      required String sport,
-      required String stepsJson,
-      Value<String?> note,
-      required DateTime createdAt,
-      Value<int> rowid,
-    });
-typedef $$LabTestsTableUpdateCompanionBuilder =
-    LabTestsCompanion Function({
-      Value<String> id,
-      Value<DateTime> date,
-      Value<String> sport,
-      Value<String> stepsJson,
-      Value<String?> note,
-      Value<DateTime> createdAt,
-      Value<int> rowid,
-    });
+typedef $$LabTestsTableCreateCompanionBuilder = LabTestsCompanion Function({
+  required String id,
+  required DateTime date,
+  required String sport,
+  required String stepsJson,
+  Value<String?> note,
+  required DateTime createdAt,
+  Value<int> rowid,
+});
+typedef $$LabTestsTableUpdateCompanionBuilder = LabTestsCompanion Function({
+  Value<String> id,
+  Value<DateTime> date,
+  Value<String> sport,
+  Value<String> stepsJson,
+  Value<String?> note,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
 
 class $$LabTestsTableFilterComposer
     extends Composer<_$AppDatabase, $LabTestsTable> {
@@ -82779,26 +84158,24 @@ typedef $$CoachMemoriesTableProcessedTableManager =
       CoachMemory,
       PrefetchHooks Function()
     >;
-typedef $$ProReportsTableCreateCompanionBuilder =
-    ProReportsCompanion Function({
-      required String id,
-      required String kind,
-      required String refKey,
-      required String body,
-      Value<String?> model,
-      required DateTime createdAt,
-      Value<int> rowid,
-    });
-typedef $$ProReportsTableUpdateCompanionBuilder =
-    ProReportsCompanion Function({
-      Value<String> id,
-      Value<String> kind,
-      Value<String> refKey,
-      Value<String> body,
-      Value<String?> model,
-      Value<DateTime> createdAt,
-      Value<int> rowid,
-    });
+typedef $$ProReportsTableCreateCompanionBuilder = ProReportsCompanion Function({
+  required String id,
+  required String kind,
+  required String refKey,
+  required String body,
+  Value<String?> model,
+  required DateTime createdAt,
+  Value<int> rowid,
+});
+typedef $$ProReportsTableUpdateCompanionBuilder = ProReportsCompanion Function({
+  Value<String> id,
+  Value<String> kind,
+  Value<String> refKey,
+  Value<String> body,
+  Value<String?> model,
+  Value<DateTime> createdAt,
+  Value<int> rowid,
+});
 
 class $$ProReportsTableFilterComposer
     extends Composer<_$AppDatabase, $ProReportsTable> {
@@ -83024,6 +84401,10 @@ class $AppDatabaseManager {
       $$SleepRecordsTableTableManager(_db, _db.sleepRecords);
   $$DeviceSleepNightsTableTableManager get deviceSleepNights =>
       $$DeviceSleepNightsTableTableManager(_db, _db.deviceSleepNights);
+  $$DerivationMarksTableTableManager get derivationMarks =>
+      $$DerivationMarksTableTableManager(_db, _db.derivationMarks);
+  $$ArchiveFilesTableTableManager get archiveFiles =>
+      $$ArchiveFilesTableTableManager(_db, _db.archiveFiles);
   $$WellnessRecordsTableTableManager get wellnessRecords =>
       $$WellnessRecordsTableTableManager(_db, _db.wellnessRecords);
   $$RenphoRecordsTableTableManager get renphoRecords =>

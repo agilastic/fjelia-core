@@ -205,6 +205,9 @@ const deviceOnlyTables = <String>{
   'workout_deliveries',
   'weather_snapshot_records',
   'nutrition_reminder_records',
+  // What this phone computed from its own device archives, and how far.
+  'derivation_marks',
+  'archive_files',
 };
 
 /// Coach tables. They sync with the coach phase, under the coach's own

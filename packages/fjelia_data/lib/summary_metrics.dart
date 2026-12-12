@@ -96,6 +96,7 @@ extension SummaryMetricPersistence on AppDatabase {
         respirationRate: Value.absentIfNull(v('respiration_rate')),
         stressLevel: Value.absentIfNull(v('stress_level')),
         skinTempDelta: Value.absentIfNull(v('skin_temp_delta')),
+        skinTempC: Value.absentIfNull(v('skin_temp_c')),
         coverage: Value.absentIfNull(coverage),
         kind: Value(providerDerives(source) ? 'derived' : 'measured'),
         updatedAt: DateTime.now(),
@@ -547,6 +548,76 @@ extension SummaryMetricPersistence on AppDatabase {
       });
     }
   }
+
+  /// How far [derivation] from [source]'s raw archive has got; null before
+  /// the first run.
+  Future<DerivationMark?> derivationMark(String source, String derivation) =>
+      (select(derivationMarks)..where(
+            (t) => t.source.equals(source) & t.derivation.equals(derivation),
+          ))
+          .getSingleOrNull();
+
+  /// Records how far [derivation] from [source]'s raw archive has got.
+  Future<void> saveDerivationMark(
+    String source,
+    String derivation, {
+    required int algoVersion,
+    DateTime? finalThrough,
+    DateTime? inputThrough,
+    String? inputKey,
+  }) => into(derivationMarks).insertOnConflictUpdate(
+    DerivationMarksCompanion.insert(
+      source: source,
+      derivation: derivation,
+      algoVersion: algoVersion,
+      finalThrough: Value(finalThrough),
+      inputThrough: Value(inputThrough),
+      inputKey: Value(inputKey),
+      updatedAt: DateTime.now(),
+    ),
+  );
+
+  /// Forgets every mark of [source] (or all), so the next run starts over.
+  Future<void> clearDerivationMarks([String? source]) =>
+      (delete(derivationMarks)..where(
+            (t) =>
+                source == null ? const Constant(true) : t.source.equals(source),
+          ))
+          .go();
+
+  /// The indexed files of [source]'s raw archive.
+  Future<List<RawArchiveFile>> archiveFilesOf(String source) =>
+      (select(archiveFiles)..where((t) => t.source.equals(source))).get();
+
+  /// Indexes [added] files of [source]'s archive and drops [gone] ones.
+  Future<void> updateArchiveFiles(
+    String source, {
+    List<({String name, DateTime? firstAt, DateTime? lastAt})> added = const [],
+    Iterable<String> gone = const [],
+  }) => transaction(() async {
+    final now = DateTime.now();
+    await batch((b) {
+      b.insertAllOnConflictUpdate(archiveFiles, [
+        for (final f in added)
+          ArchiveFilesCompanion.insert(
+            source: source,
+            name: f.name,
+            firstAt: Value(f.firstAt),
+            lastAt: Value(f.lastAt),
+            indexedAt: now,
+          ),
+      ]);
+    });
+    final names = gone.toList();
+    for (var i = 0; i < names.length; i += 500) {
+      await (delete(archiveFiles)..where(
+            (t) =>
+                t.source.equals(source) &
+                t.name.isIn(names.sublist(i, (i + 500).clamp(0, names.length))),
+          ))
+          .go();
+    }
+  });
 
   /// Every provider with data stored here, by canonical key: whatever
   /// wrote a summary value, a device night or sleep, an activity or a blood
