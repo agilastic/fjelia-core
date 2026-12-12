@@ -75,21 +75,27 @@ void main() {
     var old = AppDatabase(NativeDatabase(file));
     // The merged row of version 81: Garmin's SpO2 and stress, the strap's
     // resting heart rate, and the origin of each.
-    await old.upsertHrv(
-      HrvRecordsCompanion(
-        date: Value(day),
-        spo2: const Value(97),
-        stressLevel: const Value(21),
-        source: const Value('garmin_api'),
-      ),
+    // Written as version 81 left it: one merged row, origins per metric,
+    // and the strap's resting heart rate in its night row.
+    final t = day.millisecondsSinceEpoch ~/ 1000;
+    await old.customStatement(
+      'INSERT INTO hrv_records (date, spo2, stress_level, resting_heart_rate, '
+      "source) VALUES (?, 97, 21, 45, 'mixed')",
+      [t],
     );
-    await old.upsertHrv(
-      HrvRecordsCompanion(
-        date: Value(day),
-        restingHeartRate: const Value(45),
-        source: const Value('whoop'),
-      ),
-    );
+    for (final (metric, source) in [
+      ('spo2', 'garmin_api'),
+      ('stress_level', 'garmin_api'),
+      ('resting_heart_rate', 'whoop'),
+    ]) {
+      await old.customStatement(
+        'INSERT INTO summary_metric_origins (summary_table, date, metric, '
+        "source, quality, updated_at) VALUES ('hrv_records', ?, ?, ?, "
+        "'observed', ?)",
+        [t, metric, source, t],
+      );
+    }
+    await old.saveRestingHrNight(day, 'whoop', 45);
     for (final column in [
       'spo2',
       'respiration_rate',

@@ -8,7 +8,8 @@ import 'package:fjelia_core/models/memory_card.dart';
 import 'package:fjelia_core/models/plan_views.dart';
 import 'package:fjelia_core/models/record_views.dart';
 import 'package:fjelia_core/services/activity_kind.dart' show activityKind;
-import 'package:fjelia_core/services/data_providers.dart' show providerDerives;
+import 'package:fjelia_core/services/data_providers.dart'
+    show canonicalProviderKey, providerDerives;
 import 'package:fjelia_core/services/source_priority.dart'
     show SourceGroup, defaultSourcePriorities, shouldOverwrite;
 
@@ -1867,6 +1868,8 @@ class AppDatabase extends _$AppDatabase {
       SourceGroup.sleep,
       metricSources: metricSources,
     );
+    // The night's values come whole from one device.
+    await deriveHrvNight(entry.date.value);
   }
 
   Future<HrvRecord?> getHrvForDate(DateTime date) {

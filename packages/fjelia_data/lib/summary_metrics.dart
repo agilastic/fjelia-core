@@ -282,33 +282,112 @@ extension SummaryMetricPersistence on AppDatabase {
       hrvNightSources,
     )..orderBy([(t) => OrderingTerm.asc(t.date)])).get();
     await _forgetOrphanedNightWinners(rows);
-    final days = <DateTime>{};
-    for (final r in rows) {
-      // Feed each source's stored value back through the merge; _mergeSummary
-      // re-picks the winner by the current order, regardless of feed order.
-      if (r.rmssd != null) {
-        await upsertHrv(
-          HrvRecordsCompanion(
-            date: Value(r.date),
-            hrvLastNight: Value(r.rmssd),
-            source: Value(r.source),
-          ),
-          metricSources: {'hrv_last_night': r.source},
-        );
-      }
-      if (r.restingHr != null) {
-        await upsertHrv(
-          HrvRecordsCompanion(
-            date: Value(r.date),
-            restingHeartRate: Value(r.restingHr!.round()),
-            source: Value(r.source),
-          ),
-          metricSources: {'resting_heart_rate': r.source},
-        );
-      }
-      days.add(r.date);
+    final days = {for (final r in rows) r.date};
+    for (final day in days) {
+      await deriveHrvNight(day);
     }
     return days.length;
+  }
+
+  /// The night columns of [HrvRecords], each from the same device.
+  static const hrvNightColumns = [
+    'hrv_last_night',
+    'resting_heart_rate',
+    'spo2',
+    'respiration_rate',
+    'stress_level',
+    'skin_temp_delta',
+  ];
+
+  /// Set [date]'s night values from one device: the highest-ranked one with a
+  /// night (an HRV or a resting heart rate) that day. A value that device
+  /// does not measure stays empty; nothing is borrowed from another device.
+  /// A value entered by hand stays. A day without any device night is left
+  /// as it is.
+  Future<void> deriveHrvNight(DateTime date) async {
+    final day = AppDatabase._dayStart(date);
+    final rows = await (select(
+      hrvNightSources,
+    )..where((t) => t.date.equals(day))).get();
+    final nights = [
+      for (final r in rows)
+        if (r.rmssd != null || r.restingHr != null) r,
+    ];
+    if (nights.isEmpty) return;
+    final order = [
+      for (final s in await _metricPriorityReader(SourceGroup.sleep))
+        canonicalProviderKey(s),
+    ];
+    int rank(HrvNightSource r) {
+      final i = order.indexOf(canonicalProviderKey(r.source));
+      return i < 0 ? order.length : i;
+    }
+
+    nights.sort((a, b) => rank(a).compareTo(rank(b)));
+    final w = nights.first;
+    final values = <String, Object?>{
+      'hrv_last_night': w.rmssd,
+      'resting_heart_rate': w.restingHr?.round(),
+      'spo2': w.spo2,
+      'respiration_rate': w.respirationRate,
+      'stress_level': w.stressLevel,
+      'skin_temp_delta': w.skinTempDelta,
+    };
+    final from = day.millisecondsSinceEpoch ~/ 1000;
+    await transaction(() async {
+      final origins = await getMetricOrigins('hrv_records', day);
+      final exists = await customSelect(
+        'SELECT 1 FROM hrv_records WHERE date >= ? AND date < ? LIMIT 1',
+        variables: [Variable.withInt(from), Variable.withInt(from + 86400)],
+      ).getSingleOrNull();
+      if (exists == null) {
+        await into(hrvRecords).insert(HrvRecordsCompanion.insert(date: day));
+      }
+      for (final column in hrvNightColumns) {
+        if (origins[column]?.source == 'manual') continue;
+        final value = values[column];
+        await customStatement(
+          'UPDATE hrv_records SET "$column" = ? WHERE date >= ? AND date < ?',
+          [value, from, from + 86400],
+        );
+        if (value == null) {
+          await (delete(summaryMetricOrigins)..where(
+                (t) =>
+                    t.summaryTable.equals('hrv_records') &
+                    t.date.equals(day) &
+                    t.metric.equals(column),
+              ))
+              .go();
+        } else {
+          await into(summaryMetricOrigins).insertOnConflictUpdate(
+            SummaryMetricOriginsCompanion.insert(
+              summaryTable: 'hrv_records',
+              date: day,
+              metric: column,
+              source: w.source,
+              quality: w.kind == 'derived' ? 'derived' : 'observed',
+              updatedAt: DateTime.now(),
+            ),
+          );
+        }
+      }
+      final sources = {
+        for (final o in (await getMetricOrigins('hrv_records', day)).values)
+          o.source,
+      };
+      await customStatement(
+        'UPDATE hrv_records SET source = ? WHERE date >= ? AND date < ?',
+        [
+          sources.isEmpty
+              ? w.source
+              : sources.length == 1
+              ? sources.single
+              : 'mixed',
+          from,
+          from + 86400,
+        ],
+      );
+    });
   }
 
   /// A night's HRV or resting heart rate that wins the summary though its
