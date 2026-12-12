@@ -893,7 +893,8 @@ class PlanWeekGenerator {
         // ride would never be tested. The test then waits for the first
         // week of the next block, which has every sport, and keeps that
         // rhythm.
-        for (final family in phase == 'recovery' ? families.take(1) : families) {
+        for (final family
+            in phase == 'recovery' ? families.take(1) : families) {
           i = slots.indexWhere(
             (s) => s.sessionType == 'key' && rampFamilyOf(s.sport) == family,
           );

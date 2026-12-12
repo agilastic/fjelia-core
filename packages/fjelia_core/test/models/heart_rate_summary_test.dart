@@ -38,8 +38,10 @@ void main() {
       isNull,
     );
     expect(
-      HeartRateStatistics.fromPoints([ChartPoint(day, 60), ChartPoint(day, 60)])
-          .average,
+      HeartRateStatistics.fromPoints([
+        ChartPoint(day, 60),
+        ChartPoint(day, 60),
+      ]).average,
       isNull,
     );
     expect(HeartRateStatistics.fromPoints([]).average, isNull);

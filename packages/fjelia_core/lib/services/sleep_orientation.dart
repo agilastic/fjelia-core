@@ -224,8 +224,9 @@ abstract final class SleepOrientationModel {
     final recent7 = history
         .where(
           (n) =>
-              !_day(n.date)
-                  .isBefore(DateTime(day.year, day.month, day.day - 7)) &&
+              !_day(
+                n.date,
+              ).isBefore(DateTime(day.year, day.month, day.day - 7)) &&
               n.totalSleepSeconds > 0,
         )
         .toList();

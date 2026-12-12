@@ -722,9 +722,9 @@ class StrengthSetTarget {
   );
 }
 
-bool validTempo(String tempo) =>
-    RegExp(r'^([0-9]{1,2}|X)-([0-9]{1,2}|X)-([0-9]{1,2}|X)-([0-9]{1,2}|X)$')
-        .hasMatch(tempo.trim().toUpperCase());
+bool validTempo(String tempo) => RegExp(
+  r'^([0-9]{1,2}|X)-([0-9]{1,2}|X)-([0-9]{1,2}|X)-([0-9]{1,2}|X)$',
+).hasMatch(tempo.trim().toUpperCase());
 
 String _id(Map j) {
   final id = j['id'];

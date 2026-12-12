@@ -46,8 +46,9 @@ class FitDecode {
         final mesg = Mesg.fromDefinition(definition)..read(reader, definition);
         // By number: fit_sdk asks for 'timestamp' by name, the profile
         // calls it 'Timestamp', and the time was silently dropped.
-        final timestamp = Profile.getMesg(MesgNum.record)
-            .getField(_timestampField);
+        final timestamp = Profile.getMesg(
+          MesgNum.record,
+        ).getField(_timestampField);
         if (timestamp != null) {
           mesg.insertField(0, Field.fromOther(timestamp)..setValue(_timestamp));
         }

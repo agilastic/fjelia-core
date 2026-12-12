@@ -11,9 +11,8 @@ final raceLibraryBase = Uri.parse('https://races.fjelia.com');
 
 /// Fetches [url] and gives the body when the answer is 200, else null. The
 /// app's HTTP client in a line.
-typedef RaceLibraryFetch = Future<({int status, List<int> body})> Function(
-  Uri url,
-);
+typedef RaceLibraryFetch =
+    Future<({int status, List<int> body})> Function(Uri url);
 
 /// Typeahead for race names, an edition's distances, and a distance's
 /// course GPX. Only the typed text goes out; nothing about the user. Any

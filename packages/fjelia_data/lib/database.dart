@@ -9,7 +9,7 @@ import 'package:fjelia_core/models/plan_views.dart';
 import 'package:fjelia_core/models/record_views.dart';
 import 'package:fjelia_core/services/activity_kind.dart' show activityKind;
 import 'package:fjelia_core/services/data_providers.dart'
-    show canonicalProviderKey, providerDerives;
+    show bpKindOfType, bpSourceOfType, canonicalProviderKey, providerDerives;
 import 'package:fjelia_core/services/source_priority.dart'
     show SourceGroup, defaultSourcePriorities, shouldOverwrite;
 
@@ -53,6 +53,14 @@ class BpMeasurements extends Table {
   TextColumn get dayNightTag => text().nullable()();
   BoolColumn get isBedTime => boolean().nullable()();
   BoolColumn get isWakeUpTime => boolean().nullable()();
+
+  /// The provider the reading came from (a key of `dataProviders`), like
+  /// every other measurement: each device's readings stay its own.
+  TextColumn get source => text().nullable()();
+
+  /// `measured` by a device, or `derived` by Fjelia (the offline estimate
+  /// from the bracelet's pulse wave).
+  TextColumn get kind => text().withDefault(const Constant('measured'))();
 }
 
 class DailyBpSummaries extends Table {
@@ -1826,7 +1834,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 83;
+  int get schemaVersion => 84;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -2891,6 +2899,18 @@ class AppDatabase extends _$AppDatabase {
   Future<int> insertBpMeasurements(
     List<BpMeasurementsCompanion> measurements,
   ) => transaction(() async {
+    // A reading without a provider gets the one its type names.
+    String typeOf(BpMeasurementsCompanion m) =>
+        m.measurementType.present ? m.measurementType.value : 'POD';
+    measurements = [
+      for (final m in measurements)
+        m.copyWith(
+          source: m.source.present && m.source.value != null
+              ? m.source
+              : Value(bpSourceOfType(typeOf(m))),
+          kind: m.kind.present ? m.kind : Value(bpKindOfType(typeOf(m))),
+        ),
+    ];
     final fresh = await newBpMeasurements(measurements);
     if (fresh.isEmpty) return 0;
     await batch((b) => b.insertAll(bpMeasurements, fresh));
@@ -4071,6 +4091,35 @@ class AppDatabase extends _$AppDatabase {
             AND COALESCE(o.source, s.source) IS NOT NULL
             AND COALESCE(o.source, s.source) NOT IN ('mixed', 'unknown')
         ''');
+      }
+      // Blood pressure readings name their provider and kind, like nights.
+      if (from < 84) {
+        for (final column in const [
+          'source TEXT',
+          "kind TEXT NOT NULL DEFAULT 'measured'",
+        ]) {
+          final name = column.split(' ').first;
+          final have = await customSelect(
+            "SELECT 1 FROM pragma_table_info('bp_measurements') "
+            "WHERE name = '$name'",
+          ).get();
+          if (have.isEmpty) {
+            await customStatement(
+              'ALTER TABLE bp_measurements ADD COLUMN $column',
+            );
+          }
+        }
+        final types = await customSelect(
+          'SELECT DISTINCT measurement_type AS t FROM bp_measurements',
+        ).get();
+        for (final row in types) {
+          final type = row.read<String>('t');
+          await customStatement(
+            'UPDATE bp_measurements SET source = ?, kind = ? '
+            'WHERE measurement_type = ? AND source IS NULL',
+            [bpSourceOfType(type), bpKindOfType(type), type],
+          );
+        }
       }
     },
   );

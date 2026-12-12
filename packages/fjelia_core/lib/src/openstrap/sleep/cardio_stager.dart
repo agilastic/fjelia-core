@@ -281,34 +281,34 @@ class SleepUserProfile {
   static double? _d(dynamic v) => (v is num) ? v.toDouble() : null;
 
   factory SleepUserProfile.fromJson(Map<String, dynamic> j) => SleepUserProfile(
-        nights: (j['nights'] as num?)?.toInt() ?? 0,
-        hrFloorP5: _d(j['hr_floor_p5']),
-        hrFloorP25: _d(j['hr_floor_p25']),
-        hrSleepMedian: _d(j['hr_sleep_median']),
-        hrArousal: _d(j['hr_arousal']),
-        rmssdMed: _d(j['rmssd_med']),
-        rmssdMad: _d(j['rmssd_mad']),
-        enmoStillCut: _d(j['enmo_still_cut']),
-        enmoMoveCut: _d(j['enmo_move_cut']),
-        lfhfMed: _d(j['lfhf_med']),
-        rkMed: _d(j['rk_med']),
-        updatedAtMs: (j['updated_at_ms'] as num?)?.toInt() ?? 0,
-      );
+    nights: (j['nights'] as num?)?.toInt() ?? 0,
+    hrFloorP5: _d(j['hr_floor_p5']),
+    hrFloorP25: _d(j['hr_floor_p25']),
+    hrSleepMedian: _d(j['hr_sleep_median']),
+    hrArousal: _d(j['hr_arousal']),
+    rmssdMed: _d(j['rmssd_med']),
+    rmssdMad: _d(j['rmssd_mad']),
+    enmoStillCut: _d(j['enmo_still_cut']),
+    enmoMoveCut: _d(j['enmo_move_cut']),
+    lfhfMed: _d(j['lfhf_med']),
+    rkMed: _d(j['rk_med']),
+    updatedAtMs: (j['updated_at_ms'] as num?)?.toInt() ?? 0,
+  );
 
   Map<String, dynamic> toJson() => {
-        'nights': nights,
-        if (hrFloorP5 != null) 'hr_floor_p5': hrFloorP5,
-        if (hrFloorP25 != null) 'hr_floor_p25': hrFloorP25,
-        if (hrSleepMedian != null) 'hr_sleep_median': hrSleepMedian,
-        if (hrArousal != null) 'hr_arousal': hrArousal,
-        if (rmssdMed != null) 'rmssd_med': rmssdMed,
-        if (rmssdMad != null) 'rmssd_mad': rmssdMad,
-        if (enmoStillCut != null) 'enmo_still_cut': enmoStillCut,
-        if (enmoMoveCut != null) 'enmo_move_cut': enmoMoveCut,
-        if (lfhfMed != null) 'lfhf_med': lfhfMed,
-        if (rkMed != null) 'rk_med': rkMed,
-        'updated_at_ms': updatedAtMs,
-      };
+    'nights': nights,
+    if (hrFloorP5 != null) 'hr_floor_p5': hrFloorP5,
+    if (hrFloorP25 != null) 'hr_floor_p25': hrFloorP25,
+    if (hrSleepMedian != null) 'hr_sleep_median': hrSleepMedian,
+    if (hrArousal != null) 'hr_arousal': hrArousal,
+    if (rmssdMed != null) 'rmssd_med': rmssdMed,
+    if (rmssdMad != null) 'rmssd_mad': rmssdMad,
+    if (enmoStillCut != null) 'enmo_still_cut': enmoStillCut,
+    if (enmoMoveCut != null) 'enmo_move_cut': enmoMoveCut,
+    if (lfhfMed != null) 'lfhf_med': lfhfMed,
+    if (rkMed != null) 'rk_med': rkMed,
+    'updated_at_ms': updatedAtMs,
+  };
 
   /// EWMA-fold one finalized night's observation into the profile, returning
   /// the updated copy. Alpha eases from 1.0 (first night — take it whole) toward
@@ -447,8 +447,11 @@ CardioStagerResult cardioStager(
     rowCache: rowCache,
   );
   final n = math.min(hr1hz.length, accel.length);
-  final cadence = runStarts.isEmpty ? null : sampleCadenceSeconds(
-      [for (var i = 0; i < n; i++) accel[i].tsMs / 1000.0]);
+  final cadence = runStarts.isEmpty
+      ? null
+      : sampleCadenceSeconds([
+          for (var i = 0; i < n; i++) accel[i].tsMs / 1000.0,
+        ]);
   final perEpoch = math.max(1, (epochSec / (cadence ?? 1)).round());
   // The staged window, for the observation this call may record.
   final firstMs = n > 0 ? accel[0].tsMs : double.nan;
@@ -458,8 +461,10 @@ CardioStagerResult cardioStager(
     epochSec: epochSec,
     startTsSec: firstMs.isFinite ? (firstMs / 1000).floor() : null,
     endTsSec: lastMs.isFinite ? (lastMs / 1000).ceil() : null,
-    segmentStarts: [for (final i in runStarts)
-      if (i > 0 && i ~/ perEpoch < features.length) i ~/ perEpoch],
+    segmentStarts: [
+      for (final i in runStarts)
+        if (i > 0 && i ~/ perEpoch < features.length) i ~/ perEpoch,
+    ],
     userProfile: userProfile ?? cardioUserProfile,
     remScoreCut: remScoreCut,
     deepScoreCut: deepScoreCut,
@@ -522,8 +527,9 @@ CardioEpochFeatures cardioEpochFeatures(
   // stager could not read, reported as zero wake. No new parameter is needed
   // for the fix — `accel[i].tsMs` is already the clock `_cleanBeatsInWindow`
   // binary-searches, so the cadence is measurable from the input we have.
-  final cadenceSec = sampleCadenceSeconds(
-      [for (var i = 0; i < n; i++) accel[i].tsMs / 1000.0]);
+  final cadenceSec = sampleCadenceSeconds([
+    for (var i = 0; i < n; i++) accel[i].tsMs / 1000.0,
+  ]);
   // Coarser than one sample per epoch ⇒ there is no 30-s epoch to score, and
   // the Webster/Cole-Kripke continuity rules below are specified at this epoch
   // length. Stretching `epochSec` to fit the device would make a number appear
@@ -544,10 +550,14 @@ CardioEpochFeatures cardioEpochFeatures(
   final nEpoch = n ~/ perEpoch;
   if (nEpoch < 3) return _emptyCardioFeatures;
 
-  assert(runStarts.every((i) => i % perEpoch == 0),
-      'runStarts must fall on epoch boundaries');
-  final segmentStarts = [for (final i in runStarts)
-    if (i > 0 && i ~/ perEpoch < nEpoch) i ~/ perEpoch];
+  assert(
+    runStarts.every((i) => i % perEpoch == 0),
+    'runStarts must fall on epoch boundaries',
+  );
+  final segmentStarts = [
+    for (final i in runStarts)
+      if (i > 0 && i ~/ perEpoch < nEpoch) i ~/ perEpoch,
+  ];
   final segOf = _segmentOfEpoch(segmentStarts, nEpoch);
   final firstEpoch = startEpoch.clamp(0, nEpoch);
   final lastEpoch = (endEpoch ?? nEpoch).clamp(firstEpoch, nEpoch);
@@ -604,11 +614,19 @@ CardioEpochFeatures cardioEpochFeatures(
   final gRefHalf = math.max(1, (_gRefWinSec / cadenceSec).round()) ~/ 2;
   final gRefByEpoch = segmentStarts.isEmpty
       ? _epochGRefMedians(mag, perEpoch, gRefHalf, firstEpoch, lastEpoch)
-      : [for (var e = firstEpoch; e < lastEpoch; e++)
-          median(mag.sublist(
-              math.max(segOf.lo[e] * perEpoch, e * perEpoch - gRefHalf),
-              math.min(segOf.hi[e] == nEpoch ? n : segOf.hi[e] * perEpoch,
-                  (e + 1) * perEpoch + gRefHalf))) ?? 1.0];
+      : [
+          for (var e = firstEpoch; e < lastEpoch; e++)
+            median(
+                  mag.sublist(
+                    math.max(segOf.lo[e] * perEpoch, e * perEpoch - gRefHalf),
+                    math.min(
+                      segOf.hi[e] == nEpoch ? n : segOf.hi[e] * perEpoch,
+                      (e + 1) * perEpoch + gRefHalf,
+                    ),
+                  ),
+                ) ??
+                1.0,
+        ];
 
   // ── per-epoch features ─────────────────────────────────────────────────────
   final motion = List<double>.filled(rows, 0);
@@ -639,7 +657,7 @@ CardioEpochFeatures cardioEpochFeatures(
     // hr mean/sd over valid (>0) seconds
     final hv = <double>[
       for (var i = s; i < t; i++)
-        if (hr1hz[i] > 0) hr1hz[i]
+        if (hr1hz[i] > 0) hr1hz[i],
     ];
     if (hv.isNotEmpty) hr[row] = mean(hv)!;
     if (hv.length >= 2) hrSd[row] = stddev(hv) ?? 0;
@@ -681,15 +699,25 @@ CardioEpochFeatures _cachedCardioEpochFeatures(
   List<int> runStarts,
 ) {
   final count = lastEpoch - firstEpoch;
-  final keys = List<CardioRowKey>.filled(
-      count, const CardioRowKey(0, 0, 0));
+  final keys = List<CardioRowKey>.filled(count, const CardioRowKey(0, 0, 0));
   final values = List<CardioEpochRow?>.filled(count, null);
   final missing = List<bool>.filled(count, false);
   final gRefHalf = math.max(1, (300 / cadenceSec).round()) ~/ 2;
   for (var e = firstEpoch; e < lastEpoch; e++) {
     final row = e - firstEpoch;
     final key = _cardioRowKey(
-        hr1hz, accel, rrMs, rrTsMs, epochSec, n, cadenceSec, perEpoch, e, gRefHalf, runStarts);
+      hr1hz,
+      accel,
+      rrMs,
+      rrTsMs,
+      epochSec,
+      n,
+      cadenceSec,
+      perEpoch,
+      e,
+      gRefHalf,
+      runStarts,
+    );
     keys[row] = key;
     final value = cache.lookup(key);
     values[row] = value;
@@ -779,6 +807,7 @@ CardioRowKey _cardioRowKey(
       v >>>= 8;
     }
   }
+
   void number(double value) {
     final bytes = ByteData(8)..setFloat64(0, value, Endian.little);
     word(bytes.getUint64(0, Endian.little));
@@ -845,7 +874,9 @@ CardioRowKey _cardioRowKey(
 
 /// For each epoch, the [lo, hi) epoch range of the run it belongs to.
 ({List<int> lo, List<int> hi}) _segmentOfEpoch(
-    List<int> segmentStarts, int nEpoch) {
+  List<int> segmentStarts,
+  int nEpoch,
+) {
   final bounds = <int>{0, nEpoch};
   for (final s in segmentStarts) {
     if (s > 0 && s < nEpoch) bounds.add(s);
@@ -909,14 +940,14 @@ class CardioEpochFeatures {
   /// the SHORTEST so a caller that violates the contract truncates instead of
   /// indexing out of range. [classifyCardioEpochs] asserts the equality.
   int get length => [
-        motion.length,
-        hr.length,
-        hrSd.length,
-        rmssd.length,
-        lfhf.length,
-        rk.length,
-        sdnn.length,
-      ].reduce(math.min);
+    motion.length,
+    hr.length,
+    hrSd.length,
+    rmssd.length,
+    lfhf.length,
+    rk.length,
+    sdnn.length,
+  ].reduce(math.min);
 }
 
 const _emptyCardioFeatures = CardioEpochFeatures(
@@ -1081,8 +1112,8 @@ CardioStagerResult classifyCardioEpochs(
   final double _pw = profile?.personalWeight ?? 0.0;
   double blendP(double local, double? personal) =>
       (personal == null || _pw == 0)
-          ? local
-          : local * (1 - _pw) + personal * _pw;
+      ? local
+      : local * (1 - _pw) + personal * _pw;
   // "still" (for baseline selection) = motion near the night's typical low.
   final stillCut = blendP(motMed + 1.5 * motMad, profile?.enmoStillCut);
   bool still(int e) => !motUsable || motion[e] <= stillCut;
@@ -1095,7 +1126,7 @@ CardioStagerResult classifyCardioEpochs(
 
   final sleepHr = <double>[
     for (var e = 0; e < nEpoch; e++)
-      if (still(e) && !hr[e].isNaN) hr[e]
+      if (still(e) && !hr[e].isNaN) hr[e],
   ];
   // HONESTY GATE — no HR anywhere ⇒ ABSTAIN, never substitute a nominal resting
   // HR. Every decision below is HR-RELATIVE (the wake/arousal gate, the REM
@@ -1108,7 +1139,7 @@ CardioStagerResult classifyCardioEpochs(
   // is a real measurement, just not a quiet one).
   final hrAll = <double>[
     for (final h in hr)
-      if (!h.isNaN) h
+      if (!h.isNaN) h,
   ];
   // ...and "no HR anywhere" is not the same test as "enough HR to stage with".
   // The gate used to be `hrAll.isEmpty`, i.e. ONE valid epoch in 900 passed it.
@@ -1152,7 +1183,7 @@ CardioStagerResult classifyCardioEpochs(
     final hi = math.min(nEpoch, e + _hrWinEpochs + 1);
     final win = <double>[
       for (var k = lo; k < hi; k++)
-        if (still(k) && !hr[k].isNaN) hr[k]
+        if (still(k) && !hr[k].isNaN) hr[k],
     ];
     // BEFORE the sort, and that is not fussiness: `stddev` sums `(x-m)^2` in
     // list order and mean sums in list order too, so re-ordering the window
@@ -1184,7 +1215,8 @@ CardioStagerResult classifyCardioEpochs(
     // tonight, and (c) tonight's own median plus a lift blended toward the
     // profile's (arousal minus sleeping median), the part of the profile that
     // personalises sensitivity.
-    final profLift = (profile.hrArousal != null && profile.hrSleepMedian != null)
+    final profLift =
+        (profile.hrArousal != null && profile.hrSleepMedian != null)
         ? profile.hrArousal! - profile.hrSleepMedian!
         : null;
     for (var e = 0; e < nEpoch; e++) {
@@ -1204,17 +1236,17 @@ CardioStagerResult classifyCardioEpochs(
 
   final sleepRmssd = <double>[
     for (var e = 0; e < nEpoch; e++)
-      if (still(e) && !rmssd[e].isNaN) rmssd[e]
+      if (still(e) && !rmssd[e].isNaN) rmssd[e],
   ];
   final rmssdMed = median(sleepRmssd);
   // Night sleep distributions for the LF/HF and R(k) REM axes (robust-z base).
   final sleepLfhf = <double>[
     for (var e = 0; e < nEpoch; e++)
-      if (still(e) && !lfhf[e].isNaN) lfhf[e]
+      if (still(e) && !lfhf[e].isNaN) lfhf[e],
   ];
   final sleepRk = <double>[
     for (var e = 0; e < nEpoch; e++)
-      if (still(e) && !rk[e].isNaN) rk[e]
+      if (still(e) && !rk[e].isNaN) rk[e],
   ];
   // These three samples are fixed for the rest of the stage, so take their
   // median+MAD once instead of re-deriving them per epoch inside the classify
@@ -1225,7 +1257,7 @@ CardioStagerResult classifyCardioEpochs(
   // as the other axes, so every term in the stage scores is on one scale.
   final sleepSdnn = <double>[
     for (var e = 0; e < nEpoch; e++)
-      if (still(e) && !sdnn[e].isNaN) sdnn[e]
+      if (still(e) && !sdnn[e].isNaN) sdnn[e],
   ];
   final sdnnScale = RobustScale.of(sleepSdnn);
   // hrSd gets the SAME still(e) gating as the other three axes. Pooling wake
@@ -1241,7 +1273,7 @@ CardioStagerResult classifyCardioEpochs(
   // 1120 epochs (20%) with no HR, every one of which scored toward deep.
   final sleepHrSd = <double>[
     for (var e = 0; e < nEpoch; e++)
-      if (still(e) && hrSd[e] > 0) hrSd[e]
+      if (still(e) && hrSd[e] > 0) hrSd[e],
   ];
   final hrSdScale = RobustScale.of(sleepHrSd);
 
@@ -1280,9 +1312,11 @@ CardioStagerResult classifyCardioEpochs(
         b++;
       }
       var moved = false;
-      for (var k = math.max(segLo, a - _wakeMoveMarginEpochs);
-          k <= math.min(segHi - 1, b + _wakeMoveMarginEpochs);
-          k++) {
+      for (
+        var k = math.max(segLo, a - _wakeMoveMarginEpochs);
+        k <= math.min(segHi - 1, b + _wakeMoveMarginEpochs);
+        k++
+      ) {
         if (bigMove(k)) {
           moved = true;
           break;
@@ -1348,8 +1382,9 @@ CardioStagerResult classifyCardioEpochs(
     //
     // rmssd and mean HR are deliberately ABSENT from both scores. Neither
     // earns a weight, and hr's deep contribution was actively harmful.
-    final rkZ =
-        (sleepRk.length >= 4 && !rk[e].isNaN) ? rkScale?.z(rk[e]) : null;
+    final rkZ = (sleepRk.length >= 4 && !rk[e].isNaN)
+        ? rkScale?.z(rk[e])
+        : null;
     final sdnnZ = (sleepSdnn.length >= 4 && !sdnn[e].isNaN)
         ? sdnnScale?.z(sdnn[e])
         : null;
@@ -1360,8 +1395,9 @@ CardioStagerResult classifyCardioEpochs(
     // hrSd[e] == 0 means "fewer than 2 valid HR samples", never "perfectly
     // steady" — see the sleepHrSd comment. An absent input must contribute
     // nothing, not a favourable z.
-    final hrSdZ =
-        (sleepHrSd.length >= 4 && hrSd[e] > 0) ? hrSdScale?.z(hrSd[e]) : null;
+    final hrSdZ = (sleepHrSd.length >= 4 && hrSd[e] > 0)
+        ? hrSdScale?.z(hrSd[e])
+        : null;
 
     final score = weightedAxisScore;
 
@@ -1428,26 +1464,28 @@ CardioStagerResult classifyCardioEpochs(
   // (≥60 min) — naps must not pollute the sleeper's night profile.
   if (cardioRecordObservations && nEpoch >= 120 && sleepHr.isNotEmpty) {
     final hrSleepMed = median(sleepHr);
-    _cardioObservations.add(SleepNightObservation(
-      epochs: nEpoch,
-      startTsSec: startTsSec,
-      endTsSec: endTsSec,
-      hrFloorP5: percentile(sleepHr, 5),
-      hrFloorP25: percentile(sleepHr, 25),
-      hrSleepMedian: hrSleepMed,
-      hrArousal:
-          (hrSleepMed ?? hrMedGlobal) + math.max(6.0, stddev(sleepHr) ?? 6.0),
-      rmssdMed: rmssdMed,
-      rmssdMad: mad(sleepRmssd),
-      // A MAD-0 night abstained from the motion axis above; its cuts would be
-      // the same degenerate ~0 g threshold, and folding that into the profile
-      // drags later nights' big-move bar toward 0 so ordinary repositioning
-      // reads as WAKE. No measurement ⇒ null ⇒ the fold leaves the axis alone.
-      enmoStillCut: motUsable ? motMed + 1.5 * motMad : null,
-      enmoMoveCut: motUsable ? motMed + 5.0 * motMad : null,
-      lfhfMed: median(sleepLfhf),
-      rkMed: median(sleepRk),
-    ));
+    _cardioObservations.add(
+      SleepNightObservation(
+        epochs: nEpoch,
+        startTsSec: startTsSec,
+        endTsSec: endTsSec,
+        hrFloorP5: percentile(sleepHr, 5),
+        hrFloorP25: percentile(sleepHr, 25),
+        hrSleepMedian: hrSleepMed,
+        hrArousal:
+            (hrSleepMed ?? hrMedGlobal) + math.max(6.0, stddev(sleepHr) ?? 6.0),
+        rmssdMed: rmssdMed,
+        rmssdMad: mad(sleepRmssd),
+        // A MAD-0 night abstained from the motion axis above; its cuts would be
+        // the same degenerate ~0 g threshold, and folding that into the profile
+        // drags later nights' big-move bar toward 0 so ordinary repositioning
+        // reads as WAKE. No measurement ⇒ null ⇒ the fold leaves the axis alone.
+        enmoStillCut: motUsable ? motMed + 1.5 * motMad : null,
+        enmoMoveCut: motUsable ? motMed + 5.0 * motMad : null,
+        lfhfMed: median(sleepLfhf),
+        rkMed: median(sleepRk),
+      ),
+    );
     if (_cardioObservations.length > 32) _cardioObservations.removeAt(0);
   }
 
@@ -1471,11 +1509,11 @@ CardioStagerResult classifyCardioEpochs(
   final hrCovConf = nEpoch == 0
       ? 0.0
       : ([
-                for (final h in hr)
-                  if (!h.isNaN) h
-              ].length /
-              nEpoch.toDouble())
-          .clamp(0.0, 1.0);
+                  for (final h in hr)
+                    if (!h.isNaN) h,
+                ].length /
+                nEpoch.toDouble())
+            .clamp(0.0, 1.0);
   final conf = ((0.35 + 0.25 * rrCov) * hrCovConf).clamp(0.15, 0.6);
 
   return CardioStagerResult(
@@ -1512,21 +1550,27 @@ double? weightedAxisScore(List<(double?, double)> terms) {
 /// confidence. Callers must treat an empty [StagerResult.stages] as UNSTAGED
 /// (see `advanced_stager._stageSessionCardio`), never as sleep.
 CardioStagerResult _abstain(int epochSec) => CardioStagerResult(
-      StagerResult(
-        stages: const <SleepStage>[],
-        epochSec: epochSec,
-        wakePct: 0,
-        nremPct: 0,
-        remPct: 0,
-      ),
-      const <bool>[],
-      0,
-    );
+  StagerResult(
+    stages: const <SleepStage>[],
+    epochSec: epochSec,
+    wakePct: 0,
+    nremPct: 0,
+    remPct: 0,
+  ),
+  const <bool>[],
+  0,
+);
 
 /// RMSSD (ms) of cleaned RR beats whose absolute time falls within a ±2.5-min
 /// window centred on epoch [s,t). Returns NaN when too few clean beats.
-double _windowRmssd(List<double> rrMs, List<double> rrTsMs,
-    List<AccelSample> accel, int s, int t, int epochSec) {
+double _windowRmssd(
+  List<double> rrMs,
+  List<double> rrTsMs,
+  List<AccelSample> accel,
+  int s,
+  int t,
+  int epochSec,
+) {
   final win = _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t);
   final beats = win.beats;
   if (beats.length < 5) return double.nan;
@@ -1554,8 +1598,14 @@ double _windowRmssd(List<double> rrMs, List<double> rrTsMs,
 /// chance for both (54% of subjects, d −0.02). Herzig 2017 (PSG+ECG) reports
 /// the same split — SDNN 53.8 / 68.5 / 105.5 ms for N3 / N2 / REM against a
 /// flat RMSSD of 67.3 / 70.7 / 79.7.
-double _windowSdnn(List<double> rrMs, List<double> rrTsMs,
-    List<AccelSample> accel, int s, int t, int epochSec) {
+double _windowSdnn(
+  List<double> rrMs,
+  List<double> rrTsMs,
+  List<AccelSample> accel,
+  int s,
+  int t,
+  int epochSec,
+) {
   final beats = _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t).beats;
   if (beats.length < 5) return double.nan;
   return stddev(beats) ?? double.nan;
@@ -1592,7 +1642,11 @@ double _windowSdnn(List<double> rrMs, List<double> rrTsMs,
   if (mid >= accel.length) return empty;
   final centreMs = accel[mid].tsMs;
   return cleanRrBeatsBetween(
-      rrMs, rrTsMs, centreMs - halfWinMs, centreMs + halfWinMs);
+    rrMs,
+    rrTsMs,
+    centreMs - halfWinMs,
+    centreMs + halfWinMs,
+  );
 }
 
 /// The physiologic-gated RR beats whose time falls in `[loMs, hiMs]`
@@ -1687,20 +1741,31 @@ List<double> cleanBeatDiffsInWindowForTest(
   int t, {
   int halfWinMs = 150 * 1000,
 }) {
-  final w = _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t, halfWinMs: halfWinMs);
+  final w = _cleanBeatsInWindow(
+    rrMs,
+    rrTsMs,
+    accel,
+    s,
+    t,
+    halfWinMs: halfWinMs,
+  );
   return [
     for (var k = 1; k < w.beats.length; k++)
-      if (!w.seam[k]) w.beats[k] - w.beats[k - 1]
+      if (!w.seam[k]) w.beats[k] - w.beats[k - 1],
   ];
 }
 
 /// [_windowRmssd] and the R(k) half of [_windowRemFeatures]. Test hook only.
-({double rmssd, double? rk}) windowRmssdRkForTest(List<double> rrMs,
-        List<double> rrTsMs, List<AccelSample> accel, int s, int t) =>
-    (
-      rmssd: _windowRmssd(rrMs, rrTsMs, accel, s, t, _epochSec),
-      rk: _windowRemFeatures(rrMs, rrTsMs, accel, s, t, _epochSec).rk,
-    );
+({double rmssd, double? rk}) windowRmssdRkForTest(
+  List<double> rrMs,
+  List<double> rrTsMs,
+  List<AccelSample> accel,
+  int s,
+  int t,
+) => (
+  rmssd: _windowRmssd(rrMs, rrTsMs, accel, s, t, _epochSec),
+  rk: _windowRemFeatures(rrMs, rrTsMs, accel, s, t, _epochSec).rk,
+);
 
 /// Arousal-bridging continuity smoother: brief wake bouts flanked by enough
 /// sleep are re-labelled sleep (NREM), so in-sleep repositioning that the
@@ -1813,12 +1878,24 @@ void _websterRescore(List<SleepStage> sm, int epochSec) {
 ///     index (instantaneous-HR "jitter" that rises in REM).
 /// Beats are cleaned with the same physiologic gate as [_windowRmssd]. Returns
 /// nulls when too few clean beats for a stable estimate.
-({double? lfhf, double? rk}) _windowRemFeatures(List<double> rrMs,
-    List<double> rrTsMs, List<AccelSample> accel, int s, int t, int epochSec) {
+({double? lfhf, double? rk}) _windowRemFeatures(
+  List<double> rrMs,
+  List<double> rrTsMs,
+  List<AccelSample> accel,
+  int s,
+  int t,
+  int epochSec,
+) {
   // ±90 s per the REM feature spec — a DIFFERENT window from the RMSSD/SDNN
   // one; see [_cleanBeatsInWindow].
-  final win =
-      _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t, halfWinMs: 90 * 1000);
+  final win = _cleanBeatsInWindow(
+    rrMs,
+    rrTsMs,
+    accel,
+    s,
+    t,
+    halfWinMs: 90 * 1000,
+  );
   return remFeaturesFromBeats(win.beats, win.tsSec, win.seam);
 }
 
@@ -1827,7 +1904,10 @@ void _websterRescore(List<SleepStage> sm, int epochSec) {
 /// it). The numeric half of [_windowRemFeatures], shared with [CausalStager];
 /// nulls when fewer than 16 beats (the spectral stability gate).
 ({double? lfhf, double? rk}) remFeaturesFromBeats(
-    List<double> beats, List<double> beatTsSec, List<bool> seam) {
+  List<double> beats,
+  List<double> beatTsSec,
+  List<bool> seam,
+) {
   if (beats.length < 16)
     return (lfhf: null, rk: null); // spectral stability gate
   // R(k): mean absolute successive difference of instantaneous HR (bpm).

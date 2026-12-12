@@ -64,4 +64,21 @@ void main() {
     expect(providerColor('fjelia_ecg'), providerColor('polar_h10'));
     expect(providerColor('aktiia'), providerColor('hilo_ble'));
   });
+
+  test('every blood pressure type has a named provider and a kind', () {
+    for (final (type, source, kind) in [
+      ('POD', 'aktiia', 'measured'),
+      ('REPORT', 'aktiia', 'measured'),
+      ('CUFF', 'aktiia', 'measured'),
+      ('OFFLINE', 'hilo_ble', 'derived'),
+      ('OMRON', 'omron', 'measured'),
+      ('BLE_STANDARD', 'ble_bp_monitor', 'measured'),
+      ('MANUAL', 'manual', 'measured'),
+    ]) {
+      expect(bpSourceOfType(type), source, reason: type);
+      expect(bpKindOfType(type), kind, reason: type);
+      expect(dataProviderOf(source), isNotNull, reason: source);
+    }
+    expect(providerName('omron'), 'Omron');
+  });
 }

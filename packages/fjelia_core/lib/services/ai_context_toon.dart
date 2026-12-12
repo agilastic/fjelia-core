@@ -584,8 +584,9 @@ abstract final class AiContextToon {
     } catch (_) {}
     final trainingVerdict = trainingHrvAnalysis.isEmpty
         ? null
-        : RegExp(r'Verdict:(better|worse)')
-              .firstMatch(trainingHrvAnalysis.first)?[1];
+        : RegExp(
+            r'Verdict:(better|worse)',
+          ).firstMatch(trainingHrvAnalysis.first)?[1];
     // The load chart as background: form, trend and what rest or the plan do
     // to it. A failure here never blocks the coach.
     FormForecast? forecast;

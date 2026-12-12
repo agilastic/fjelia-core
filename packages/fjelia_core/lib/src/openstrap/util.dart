@@ -366,8 +366,8 @@ class LombScargle {
       final df = i > 0
           ? spectrum[i].freqHz - spectrum[i - 1].freqHz
           : (spectrum.length > 1
-              ? spectrum[1].freqHz - spectrum[0].freqHz
-              : 0.0);
+                ? spectrum[1].freqHz - spectrum[0].freqHz
+                : 0.0);
       p += spectrum[i].psd * df;
     }
     return p;
@@ -474,14 +474,21 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   final c = List<double>.filled(n, 0), s = List<double>.filled(n, 0);
   // The per-point rotation only exists on a uniform grid.
   final dw = 2 * math.pi * step;
-  final cd = uniform ? [for (final d in dts) math.cos(dw * d)] : const <double>[];
-  final sd = uniform ? [for (final d in dts) math.sin(dw * d)] : const <double>[];
+  final cd = uniform
+      ? [for (final d in dts) math.cos(dw * d)]
+      : const <double>[];
+  final sd = uniform
+      ? [for (final d in dts) math.sin(dw * d)]
+      : const <double>[];
   final out = <LsPoint>[];
   for (var k = 0; k < m; k++) {
     final fHz = freqsHz[k];
     final w = 2 * math.pi * fHz; // angular frequency (rad / time-unit)
     if (!uniform || k % reseed == 0) {
-      for (var i = 0; i < n; i++) { c[i] = math.cos(w * dts[i]); s[i] = math.sin(w * dts[i]); }
+      for (var i = 0; i < n; i++) {
+        c[i] = math.cos(w * dts[i]);
+        s[i] = math.sin(w * dts[i]);
+      }
     } else {
       for (var i = 0; i < n; i++) {
         final ci = c[i], si = s[i];
@@ -554,7 +561,7 @@ List<int> calendarDays(List<String> dates) {
     out[i] = d == null
         ? i
         : DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/
-            86400000;
+              86400000;
   }
   return out;
 }
@@ -594,26 +601,29 @@ double normalTwoSidedP(double zScore) {
   if (!zScore.isFinite) return 1.0;
   final x = zScore.abs() / math.sqrt2;
   final t = 1.0 / (1.0 + 0.5 * x);
-  final ans = t *
-      math.exp(-x * x -
-          1.26551223 +
-          t *
-              (1.00002368 +
-                  t *
-                      (0.37409196 +
-                          t *
-                              (0.09678418 +
-                                  t *
-                                      (-0.18628806 +
-                                          t *
-                                              (0.27886807 +
-                                                  t *
-                                                      (-1.13520398 +
-                                                          t *
-                                                              (1.48851587 +
-                                                                  t *
-                                                                      (-0.82215223 +
-                                                                          t * 0.17087277)))))))));
+  final ans =
+      t *
+      math.exp(
+        -x * x -
+            1.26551223 +
+            t *
+                (1.00002368 +
+                    t *
+                        (0.37409196 +
+                            t *
+                                (0.09678418 +
+                                    t *
+                                        (-0.18628806 +
+                                            t *
+                                                (0.27886807 +
+                                                    t *
+                                                        (-1.13520398 +
+                                                            t *
+                                                                (1.48851587 +
+                                                                    t *
+                                                                        (-0.82215223 +
+                                                                            t * 0.17087277)))))))),
+      );
   return ans.clamp(0.0, 1.0);
 }
 
@@ -635,7 +645,7 @@ double normalTwoSidedP(double zScore) {
 List<double?> benjaminiHochberg(List<double?> ps) {
   final idx = <int>[
     for (var i = 0; i < ps.length; i++)
-      if (ps[i] != null) i
+      if (ps[i] != null) i,
   ]..sort((a, b) => ps[a]!.compareTo(ps[b]!));
   final m = idx.length;
   final out = List<double?>.filled(ps.length, null);
@@ -653,8 +663,8 @@ List<double?> benjaminiHochberg(List<double?> ps) {
 bool hasRegressingBeatTimes(List<double> times) {
   for (var i = 1; i < times.length; i++) {
     // Non-finite timestamps have their own refusal note at the call site.
-    if (times[i].isFinite && times[i - 1].isFinite &&
-        times[i] < times[i - 1]) return true;
+    if (times[i].isFinite && times[i - 1].isFinite && times[i] < times[i - 1])
+      return true;
   }
   return false;
 }

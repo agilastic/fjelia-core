@@ -63,10 +63,9 @@ String? localCoachReplyIssue(String reply, String context, String question) {
       if (!RegExp(r'stress|stres', caseSensitive: false).hasMatch(sentence)) {
         continue;
       }
-      final values = RegExp(number)
-          .allMatches(sentence)
-          .map((m) => _number(m[0]))
-          .toList();
+      final values = RegExp(
+        number,
+      ).allMatches(sentence).map((m) => _number(m[0])).toList();
       // Negated comparisons need language understanding; leave them alone.
       final negated = RegExp(
         r'\b(nicht|not|pas|non|no|ikke|nie|ei)\b',

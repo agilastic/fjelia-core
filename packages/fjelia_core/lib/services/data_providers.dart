@@ -83,6 +83,14 @@ const dataProviders = <DataProvider>[
     color: 0xFF3EE0FF,
     listName: 'Renpho Waage',
   ),
+  DataProvider(key: 'omron', name: 'Omron', color: 0xFF2F7DE1),
+  DataProvider(
+    key: 'ble_bp_monitor',
+    name: 'BP monitor',
+    color: 0xFF8FB8FF,
+    listName: 'Bluetooth BP monitor',
+  ),
+  DataProvider(key: 'manual', name: 'Manual', color: 0xFFB0B0B0),
   DataProvider(
     key: 'apple_health',
     name: 'Apple Health',
@@ -133,3 +141,21 @@ int providerColor(String stored) =>
 
 /// Whether [stored]'s values are derived by Fjelia from a raw signal.
 bool providerDerives(String stored) => dataProviderOf(stored)?.derived ?? false;
+
+/// The provider of a blood pressure reading stored before readings named
+/// their source, from its measurement type: the bracelet's readings, reports
+/// and cuff calibrations (Hilo / Aktiia), the offline model's estimates from
+/// the bracelet's pulse wave (Hilo BLE, derived), an Omron or other
+/// Bluetooth monitor, or a reading typed in.
+String bpSourceOfType(String type) => switch (type.toUpperCase()) {
+  'OFFLINE' => 'hilo_ble',
+  'OMRON' => 'omron',
+  'BLE_STANDARD' => 'ble_bp_monitor',
+  'MANUAL' => 'manual',
+  _ => 'aktiia',
+};
+
+/// `derived` for a reading Fjelia worked out (the offline estimate),
+/// `measured` for every other.
+String bpKindOfType(String type) =>
+    type.toUpperCase() == 'OFFLINE' ? 'derived' : 'measured';

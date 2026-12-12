@@ -639,8 +639,9 @@ class PlanTrainingHistory {
     final sixWeeks = (now.difference(earliest).inDays / 7).ceil().clamp(1, 6);
     var peak = 0.0;
     for (var w = 0; w + 3 <= 52; w++) {
-      final sum = [for (var i = w; i < w + 4; i++) weekMinutes[i] ?? 0]
-          .fold<double>(0, (a, b) => a + b);
+      final sum = [
+        for (var i = w; i < w + 4; i++) weekMinutes[i] ?? 0,
+      ].fold<double>(0, (a, b) => a + b);
       peak = math.max(peak, sum / 4);
     }
     return PlanTrainingHistory(

@@ -35,14 +35,11 @@ void main() {
         '- [D:2026-11-25,HRZones:Z1:30%/Z2:20%,Steps:warmup/10m+interval/5m]\n'
         '- [D:2026-11-24,HRZones:Z1:10%/Z2:90%,Steps:rest/2m]\n'
         '- [D:2026-11-23,HRZones:Z1:50%/Z2:50%,Steps:step]';
-    expect(
-      tabulateToon(toon).split('\n'),
-      [
-        '- [Rows:D|HRZones|Steps]',
-        '  2026-11-25|Z1:30%/Z2:20%|warmup/10m+interval/5m',
-        '  2026-11-24|Z1:10%/Z2:90%|rest/2m',
-        '  2026-11-23|Z1:50%/Z2:50%|step',
-      ],
-    );
+    expect(tabulateToon(toon).split('\n'), [
+      '- [Rows:D|HRZones|Steps]',
+      '  2026-11-25|Z1:30%/Z2:20%|warmup/10m+interval/5m',
+      '  2026-11-24|Z1:10%/Z2:90%|rest/2m',
+      '  2026-11-23|Z1:50%/Z2:50%|step',
+    ]);
   });
 }

@@ -129,6 +129,25 @@ class $BpMeasurementsTable extends BpMeasurements
       'CHECK ("is_wake_up_time" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('measured'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -141,6 +160,8 @@ class $BpMeasurementsTable extends BpMeasurements
     dayNightTag,
     isBedTime,
     isWakeUpTime,
+    source,
+    kind,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -228,6 +249,18 @@ class $BpMeasurementsTable extends BpMeasurements
         ),
       );
     }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
     return context;
   }
 
@@ -277,6 +310,14 @@ class $BpMeasurementsTable extends BpMeasurements
         DriftSqlType.bool,
         data['${effectivePrefix}is_wake_up_time'],
       ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
     );
   }
 
@@ -298,6 +339,14 @@ class BpMeasurement extends BpMeasurementBase
   final String? dayNightTag;
   final bool? isBedTime;
   final bool? isWakeUpTime;
+
+  /// The provider the reading came from (a key of `dataProviders`), like
+  /// every other measurement: each device's readings stay its own.
+  final String? source;
+
+  /// `measured` by a device, or `derived` by Fjelia (the offline estimate
+  /// from the bracelet's pulse wave).
+  final String kind;
   BpMeasurement({
     required this.id,
     required this.measuredAt,
@@ -309,6 +358,8 @@ class BpMeasurement extends BpMeasurementBase
     this.dayNightTag,
     this.isBedTime,
     this.isWakeUpTime,
+    this.source,
+    required this.kind,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -329,6 +380,10 @@ class BpMeasurement extends BpMeasurementBase
     if (!nullToAbsent || isWakeUpTime != null) {
       map['is_wake_up_time'] = Variable<bool>(isWakeUpTime);
     }
+    if (!nullToAbsent || source != null) {
+      map['source'] = Variable<String>(source);
+    }
+    map['kind'] = Variable<String>(kind);
     return map;
   }
 
@@ -350,6 +405,10 @@ class BpMeasurement extends BpMeasurementBase
       isWakeUpTime: isWakeUpTime == null && nullToAbsent
           ? const Value.absent()
           : Value(isWakeUpTime),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
+      kind: Value(kind),
     );
   }
 
@@ -369,6 +428,8 @@ class BpMeasurement extends BpMeasurementBase
       dayNightTag: serializer.fromJson<String?>(json['dayNightTag']),
       isBedTime: serializer.fromJson<bool?>(json['isBedTime']),
       isWakeUpTime: serializer.fromJson<bool?>(json['isWakeUpTime']),
+      source: serializer.fromJson<String?>(json['source']),
+      kind: serializer.fromJson<String>(json['kind']),
     );
   }
   @override
@@ -385,6 +446,8 @@ class BpMeasurement extends BpMeasurementBase
       'dayNightTag': serializer.toJson<String?>(dayNightTag),
       'isBedTime': serializer.toJson<bool?>(isBedTime),
       'isWakeUpTime': serializer.toJson<bool?>(isWakeUpTime),
+      'source': serializer.toJson<String?>(source),
+      'kind': serializer.toJson<String>(kind),
     };
   }
 
@@ -399,6 +462,8 @@ class BpMeasurement extends BpMeasurementBase
     Value<String?> dayNightTag = const Value.absent(),
     Value<bool?> isBedTime = const Value.absent(),
     Value<bool?> isWakeUpTime = const Value.absent(),
+    Value<String?> source = const Value.absent(),
+    String? kind,
   }) => BpMeasurement(
     id: id ?? this.id,
     measuredAt: measuredAt ?? this.measuredAt,
@@ -410,6 +475,8 @@ class BpMeasurement extends BpMeasurementBase
     dayNightTag: dayNightTag.present ? dayNightTag.value : this.dayNightTag,
     isBedTime: isBedTime.present ? isBedTime.value : this.isBedTime,
     isWakeUpTime: isWakeUpTime.present ? isWakeUpTime.value : this.isWakeUpTime,
+    source: source.present ? source.value : this.source,
+    kind: kind ?? this.kind,
   );
   BpMeasurement copyWithCompanion(BpMeasurementsCompanion data) {
     return BpMeasurement(
@@ -431,6 +498,8 @@ class BpMeasurement extends BpMeasurementBase
       isWakeUpTime: data.isWakeUpTime.present
           ? data.isWakeUpTime.value
           : this.isWakeUpTime,
+      source: data.source.present ? data.source.value : this.source,
+      kind: data.kind.present ? data.kind.value : this.kind,
     );
   }
 
@@ -446,7 +515,9 @@ class BpMeasurement extends BpMeasurementBase
           ..write('measurementType: $measurementType, ')
           ..write('dayNightTag: $dayNightTag, ')
           ..write('isBedTime: $isBedTime, ')
-          ..write('isWakeUpTime: $isWakeUpTime')
+          ..write('isWakeUpTime: $isWakeUpTime, ')
+          ..write('source: $source, ')
+          ..write('kind: $kind')
           ..write(')'))
         .toString();
   }
@@ -463,6 +534,8 @@ class BpMeasurement extends BpMeasurementBase
     dayNightTag,
     isBedTime,
     isWakeUpTime,
+    source,
+    kind,
   );
   @override
   bool operator ==(Object other) =>
@@ -477,7 +550,9 @@ class BpMeasurement extends BpMeasurementBase
           other.measurementType == this.measurementType &&
           other.dayNightTag == this.dayNightTag &&
           other.isBedTime == this.isBedTime &&
-          other.isWakeUpTime == this.isWakeUpTime);
+          other.isWakeUpTime == this.isWakeUpTime &&
+          other.source == this.source &&
+          other.kind == this.kind);
 }
 
 class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
@@ -491,6 +566,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
   final Value<String?> dayNightTag;
   final Value<bool?> isBedTime;
   final Value<bool?> isWakeUpTime;
+  final Value<String?> source;
+  final Value<String> kind;
   const BpMeasurementsCompanion({
     this.id = const Value.absent(),
     this.measuredAt = const Value.absent(),
@@ -502,6 +579,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     this.dayNightTag = const Value.absent(),
     this.isBedTime = const Value.absent(),
     this.isWakeUpTime = const Value.absent(),
+    this.source = const Value.absent(),
+    this.kind = const Value.absent(),
   });
   BpMeasurementsCompanion.insert({
     this.id = const Value.absent(),
@@ -514,6 +593,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     this.dayNightTag = const Value.absent(),
     this.isBedTime = const Value.absent(),
     this.isWakeUpTime = const Value.absent(),
+    this.source = const Value.absent(),
+    this.kind = const Value.absent(),
   }) : measuredAt = Value(measuredAt),
        systolic = Value(systolic),
        diastolic = Value(diastolic),
@@ -529,6 +610,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     Expression<String>? dayNightTag,
     Expression<bool>? isBedTime,
     Expression<bool>? isWakeUpTime,
+    Expression<String>? source,
+    Expression<String>? kind,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -541,6 +624,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
       if (dayNightTag != null) 'day_night_tag': dayNightTag,
       if (isBedTime != null) 'is_bed_time': isBedTime,
       if (isWakeUpTime != null) 'is_wake_up_time': isWakeUpTime,
+      if (source != null) 'source': source,
+      if (kind != null) 'kind': kind,
     });
   }
 
@@ -555,6 +640,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     Value<String?>? dayNightTag,
     Value<bool?>? isBedTime,
     Value<bool?>? isWakeUpTime,
+    Value<String?>? source,
+    Value<String>? kind,
   }) {
     return BpMeasurementsCompanion(
       id: id ?? this.id,
@@ -567,6 +654,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
       dayNightTag: dayNightTag ?? this.dayNightTag,
       isBedTime: isBedTime ?? this.isBedTime,
       isWakeUpTime: isWakeUpTime ?? this.isWakeUpTime,
+      source: source ?? this.source,
+      kind: kind ?? this.kind,
     );
   }
 
@@ -603,6 +692,12 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     if (isWakeUpTime.present) {
       map['is_wake_up_time'] = Variable<bool>(isWakeUpTime.value);
     }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
     return map;
   }
 
@@ -618,7 +713,9 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
           ..write('measurementType: $measurementType, ')
           ..write('dayNightTag: $dayNightTag, ')
           ..write('isBedTime: $isBedTime, ')
-          ..write('isWakeUpTime: $isWakeUpTime')
+          ..write('isWakeUpTime: $isWakeUpTime, ')
+          ..write('source: $source, ')
+          ..write('kind: $kind')
           ..write(')'))
         .toString();
   }
@@ -55575,6 +55672,8 @@ typedef $$BpMeasurementsTableCreateCompanionBuilder =
       Value<String?> dayNightTag,
       Value<bool?> isBedTime,
       Value<bool?> isWakeUpTime,
+      Value<String?> source,
+      Value<String> kind,
     });
 typedef $$BpMeasurementsTableUpdateCompanionBuilder =
     BpMeasurementsCompanion Function({
@@ -55588,6 +55687,8 @@ typedef $$BpMeasurementsTableUpdateCompanionBuilder =
       Value<String?> dayNightTag,
       Value<bool?> isBedTime,
       Value<bool?> isWakeUpTime,
+      Value<String?> source,
+      Value<String> kind,
     });
 
 class $$BpMeasurementsTableFilterComposer
@@ -55646,6 +55747,16 @@ class $$BpMeasurementsTableFilterComposer
 
   ColumnFilters<bool> get isWakeUpTime => $composableBuilder(
     column: $table.isWakeUpTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -55708,6 +55819,16 @@ class $$BpMeasurementsTableOrderingComposer
     column: $table.isWakeUpTime,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BpMeasurementsTableAnnotationComposer
@@ -55756,6 +55877,12 @@ class $$BpMeasurementsTableAnnotationComposer
     column: $table.isWakeUpTime,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 }
 
 class $$BpMeasurementsTableTableManager
@@ -55801,6 +55928,8 @@ class $$BpMeasurementsTableTableManager
                 Value<String?> dayNightTag = const Value.absent(),
                 Value<bool?> isBedTime = const Value.absent(),
                 Value<bool?> isWakeUpTime = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<String> kind = const Value.absent(),
               }) => BpMeasurementsCompanion(
                 id: id,
                 measuredAt: measuredAt,
@@ -55812,6 +55941,8 @@ class $$BpMeasurementsTableTableManager
                 dayNightTag: dayNightTag,
                 isBedTime: isBedTime,
                 isWakeUpTime: isWakeUpTime,
+                source: source,
+                kind: kind,
               ),
           createCompanionCallback:
               ({
@@ -55825,6 +55956,8 @@ class $$BpMeasurementsTableTableManager
                 Value<String?> dayNightTag = const Value.absent(),
                 Value<bool?> isBedTime = const Value.absent(),
                 Value<bool?> isWakeUpTime = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<String> kind = const Value.absent(),
               }) => BpMeasurementsCompanion.insert(
                 id: id,
                 measuredAt: measuredAt,
@@ -55836,6 +55969,8 @@ class $$BpMeasurementsTableTableManager
                 dayNightTag: dayNightTag,
                 isBedTime: isBedTime,
                 isWakeUpTime: isWakeUpTime,
+                source: source,
+                kind: kind,
               ),
           withReferenceMapper: (p0) => p0
               .map(

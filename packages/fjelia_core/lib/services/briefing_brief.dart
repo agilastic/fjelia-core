@@ -314,7 +314,8 @@ class BriefingBrief {
         '${i.start == null ? '' : ' in the ${_partOfDay(i.start!)} training window'}';
     final why = switch (orderWhy) {
       'fit' => 'only this way does each session fit the time its window has',
-      'together' => 'both fit one window: the endurance session first, strength right after it',
+      'together' =>
+        'both fit one window: the endurance session first, strength right after it',
       _ =>
         items.any((i) => i.sport == 'strength')
             ? 'the endurance session comes first while fresh, strength after it with hours in between'

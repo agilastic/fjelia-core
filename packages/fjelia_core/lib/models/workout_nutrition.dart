@@ -334,15 +334,22 @@ NutritionStrategy planNutritionWith(
         : texts.duringSpreadCarbohydrateAndDrinks,
     texts.fluidIsAnEditableStarting,
     texts.afterHaveCarbohydrateAndA,
-    if (carbTarget > 60) 'Use a practised glucose/fructose combination. Build gut tolerance in training before race day.',
-    if (prefs.sweatMl == null) 'Sweat rate is unknown; personalise with a measured session. Weather alone cannot determine sweat or sodium losses.',
-    if (!workout.indoor && !pool && c.temperature == null) 'Weather for this workout is unavailable. Review fluids when conditions are known.',
-    if (hot) 'Warm/humid conditions: arrange extra fluid access and cooling; review the estimate against your own sweat losses.',
-    if (!workout.indoor && ((c.temperature ?? 20) < 5 || (c.wind ?? 0) >= 30)) 'Cold or wind can mask thirst. Keep drinks accessible and protect gels and bottles from freezing.',
+    if (carbTarget > 60)
+      'Use a practised glucose/fructose combination. Build gut tolerance in training before race day.',
+    if (prefs.sweatMl == null)
+      'Sweat rate is unknown; personalise with a measured session. Weather alone cannot determine sweat or sodium losses.',
+    if (!workout.indoor && !pool && c.temperature == null)
+      'Weather for this workout is unavailable. Review fluids when conditions are known.',
+    if (hot)
+      'Warm/humid conditions: arrange extra fluid access and cooling; review the estimate against your own sweat losses.',
+    if (!workout.indoor && ((c.temperature ?? 20) < 5 || (c.wind ?? 0) >= 30))
+      'Cold or wind can mask thirst. Keep drinks accessible and protect gels and bottles from freezing.',
     if (!workout.indoor && (c.uv ?? 0) >= 6)
       'Strong sun: plan shade, sun protection and cooling at feed stops.',
-    if ((c.ascent ?? 0) >= 500 || c.surface == 'Technical') 'Climbing/technical terrain: plan by time on feet, not kilometres. Feed before difficult sections or stop somewhere safe.',
-    if ((c.altitude ?? 0) >= 2000) 'At altitude, check appetite, access and tolerance. Do not replace food with a fixed altitude multiplier.',
+    if ((c.ascent ?? 0) >= 500 || c.surface == 'Technical')
+      'Climbing/technical terrain: plan by time on feet, not kilometres. Feed before difficult sections or stop somewhere safe.',
+    if ((c.altitude ?? 0) >= 2000)
+      'At altitude, check appetite, access and tolerance. Do not replace food with a fixed altitude multiplier.',
   ];
   if (sport.contains('ski') || sport.contains('nordic')) {
     notes.add(
@@ -404,7 +411,8 @@ List<String> _swimNotes(
       texts.swimPoolLong,
     open ? texts.swimFluidOpen : texts.swimFluidPool,
     if (minutes >= 60 || open) texts.swimBeforeAfter,
-    if (carbs > 60) 'Use a practised glucose/fructose combination. Build gut tolerance in training before race day.',
+    if (carbs > 60)
+      'Use a practised glucose/fructose combination. Build gut tolerance in training before race day.',
     if (open && (c.feeds == 'Unknown')) texts.swimOpenFeedsUnknown,
   ];
 }

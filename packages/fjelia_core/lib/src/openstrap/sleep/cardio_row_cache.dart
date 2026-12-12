@@ -47,7 +47,14 @@ class CardioEpochRow {
   final double sdnn;
 
   const CardioEpochRow(
-      this.motion, this.hr, this.hrSd, this.rmssd, this.lfhf, this.rk, this.sdnn);
+    this.motion,
+    this.hr,
+    this.hrSd,
+    this.rmssd,
+    this.lfhf,
+    this.rk,
+    this.sdnn,
+  );
 }
 
 /// Reusable, mergeable cache of exact cardio feature rows.
@@ -122,7 +129,7 @@ class CardioRowCache {
             'lfhf': encodeDouble(entry.value.lfhf),
             'rk': encodeDouble(entry.value.rk),
             'sdnn': encodeDouble(entry.value.sdnn),
-          }
+          },
       ],
     };
   }
@@ -133,16 +140,19 @@ class CardioRowCache {
         throw const FormatException('Unsupported CardioRowCache version');
       }
       final raw = json['rows'];
-      if (raw is! List) throw const FormatException('Invalid CardioRowCache rows');
+      if (raw is! List)
+        throw const FormatException('Invalid CardioRowCache rows');
       final cache = CardioRowCache();
       for (final item in raw) {
-        if (item is! Map) throw const FormatException('Invalid CardioRowCache row');
+        if (item is! Map)
+          throw const FormatException('Invalid CardioRowCache row');
         final row = item.cast<Object?, Object?>();
         int readInt(String name) {
           final value = row[name];
           if (value is! int) throw FormatException('Invalid $name');
           return value;
         }
+
         final fingerprint = row['fingerprint'];
         if (fingerprint is! String) {
           throw const FormatException('Invalid fingerprint');

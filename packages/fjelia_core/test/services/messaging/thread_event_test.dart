@@ -117,22 +117,25 @@ void main() {
     );
   });
 
-  test('events arriving out of order, twice, or from strangers make the same thread', () {
-    final events = [
-      ev(EventType.created, members: [coach, ana, ben], title: 'T'),
-      ev(EventType.text, sender: 'ana', text: 'one', minute: 1),
-      ev(EventType.removed, members: [ben], minute: 2),
-      ev(EventType.text, sender: 'ben', text: 'too late', minute: 3),
-      ev(EventType.text, sender: 'mallory', text: 'spam', minute: 4),
-    ];
-    final a = replay(events);
-    final b = replay([...events.reversed, ...events]);
-    expect(a.state!.members.keys, b.state!.members.keys);
-    expect(a.state!.members.keys, ['coach', 'ana']);
-    // Ben's late message and the stranger's do not count.
-    expect(a.accepted, {for (final e in events.take(3)) e.id});
-    expect(b.accepted, a.accepted);
-  });
+  test(
+    'events arriving out of order, twice, or from strangers make the same thread',
+    () {
+      final events = [
+        ev(EventType.created, members: [coach, ana, ben], title: 'T'),
+        ev(EventType.text, sender: 'ana', text: 'one', minute: 1),
+        ev(EventType.removed, members: [ben], minute: 2),
+        ev(EventType.text, sender: 'ben', text: 'too late', minute: 3),
+        ev(EventType.text, sender: 'mallory', text: 'spam', minute: 4),
+      ];
+      final a = replay(events);
+      final b = replay([...events.reversed, ...events]);
+      expect(a.state!.members.keys, b.state!.members.keys);
+      expect(a.state!.members.keys, ['coach', 'ana']);
+      // Ben's late message and the stranger's do not count.
+      expect(a.accepted, {for (final e in events.take(3)) e.id});
+      expect(b.accepted, a.accepted);
+    },
+  );
 
   test('the travelling form round-trips and refuses what it cannot take', () {
     final e = ev(EventType.created, members: [coach, ana], title: 'T');

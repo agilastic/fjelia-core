@@ -71,8 +71,9 @@ abstract final class ExecutionScoring {
     if (total > 0) {
       final target = session.primaryZone.clamp(1, 6);
       final weighted =
-          [for (var i = 0; i < 6; i++) zoneSec[i] * (i + 1)]
-              .reduce((a, b) => a + b) /
+          [
+            for (var i = 0; i < 6; i++) zoneSec[i] * (i + 1),
+          ].reduce((a, b) => a + b) /
           total;
       intensityAxis = (1 - (weighted - target).abs() / 3).clamp(0.0, 1.0);
     }

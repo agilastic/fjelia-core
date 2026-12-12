@@ -45,17 +45,20 @@ void main() {
     expect(older, isNot(contains('\n')));
   });
 
-  test('beyond the limit the oldest go, and the chat starts with a question', () {
-    final chat = [
-      for (var i = 0; i < 40; i++) ...[q('Question $i?'), a(answer)],
-      q('Now?'),
-    ];
-    final sent = compactChatHistory(chat, maxChars: 4000);
-    final total = sent.fold<int>(0, (s, m) => s + m.text.length);
-    expect(total, lessThanOrEqualTo(4000));
-    expect(sent.first.isUser, isTrue);
-    expect(sent.last.text, 'Now?');
-  });
+  test(
+    'beyond the limit the oldest go, and the chat starts with a question',
+    () {
+      final chat = [
+        for (var i = 0; i < 40; i++) ...[q('Question $i?'), a(answer)],
+        q('Now?'),
+      ];
+      final sent = compactChatHistory(chat, maxChars: 4000);
+      final total = sent.fold<int>(0, (s, m) => s + m.text.length);
+      expect(total, lessThanOrEqualTo(4000));
+      expect(sent.first.isUser, isTrue);
+      expect(sent.last.text, 'Now?');
+    },
+  );
 
   test('a latest message longer than the limit still goes', () {
     final long = 'Why? ' * 3000;

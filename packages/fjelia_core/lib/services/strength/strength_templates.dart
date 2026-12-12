@@ -84,14 +84,16 @@ final bundledStrengthTemplates = [
   BundledStrengthTemplate(
     id: 'strengthFull',
     revision: 1,
-    legacyDescription: 'Compound lifts: squat, deadlift, press, row. 3 sets × 8–10 reps. Base phase volume.',
+    legacyDescription:
+        'Compound lifts: squat, deadlift, press, row. 3 sets × 8–10 reps. Base phase volume.',
     build: () {
       const t = 'strengthFull1';
       return StrengthWorkoutPlan(
         title: 'Full Body Strength — Base',
         estimatedMinutes: 55,
         template: const StrengthTemplateRef('strengthFull', 1),
-        notes: 'Control the lowering (3 seconds down). Leave about two repetitions in reserve.',
+        notes:
+            'Control the lowering (3 seconds down). Leave about two repetitions in reserve.',
         blocks: [
           for (final id in const [
             'back_squat',
@@ -117,7 +119,8 @@ final bundledStrengthTemplates = [
   BundledStrengthTemplate(
     id: 'strengthLower',
     revision: 1,
-    legacyDescription: 'Squat, lunge, RDL, calf raise. 4 sets × 5–6 reps heavy. Strength phase.',
+    legacyDescription:
+        'Squat, lunge, RDL, calf raise. 4 sets × 5–6 reps heavy. Strength phase.',
     build: () {
       const t = 'strengthLower1';
       return StrengthWorkoutPlan(
@@ -391,8 +394,10 @@ const _phaseLabel = {
 const _phaseMinutes = {'base': 50, 'build': 55, 'peak': 40, 'taper': 25};
 
 const _phaseCue = {
-  'base': 'Moderate loads, controlled tempo, about three reps in reserve. Build the habit and the tissue tolerance.',
-  'build': 'Heavy and few: about two reps in reserve, full rest between sets. Keep it away from the hardest run or ride.',
+  'base':
+      'Moderate loads, controlled tempo, about three reps in reserve. Build the habit and the tissue tolerance.',
+  'build':
+      'Heavy and few: about two reps in reserve, full rest between sets. Keep it away from the hardest run or ride.',
   'peak':
       'Jumps fast and crisp, lifts heavy but brief. Stop well before fatigue.',
   'taper': 'Short and sharp to keep strength. Nothing new, nothing to failure.',

@@ -101,9 +101,9 @@ class Metric<T> {
     required this.tier,
     required this.inputs_used,
     this.note,
-  })  : value = null,
-        confidence = 0,
-        drivers = null;
+  }) : value = null,
+       confidence = 0,
+       drivers = null;
 
   bool get present => value != null;
 
@@ -111,7 +111,9 @@ class Metric<T> {
   /// numerics/maps). When absent, emits the honest `"—"` placeholder.
   Map<String, dynamic> toJson([Object? Function(T v)? encode]) {
     final m = <String, dynamic>{};
-    final enc = value == null ? null : (encode != null ? encode(value as T) : value);
+    final enc = value == null
+        ? null
+        : (encode != null ? encode(value as T) : value);
     // A non-finite scalar is not a measurement, and jsonEncode throws on it —
     // one such field used to discard the caller's entire bundle. Treat it as
     // absent (last-resort backstop; producers should abstain properly instead).
@@ -120,7 +122,8 @@ class Metric<T> {
     m['confidence'] = round6(bad ? 0.0 : confidence);
     m['tier'] = tier;
     m['inputs_used'] = inputs_used;
-    if (drivers != null) m['drivers'] = drivers!.map((d) => d.toJson()).toList();
+    if (drivers != null)
+      m['drivers'] = drivers!.map((d) => d.toJson()).toList();
     if (note != null) m['note'] = note;
     return m;
   }
@@ -134,8 +137,7 @@ class Metric<T> {
 class RrSeries {
   final List<double> tsMs;
   final List<double> rrMs;
-  const RrSeries(this.tsMs, this.rrMs)
-      : assert(tsMs.length == rrMs.length);
+  const RrSeries(this.tsMs, this.rrMs) : assert(tsMs.length == rrMs.length);
 
   int get length => rrMs.length;
   bool get isEmpty => rrMs.isEmpty;

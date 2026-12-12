@@ -95,13 +95,13 @@ class SleepWindow {
   }
 
   Map<String, dynamic> toJson() => {
-        'onset_idx': onsetIdx,
-        'offset_idx': offsetIdx,
-        if (onsetMs != null) 'onset_ms': onsetMs,
-        if (offsetMs != null) 'offset_ms': offsetMs,
-        'spt_sec': sptSec,
-        if (undecidableSec > 0) 'undecidable_sec': undecidableSec,
-      };
+    'onset_idx': onsetIdx,
+    'offset_idx': offsetIdx,
+    if (onsetMs != null) 'onset_ms': onsetMs,
+    if (offsetMs != null) 'offset_ms': offsetMs,
+    'spt_sec': sptSec,
+    if (undecidableSec > 0) 'undecidable_sec': undecidableSec,
+  };
 }
 
 /// van Hees z-angle for one accel vector (degrees, arm elevation vs gravity).
@@ -211,8 +211,9 @@ ImmobilityMask immobilityMask(
   // Every window below (the 5 min sustained scan, the 5 s smoother) was written
   // in ARRAY POSITIONS, which is only seconds at 1 Hz. `AccelSample.tsMs`
   // already carries the clock, so measure the cadence instead of assuming one.
-  final cadence =
-      sampleCadenceSeconds([for (final a in accel) a.tsMs / 1000.0]);
+  final cadence = sampleCadenceSeconds([
+    for (final a in accel) a.tsMs / 1000.0,
+  ]);
   if (cadence == null || cadence > vanHeesMaxCadenceSec) {
     // Nothing asserted, everything undecidable — the same honest shape the
     // truncated record tail already uses, not a claim of movement either.
@@ -239,10 +240,11 @@ ImmobilityMask immobilityMask(
   // seconds carry NaN from here on, and every rule below asks about them
   // explicitly instead of comparing against a number that isn't one.
   final raw = List<double>.generate(
-      n,
-      (i) => accel[i].valid
-          ? zAngle(accel[i].x, accel[i].y, accel[i].z)
-          : double.nan);
+    n,
+    (i) => accel[i].valid
+        ? zAngle(accel[i].x, accel[i].y, accel[i].z)
+        : double.nan,
+  );
   final ang = _rollingMedian(raw, smoothSamples);
 
   // 3. per-second immobility: |Δ z-angle| < threshold sustained for ≥ window.
@@ -365,7 +367,8 @@ Metric<SleepWindow> vanHeesSleepWindow(
     return const Metric<SleepWindow>.absent(
       tier: Tier.high,
       inputs_used: inputs,
-      note: 'accel cadence not measurable, or coarser than the published '
+      note:
+          'accel cadence not measurable, or coarser than the published '
           'van Hees epoch (see vanHeesMaxCadenceSec) — the successive-angle '
           'rule cannot bound movement inside a sampling gap',
     );
@@ -460,11 +463,12 @@ Metric<SleepWindow> vanHeesSleepWindow(
     confidence: conf,
     tier: Tier.high,
     inputs_used: inputs,
-    note: 'van Hees angle-based REST window (5°/${sustainedMin}min); '
+    note:
+        'van Hees angle-based REST window (5°/${sustainedMin}min); '
         'a rest period, not PSG sleep'
         '${unresolved > 0 ? '; ${undecidableSec}s are undecidable (forward window '
-            'truncated by the record end, or unmeasured gravity) and are '
-            'excluded' : ''}',
+                  'truncated by the record end, or unmeasured gravity) and are '
+                  'excluded' : ''}',
   );
 }
 
@@ -485,7 +489,7 @@ List<double> _rollingMedian(List<double> x, int w) {
     final hi = math.min(n - 1, i + half);
     final seg = <double>[
       for (var k = lo; k <= hi; k++)
-        if (!x[k].isNaN) x[k]
+        if (!x[k].isNaN) x[k],
     ];
     out[i] = median(seg)!;
   }

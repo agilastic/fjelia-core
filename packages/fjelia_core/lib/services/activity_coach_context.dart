@@ -240,8 +240,9 @@ abstract final class ActivityCoachContext {
           ? '${(1000 / mps / 60).floor()}:${((1000 / mps) % 60).round().toString().padLeft(2, '0')}/km'
           : '${_dec(mps * 3.6)}km/h';
       // Heart rate against output, warm-up left out: activity_metrics.
-      final drift = aerobicEfficiency(SampleSeries.fromMetrics(raw))
-          ?.decouplingPercent;
+      final drift = aerobicEfficiency(
+        SampleSeries.fromMetrics(raw),
+      )?.decouplingPercent;
       return '[Halves:First:${move(a1.speed)},HR${_int(a1.hr)};'
           'Second:${move(a2.speed)},HR${_int(a2.hr)}'
           '${drift == null ? '' : ',Decoupling:${drift >= 0 ? '+' : ''}${_dec(drift)}%'}]';

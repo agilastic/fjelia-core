@@ -35,12 +35,12 @@ class StagerResult {
     required this.remPct,
   });
   Map<String, dynamic> toJson() => {
-        'epoch_sec': epochSec,
-        'wake_pct': round6(wakePct),
-        'nrem_pct': round6(nremPct),
-        'rem_pct': round6(remPct),
-        'epochs': stages.length,
-      };
+    'epoch_sec': epochSec,
+    'wake_pct': round6(wakePct),
+    'nrem_pct': round6(nremPct),
+    'rem_pct': round6(remPct),
+    'epochs': stages.length,
+  };
 }
 
 /// Minimum sustained REM episode (min) and minimum NREM/REM bout (min) for the
@@ -104,7 +104,8 @@ void _consolidateStages(List<SleepStage> sm, int epochSec) {
       final left = (ri > 0 && sm[runs[ri - 1][0]] == SleepStage.rem)
           ? runs[ri - 1][1] - runs[ri - 1][0]
           : 0;
-      final right = (ri + 1 < runs.length && sm[runs[ri + 1][0]] == SleepStage.rem)
+      final right =
+          (ri + 1 < runs.length && sm[runs[ri + 1][0]] == SleepStage.rem)
           ? runs[ri + 1][1] - runs[ri + 1][0]
           : 0;
       // Bridge only when both sides are REM, the joined episode is ≥ remGapEp,
@@ -112,7 +113,9 @@ void _consolidateStages(List<SleepStage> sm, int epochSec) {
       // blips around a 9-epoch NREM gap became 13 epochs of REM. Requiring
       // left + right ≥ remGapEp instead cut the real Apple-Watch-labelled
       // night from 150 to 87 min REM (truth 162); this costs it 5.
-      if (left > 0 && right > 0 && left + right >= gapLen &&
+      if (left > 0 &&
+          right > 0 &&
+          left + right >= gapLen &&
           left + right + gapLen >= remGapEp) {
         for (var k = start; k < end; k++) {
           sm[k] = SleepStage.rem;
