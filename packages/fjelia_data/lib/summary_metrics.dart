@@ -548,6 +548,27 @@ extension SummaryMetricPersistence on AppDatabase {
     }
   }
 
+  /// Every provider with data stored here, by canonical key: whatever
+  /// wrote a summary value, a device night or sleep, an activity or a blood
+  /// pressure reading, and the scale when it has weighed. Values entered by
+  /// hand, computed or of unknown origin are not providers.
+  Future<Set<String>> providersWithData() async {
+    final rows = await customSelect('''
+      SELECT source FROM summary_metric_origins
+      UNION SELECT source FROM hrv_night_sources
+      UNION SELECT source FROM device_sleep_nights
+      UNION SELECT source FROM activity_records WHERE source IS NOT NULL
+      UNION SELECT source FROM bp_measurements WHERE source IS NOT NULL
+      UNION SELECT 'renpho' FROM renpho_records
+    ''').get();
+    return {
+      for (final r in rows)
+        if (r.read<String?>('source') case final s?)
+          if (!const {'manual', 'computed', 'mixed', 'unknown'}.contains(s))
+            canonicalProviderKey(s),
+    };
+  }
+
   /// Forget [source]'s night of [date] (its HRV and resting heart rate).
   Future<void> deleteHrvNightSource(DateTime date, String source) =>
       (delete(hrvNightSources)..where(
