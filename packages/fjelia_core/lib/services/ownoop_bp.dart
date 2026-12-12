@@ -147,3 +147,36 @@ List<OfflineBpEstimate> ownoopBpFromFrames(
   flush();
   return estimates;
 }
+
+/// Whether the research estimates may be drawn at all. A frozen model that
+/// learned no slopes returns its calibration level, a near constant that
+/// looks like a measurement; and an estimate nobody checked is no reading.
+/// So both must hold: the systolic values vary at least [minSpread] mmHg
+/// (standard deviation), and at least [minChecks] cuff readings taken after
+/// the model was frozen lie within [window] of an estimate.
+bool ownoopBpShowable(
+  List<OfflineBpEstimate> estimates,
+  Iterable<DateTime> cuffReadings, {
+  double minSpread = 3,
+  int minChecks = 3,
+  Duration window = const Duration(minutes: 10),
+}) {
+  if (estimates.length < 2) return false;
+  final sys = [for (final e in estimates) e.value.systolic];
+  final mean = sys.reduce((a, b) => a + b) / sys.length;
+  final variance =
+      sys.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) /
+      sys.length;
+  if (variance < minSpread * minSpread) return false;
+  final first = estimates
+      .map((e) => e.recording.start)
+      .reduce((a, b) => a.isBefore(b) ? a : b);
+  var checks = 0;
+  for (final c in cuffReadings) {
+    if (c.isBefore(first)) continue;
+    if (estimates.any((e) => e.recording.start.difference(c).abs() <= window)) {
+      checks++;
+    }
+  }
+  return checks >= minChecks;
+}
