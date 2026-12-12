@@ -147,6 +147,34 @@ class SleepRecords extends Table {
   TextColumn get source => text().nullable()();
 }
 
+/// Each device's own night of sleep, kept whole beside the [SleepRecords]
+/// row of the day, which shows the highest-ranked device's night. A device
+/// writes only its own row; the H10's night, worked out from its ECG, is one
+/// like any other.
+class DeviceSleepNights extends Table {
+  DateTimeColumn get date => dateTime()();
+  TextColumn get source => text()();
+  IntColumn get totalSleepSeconds => integer()();
+  IntColumn get deepSleepSeconds => integer()();
+  IntColumn get remSleepSeconds => integer()();
+  IntColumn get lightSleepSeconds => integer()();
+  IntColumn get awakeSleepSeconds => integer()();
+  RealColumn get sleepScore => real().nullable()();
+  DateTimeColumn get sleepStart => dateTime().nullable()();
+  DateTimeColumn get sleepEnd => dateTime().nullable()();
+  TextColumn get phasesJson => text().nullable()();
+  TextColumn get nightCurvesJson => text().nullable()();
+  RealColumn get avgOvernightHrv => real().nullable()();
+  IntColumn get sleepNeedSeconds => integer().nullable()();
+
+  /// `measured` by the device, or `derived` by Fjelia from its raw signal.
+  TextColumn get kind => text().withDefault(const Constant('measured'))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {date, source};
+}
+
 /// Lets fjelia_core read this row through [WellnessDayView].
 abstract class WellnessRecordBase extends DataClass
     implements WellnessDayView {}
@@ -1715,6 +1743,7 @@ List<BpMeasurement> _validBpRows(List<BpMeasurement> rows) =>
     HrvRecords,
     HrvNightSources,
     SleepRecords,
+    DeviceSleepNights,
     WellnessRecords,
     RenphoRecords,
     ActivityRecords,
@@ -1797,7 +1826,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 82;
+  int get schemaVersion => 83;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -1917,13 +1946,29 @@ class AppDatabase extends _$AppDatabase {
   Future<void> upsertSleep(
     SleepRecordsCompanion entry, {
     Map<String, String> metricSources = const {},
-  }) => _mergeSummary(
-    sleepRecords,
-    entry.date.value,
-    entry.toColumns(true),
-    SourceGroup.sleep,
-    metricSources: metricSources,
-  );
+  }) async {
+    // The device's own night is kept whole under it, whether or not it wins.
+    final source =
+        metricSources['total_sleep_seconds'] ??
+        (entry.source.present ? entry.source.value : null);
+    final total = entry.totalSleepSeconds.present
+        ? entry.totalSleepSeconds.value
+        : null;
+    if (source != null &&
+        !const {'mixed', 'unknown', 'manual'}.contains(source) &&
+        total != null &&
+        total > 0) {
+      await saveDeviceSleep(entry, source);
+    }
+    await _mergeSummary(
+      sleepRecords,
+      entry.date.value,
+      entry.toColumns(true),
+      SourceGroup.sleep,
+      metricSources: metricSources,
+    );
+    await deriveSleepNight(entry.date.value);
+  }
 
   Future<SleepRecord?> getSleepForDate(DateTime date) {
     final start = _dayStart(date);
@@ -3996,6 +4041,35 @@ class AppDatabase extends _$AppDatabase {
           UPDATE hrv_night_sources SET kind = 'derived'
           WHERE lower(source) IN ('fjelia_ecg', 'polar_h10', 'hilo_ble',
             'whoop', 'ownoop', 'noop')
+        ''');
+      }
+      // Each device's sleep night, whole: the night the day shows so far,
+      // under the device it came from.
+      if (from < 83) {
+        await m.createTable(deviceSleepNights);
+        await customStatement('''
+          INSERT OR IGNORE INTO device_sleep_nights
+            (date, source, total_sleep_seconds, deep_sleep_seconds,
+             rem_sleep_seconds, light_sleep_seconds, awake_sleep_seconds,
+             sleep_score, sleep_start, sleep_end, phases_json,
+             night_curves_json, avg_overnight_hrv, sleep_need_seconds, kind,
+             updated_at)
+          SELECT s.date, COALESCE(o.source, s.source), s.total_sleep_seconds,
+            s.deep_sleep_seconds, s.rem_sleep_seconds, s.light_sleep_seconds,
+            s.awake_sleep_seconds, s.sleep_score, s.sleep_start, s.sleep_end,
+            s.phases_json, s.night_curves_json, s.avg_overnight_hrv,
+            s.sleep_need_seconds,
+            CASE WHEN lower(COALESCE(o.source, s.source)) IN ('fjelia_ecg',
+              'polar_h10', 'hilo_ble', 'whoop', 'ownoop', 'noop')
+              THEN 'derived' ELSE 'measured' END,
+            CAST(strftime('%s', 'now') AS INTEGER)
+          FROM sleep_records s
+          LEFT JOIN summary_metric_origins o
+            ON o.summary_table = 'sleep_records' AND o.date = s.date
+            AND o.metric = 'total_sleep_seconds'
+          WHERE s.total_sleep_seconds > 0
+            AND COALESCE(o.source, s.source) IS NOT NULL
+            AND COALESCE(o.source, s.source) NOT IN ('mixed', 'unknown')
         ''');
       }
     },

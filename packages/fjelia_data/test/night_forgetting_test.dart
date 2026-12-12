@@ -143,7 +143,7 @@ void main() {
       expect((await db.getSleepForDate(day))!.totalSleepSeconds, 420 * 60);
     });
 
-    test('keeps what another device wrote on the same day', () async {
+    test('shows the next device\'s own night in its place', () async {
       final db = make();
       addTearDown(db.close);
       await sleep(db, 'garmin_api', hrv: 41);
@@ -152,14 +152,10 @@ void main() {
 
       expect(await db.clearSleepNightFrom(day, 'whoop'), isTrue);
       final row = (await db.getSleepForDate(day))!;
-      // The night is empty, so any device may write it again…
-      expect(row.totalSleepSeconds, 0);
-      expect(row.phasesJson, isNull);
-      // …and Garmin's own figure stays.
+      // Garmin's night was kept under Garmin all along: it shows, whole.
+      expect(row.totalSleepSeconds, 420 * 60);
       expect(row.avgOvernightHrv, 41);
       expect(row.source, 'garmin_api');
-      await sleep(db, 'garmin_api');
-      expect((await db.getSleepForDate(day))!.totalSleepSeconds, 420 * 60);
     });
   });
 }

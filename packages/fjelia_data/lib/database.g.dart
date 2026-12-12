@@ -4364,6 +4364,961 @@ class SleepRecordsCompanion extends UpdateCompanion<SleepRecord> {
   }
 }
 
+class $DeviceSleepNightsTable extends DeviceSleepNights
+    with TableInfo<$DeviceSleepNightsTable, DeviceSleepNight> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DeviceSleepNightsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalSleepSecondsMeta = const VerificationMeta(
+    'totalSleepSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> totalSleepSeconds = GeneratedColumn<int>(
+    'total_sleep_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deepSleepSecondsMeta = const VerificationMeta(
+    'deepSleepSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> deepSleepSeconds = GeneratedColumn<int>(
+    'deep_sleep_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _remSleepSecondsMeta = const VerificationMeta(
+    'remSleepSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> remSleepSeconds = GeneratedColumn<int>(
+    'rem_sleep_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lightSleepSecondsMeta = const VerificationMeta(
+    'lightSleepSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> lightSleepSeconds = GeneratedColumn<int>(
+    'light_sleep_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _awakeSleepSecondsMeta = const VerificationMeta(
+    'awakeSleepSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> awakeSleepSeconds = GeneratedColumn<int>(
+    'awake_sleep_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sleepScoreMeta = const VerificationMeta(
+    'sleepScore',
+  );
+  @override
+  late final GeneratedColumn<double> sleepScore = GeneratedColumn<double>(
+    'sleep_score',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sleepStartMeta = const VerificationMeta(
+    'sleepStart',
+  );
+  @override
+  late final GeneratedColumn<DateTime> sleepStart = GeneratedColumn<DateTime>(
+    'sleep_start',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sleepEndMeta = const VerificationMeta(
+    'sleepEnd',
+  );
+  @override
+  late final GeneratedColumn<DateTime> sleepEnd = GeneratedColumn<DateTime>(
+    'sleep_end',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _phasesJsonMeta = const VerificationMeta(
+    'phasesJson',
+  );
+  @override
+  late final GeneratedColumn<String> phasesJson = GeneratedColumn<String>(
+    'phases_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nightCurvesJsonMeta = const VerificationMeta(
+    'nightCurvesJson',
+  );
+  @override
+  late final GeneratedColumn<String> nightCurvesJson = GeneratedColumn<String>(
+    'night_curves_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _avgOvernightHrvMeta = const VerificationMeta(
+    'avgOvernightHrv',
+  );
+  @override
+  late final GeneratedColumn<double> avgOvernightHrv = GeneratedColumn<double>(
+    'avg_overnight_hrv',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sleepNeedSecondsMeta = const VerificationMeta(
+    'sleepNeedSeconds',
+  );
+  @override
+  late final GeneratedColumn<int> sleepNeedSeconds = GeneratedColumn<int>(
+    'sleep_need_seconds',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('measured'),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    date,
+    source,
+    totalSleepSeconds,
+    deepSleepSeconds,
+    remSleepSeconds,
+    lightSleepSeconds,
+    awakeSleepSeconds,
+    sleepScore,
+    sleepStart,
+    sleepEnd,
+    phasesJson,
+    nightCurvesJson,
+    avgOvernightHrv,
+    sleepNeedSeconds,
+    kind,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'device_sleep_nights';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DeviceSleepNight> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('total_sleep_seconds')) {
+      context.handle(
+        _totalSleepSecondsMeta,
+        totalSleepSeconds.isAcceptableOrUnknown(
+          data['total_sleep_seconds']!,
+          _totalSleepSecondsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_totalSleepSecondsMeta);
+    }
+    if (data.containsKey('deep_sleep_seconds')) {
+      context.handle(
+        _deepSleepSecondsMeta,
+        deepSleepSeconds.isAcceptableOrUnknown(
+          data['deep_sleep_seconds']!,
+          _deepSleepSecondsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_deepSleepSecondsMeta);
+    }
+    if (data.containsKey('rem_sleep_seconds')) {
+      context.handle(
+        _remSleepSecondsMeta,
+        remSleepSeconds.isAcceptableOrUnknown(
+          data['rem_sleep_seconds']!,
+          _remSleepSecondsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_remSleepSecondsMeta);
+    }
+    if (data.containsKey('light_sleep_seconds')) {
+      context.handle(
+        _lightSleepSecondsMeta,
+        lightSleepSeconds.isAcceptableOrUnknown(
+          data['light_sleep_seconds']!,
+          _lightSleepSecondsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lightSleepSecondsMeta);
+    }
+    if (data.containsKey('awake_sleep_seconds')) {
+      context.handle(
+        _awakeSleepSecondsMeta,
+        awakeSleepSeconds.isAcceptableOrUnknown(
+          data['awake_sleep_seconds']!,
+          _awakeSleepSecondsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_awakeSleepSecondsMeta);
+    }
+    if (data.containsKey('sleep_score')) {
+      context.handle(
+        _sleepScoreMeta,
+        sleepScore.isAcceptableOrUnknown(data['sleep_score']!, _sleepScoreMeta),
+      );
+    }
+    if (data.containsKey('sleep_start')) {
+      context.handle(
+        _sleepStartMeta,
+        sleepStart.isAcceptableOrUnknown(data['sleep_start']!, _sleepStartMeta),
+      );
+    }
+    if (data.containsKey('sleep_end')) {
+      context.handle(
+        _sleepEndMeta,
+        sleepEnd.isAcceptableOrUnknown(data['sleep_end']!, _sleepEndMeta),
+      );
+    }
+    if (data.containsKey('phases_json')) {
+      context.handle(
+        _phasesJsonMeta,
+        phasesJson.isAcceptableOrUnknown(data['phases_json']!, _phasesJsonMeta),
+      );
+    }
+    if (data.containsKey('night_curves_json')) {
+      context.handle(
+        _nightCurvesJsonMeta,
+        nightCurvesJson.isAcceptableOrUnknown(
+          data['night_curves_json']!,
+          _nightCurvesJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('avg_overnight_hrv')) {
+      context.handle(
+        _avgOvernightHrvMeta,
+        avgOvernightHrv.isAcceptableOrUnknown(
+          data['avg_overnight_hrv']!,
+          _avgOvernightHrvMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sleep_need_seconds')) {
+      context.handle(
+        _sleepNeedSecondsMeta,
+        sleepNeedSeconds.isAcceptableOrUnknown(
+          data['sleep_need_seconds']!,
+          _sleepNeedSecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {date, source};
+  @override
+  DeviceSleepNight map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DeviceSleepNight(
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      totalSleepSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_sleep_seconds'],
+      )!,
+      deepSleepSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deep_sleep_seconds'],
+      )!,
+      remSleepSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rem_sleep_seconds'],
+      )!,
+      lightSleepSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}light_sleep_seconds'],
+      )!,
+      awakeSleepSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}awake_sleep_seconds'],
+      )!,
+      sleepScore: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}sleep_score'],
+      ),
+      sleepStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}sleep_start'],
+      ),
+      sleepEnd: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}sleep_end'],
+      ),
+      phasesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phases_json'],
+      ),
+      nightCurvesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}night_curves_json'],
+      ),
+      avgOvernightHrv: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}avg_overnight_hrv'],
+      ),
+      sleepNeedSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sleep_need_seconds'],
+      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DeviceSleepNightsTable createAlias(String alias) {
+    return $DeviceSleepNightsTable(attachedDatabase, alias);
+  }
+}
+
+class DeviceSleepNight extends DataClass
+    implements Insertable<DeviceSleepNight> {
+  final DateTime date;
+  final String source;
+  final int totalSleepSeconds;
+  final int deepSleepSeconds;
+  final int remSleepSeconds;
+  final int lightSleepSeconds;
+  final int awakeSleepSeconds;
+  final double? sleepScore;
+  final DateTime? sleepStart;
+  final DateTime? sleepEnd;
+  final String? phasesJson;
+  final String? nightCurvesJson;
+  final double? avgOvernightHrv;
+  final int? sleepNeedSeconds;
+
+  /// `measured` by the device, or `derived` by Fjelia from its raw signal.
+  final String kind;
+  final DateTime updatedAt;
+  const DeviceSleepNight({
+    required this.date,
+    required this.source,
+    required this.totalSleepSeconds,
+    required this.deepSleepSeconds,
+    required this.remSleepSeconds,
+    required this.lightSleepSeconds,
+    required this.awakeSleepSeconds,
+    this.sleepScore,
+    this.sleepStart,
+    this.sleepEnd,
+    this.phasesJson,
+    this.nightCurvesJson,
+    this.avgOvernightHrv,
+    this.sleepNeedSeconds,
+    required this.kind,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['date'] = Variable<DateTime>(date);
+    map['source'] = Variable<String>(source);
+    map['total_sleep_seconds'] = Variable<int>(totalSleepSeconds);
+    map['deep_sleep_seconds'] = Variable<int>(deepSleepSeconds);
+    map['rem_sleep_seconds'] = Variable<int>(remSleepSeconds);
+    map['light_sleep_seconds'] = Variable<int>(lightSleepSeconds);
+    map['awake_sleep_seconds'] = Variable<int>(awakeSleepSeconds);
+    if (!nullToAbsent || sleepScore != null) {
+      map['sleep_score'] = Variable<double>(sleepScore);
+    }
+    if (!nullToAbsent || sleepStart != null) {
+      map['sleep_start'] = Variable<DateTime>(sleepStart);
+    }
+    if (!nullToAbsent || sleepEnd != null) {
+      map['sleep_end'] = Variable<DateTime>(sleepEnd);
+    }
+    if (!nullToAbsent || phasesJson != null) {
+      map['phases_json'] = Variable<String>(phasesJson);
+    }
+    if (!nullToAbsent || nightCurvesJson != null) {
+      map['night_curves_json'] = Variable<String>(nightCurvesJson);
+    }
+    if (!nullToAbsent || avgOvernightHrv != null) {
+      map['avg_overnight_hrv'] = Variable<double>(avgOvernightHrv);
+    }
+    if (!nullToAbsent || sleepNeedSeconds != null) {
+      map['sleep_need_seconds'] = Variable<int>(sleepNeedSeconds);
+    }
+    map['kind'] = Variable<String>(kind);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  DeviceSleepNightsCompanion toCompanion(bool nullToAbsent) {
+    return DeviceSleepNightsCompanion(
+      date: Value(date),
+      source: Value(source),
+      totalSleepSeconds: Value(totalSleepSeconds),
+      deepSleepSeconds: Value(deepSleepSeconds),
+      remSleepSeconds: Value(remSleepSeconds),
+      lightSleepSeconds: Value(lightSleepSeconds),
+      awakeSleepSeconds: Value(awakeSleepSeconds),
+      sleepScore: sleepScore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sleepScore),
+      sleepStart: sleepStart == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sleepStart),
+      sleepEnd: sleepEnd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sleepEnd),
+      phasesJson: phasesJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phasesJson),
+      nightCurvesJson: nightCurvesJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nightCurvesJson),
+      avgOvernightHrv: avgOvernightHrv == null && nullToAbsent
+          ? const Value.absent()
+          : Value(avgOvernightHrv),
+      sleepNeedSeconds: sleepNeedSeconds == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sleepNeedSeconds),
+      kind: Value(kind),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory DeviceSleepNight.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DeviceSleepNight(
+      date: serializer.fromJson<DateTime>(json['date']),
+      source: serializer.fromJson<String>(json['source']),
+      totalSleepSeconds: serializer.fromJson<int>(json['totalSleepSeconds']),
+      deepSleepSeconds: serializer.fromJson<int>(json['deepSleepSeconds']),
+      remSleepSeconds: serializer.fromJson<int>(json['remSleepSeconds']),
+      lightSleepSeconds: serializer.fromJson<int>(json['lightSleepSeconds']),
+      awakeSleepSeconds: serializer.fromJson<int>(json['awakeSleepSeconds']),
+      sleepScore: serializer.fromJson<double?>(json['sleepScore']),
+      sleepStart: serializer.fromJson<DateTime?>(json['sleepStart']),
+      sleepEnd: serializer.fromJson<DateTime?>(json['sleepEnd']),
+      phasesJson: serializer.fromJson<String?>(json['phasesJson']),
+      nightCurvesJson: serializer.fromJson<String?>(json['nightCurvesJson']),
+      avgOvernightHrv: serializer.fromJson<double?>(json['avgOvernightHrv']),
+      sleepNeedSeconds: serializer.fromJson<int?>(json['sleepNeedSeconds']),
+      kind: serializer.fromJson<String>(json['kind']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'date': serializer.toJson<DateTime>(date),
+      'source': serializer.toJson<String>(source),
+      'totalSleepSeconds': serializer.toJson<int>(totalSleepSeconds),
+      'deepSleepSeconds': serializer.toJson<int>(deepSleepSeconds),
+      'remSleepSeconds': serializer.toJson<int>(remSleepSeconds),
+      'lightSleepSeconds': serializer.toJson<int>(lightSleepSeconds),
+      'awakeSleepSeconds': serializer.toJson<int>(awakeSleepSeconds),
+      'sleepScore': serializer.toJson<double?>(sleepScore),
+      'sleepStart': serializer.toJson<DateTime?>(sleepStart),
+      'sleepEnd': serializer.toJson<DateTime?>(sleepEnd),
+      'phasesJson': serializer.toJson<String?>(phasesJson),
+      'nightCurvesJson': serializer.toJson<String?>(nightCurvesJson),
+      'avgOvernightHrv': serializer.toJson<double?>(avgOvernightHrv),
+      'sleepNeedSeconds': serializer.toJson<int?>(sleepNeedSeconds),
+      'kind': serializer.toJson<String>(kind),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  DeviceSleepNight copyWith({
+    DateTime? date,
+    String? source,
+    int? totalSleepSeconds,
+    int? deepSleepSeconds,
+    int? remSleepSeconds,
+    int? lightSleepSeconds,
+    int? awakeSleepSeconds,
+    Value<double?> sleepScore = const Value.absent(),
+    Value<DateTime?> sleepStart = const Value.absent(),
+    Value<DateTime?> sleepEnd = const Value.absent(),
+    Value<String?> phasesJson = const Value.absent(),
+    Value<String?> nightCurvesJson = const Value.absent(),
+    Value<double?> avgOvernightHrv = const Value.absent(),
+    Value<int?> sleepNeedSeconds = const Value.absent(),
+    String? kind,
+    DateTime? updatedAt,
+  }) => DeviceSleepNight(
+    date: date ?? this.date,
+    source: source ?? this.source,
+    totalSleepSeconds: totalSleepSeconds ?? this.totalSleepSeconds,
+    deepSleepSeconds: deepSleepSeconds ?? this.deepSleepSeconds,
+    remSleepSeconds: remSleepSeconds ?? this.remSleepSeconds,
+    lightSleepSeconds: lightSleepSeconds ?? this.lightSleepSeconds,
+    awakeSleepSeconds: awakeSleepSeconds ?? this.awakeSleepSeconds,
+    sleepScore: sleepScore.present ? sleepScore.value : this.sleepScore,
+    sleepStart: sleepStart.present ? sleepStart.value : this.sleepStart,
+    sleepEnd: sleepEnd.present ? sleepEnd.value : this.sleepEnd,
+    phasesJson: phasesJson.present ? phasesJson.value : this.phasesJson,
+    nightCurvesJson: nightCurvesJson.present
+        ? nightCurvesJson.value
+        : this.nightCurvesJson,
+    avgOvernightHrv: avgOvernightHrv.present
+        ? avgOvernightHrv.value
+        : this.avgOvernightHrv,
+    sleepNeedSeconds: sleepNeedSeconds.present
+        ? sleepNeedSeconds.value
+        : this.sleepNeedSeconds,
+    kind: kind ?? this.kind,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  DeviceSleepNight copyWithCompanion(DeviceSleepNightsCompanion data) {
+    return DeviceSleepNight(
+      date: data.date.present ? data.date.value : this.date,
+      source: data.source.present ? data.source.value : this.source,
+      totalSleepSeconds: data.totalSleepSeconds.present
+          ? data.totalSleepSeconds.value
+          : this.totalSleepSeconds,
+      deepSleepSeconds: data.deepSleepSeconds.present
+          ? data.deepSleepSeconds.value
+          : this.deepSleepSeconds,
+      remSleepSeconds: data.remSleepSeconds.present
+          ? data.remSleepSeconds.value
+          : this.remSleepSeconds,
+      lightSleepSeconds: data.lightSleepSeconds.present
+          ? data.lightSleepSeconds.value
+          : this.lightSleepSeconds,
+      awakeSleepSeconds: data.awakeSleepSeconds.present
+          ? data.awakeSleepSeconds.value
+          : this.awakeSleepSeconds,
+      sleepScore: data.sleepScore.present
+          ? data.sleepScore.value
+          : this.sleepScore,
+      sleepStart: data.sleepStart.present
+          ? data.sleepStart.value
+          : this.sleepStart,
+      sleepEnd: data.sleepEnd.present ? data.sleepEnd.value : this.sleepEnd,
+      phasesJson: data.phasesJson.present
+          ? data.phasesJson.value
+          : this.phasesJson,
+      nightCurvesJson: data.nightCurvesJson.present
+          ? data.nightCurvesJson.value
+          : this.nightCurvesJson,
+      avgOvernightHrv: data.avgOvernightHrv.present
+          ? data.avgOvernightHrv.value
+          : this.avgOvernightHrv,
+      sleepNeedSeconds: data.sleepNeedSeconds.present
+          ? data.sleepNeedSeconds.value
+          : this.sleepNeedSeconds,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeviceSleepNight(')
+          ..write('date: $date, ')
+          ..write('source: $source, ')
+          ..write('totalSleepSeconds: $totalSleepSeconds, ')
+          ..write('deepSleepSeconds: $deepSleepSeconds, ')
+          ..write('remSleepSeconds: $remSleepSeconds, ')
+          ..write('lightSleepSeconds: $lightSleepSeconds, ')
+          ..write('awakeSleepSeconds: $awakeSleepSeconds, ')
+          ..write('sleepScore: $sleepScore, ')
+          ..write('sleepStart: $sleepStart, ')
+          ..write('sleepEnd: $sleepEnd, ')
+          ..write('phasesJson: $phasesJson, ')
+          ..write('nightCurvesJson: $nightCurvesJson, ')
+          ..write('avgOvernightHrv: $avgOvernightHrv, ')
+          ..write('sleepNeedSeconds: $sleepNeedSeconds, ')
+          ..write('kind: $kind, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    date,
+    source,
+    totalSleepSeconds,
+    deepSleepSeconds,
+    remSleepSeconds,
+    lightSleepSeconds,
+    awakeSleepSeconds,
+    sleepScore,
+    sleepStart,
+    sleepEnd,
+    phasesJson,
+    nightCurvesJson,
+    avgOvernightHrv,
+    sleepNeedSeconds,
+    kind,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeviceSleepNight &&
+          other.date == this.date &&
+          other.source == this.source &&
+          other.totalSleepSeconds == this.totalSleepSeconds &&
+          other.deepSleepSeconds == this.deepSleepSeconds &&
+          other.remSleepSeconds == this.remSleepSeconds &&
+          other.lightSleepSeconds == this.lightSleepSeconds &&
+          other.awakeSleepSeconds == this.awakeSleepSeconds &&
+          other.sleepScore == this.sleepScore &&
+          other.sleepStart == this.sleepStart &&
+          other.sleepEnd == this.sleepEnd &&
+          other.phasesJson == this.phasesJson &&
+          other.nightCurvesJson == this.nightCurvesJson &&
+          other.avgOvernightHrv == this.avgOvernightHrv &&
+          other.sleepNeedSeconds == this.sleepNeedSeconds &&
+          other.kind == this.kind &&
+          other.updatedAt == this.updatedAt);
+}
+
+class DeviceSleepNightsCompanion extends UpdateCompanion<DeviceSleepNight> {
+  final Value<DateTime> date;
+  final Value<String> source;
+  final Value<int> totalSleepSeconds;
+  final Value<int> deepSleepSeconds;
+  final Value<int> remSleepSeconds;
+  final Value<int> lightSleepSeconds;
+  final Value<int> awakeSleepSeconds;
+  final Value<double?> sleepScore;
+  final Value<DateTime?> sleepStart;
+  final Value<DateTime?> sleepEnd;
+  final Value<String?> phasesJson;
+  final Value<String?> nightCurvesJson;
+  final Value<double?> avgOvernightHrv;
+  final Value<int?> sleepNeedSeconds;
+  final Value<String> kind;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const DeviceSleepNightsCompanion({
+    this.date = const Value.absent(),
+    this.source = const Value.absent(),
+    this.totalSleepSeconds = const Value.absent(),
+    this.deepSleepSeconds = const Value.absent(),
+    this.remSleepSeconds = const Value.absent(),
+    this.lightSleepSeconds = const Value.absent(),
+    this.awakeSleepSeconds = const Value.absent(),
+    this.sleepScore = const Value.absent(),
+    this.sleepStart = const Value.absent(),
+    this.sleepEnd = const Value.absent(),
+    this.phasesJson = const Value.absent(),
+    this.nightCurvesJson = const Value.absent(),
+    this.avgOvernightHrv = const Value.absent(),
+    this.sleepNeedSeconds = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DeviceSleepNightsCompanion.insert({
+    required DateTime date,
+    required String source,
+    required int totalSleepSeconds,
+    required int deepSleepSeconds,
+    required int remSleepSeconds,
+    required int lightSleepSeconds,
+    required int awakeSleepSeconds,
+    this.sleepScore = const Value.absent(),
+    this.sleepStart = const Value.absent(),
+    this.sleepEnd = const Value.absent(),
+    this.phasesJson = const Value.absent(),
+    this.nightCurvesJson = const Value.absent(),
+    this.avgOvernightHrv = const Value.absent(),
+    this.sleepNeedSeconds = const Value.absent(),
+    this.kind = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : date = Value(date),
+       source = Value(source),
+       totalSleepSeconds = Value(totalSleepSeconds),
+       deepSleepSeconds = Value(deepSleepSeconds),
+       remSleepSeconds = Value(remSleepSeconds),
+       lightSleepSeconds = Value(lightSleepSeconds),
+       awakeSleepSeconds = Value(awakeSleepSeconds),
+       updatedAt = Value(updatedAt);
+  static Insertable<DeviceSleepNight> custom({
+    Expression<DateTime>? date,
+    Expression<String>? source,
+    Expression<int>? totalSleepSeconds,
+    Expression<int>? deepSleepSeconds,
+    Expression<int>? remSleepSeconds,
+    Expression<int>? lightSleepSeconds,
+    Expression<int>? awakeSleepSeconds,
+    Expression<double>? sleepScore,
+    Expression<DateTime>? sleepStart,
+    Expression<DateTime>? sleepEnd,
+    Expression<String>? phasesJson,
+    Expression<String>? nightCurvesJson,
+    Expression<double>? avgOvernightHrv,
+    Expression<int>? sleepNeedSeconds,
+    Expression<String>? kind,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (date != null) 'date': date,
+      if (source != null) 'source': source,
+      if (totalSleepSeconds != null) 'total_sleep_seconds': totalSleepSeconds,
+      if (deepSleepSeconds != null) 'deep_sleep_seconds': deepSleepSeconds,
+      if (remSleepSeconds != null) 'rem_sleep_seconds': remSleepSeconds,
+      if (lightSleepSeconds != null) 'light_sleep_seconds': lightSleepSeconds,
+      if (awakeSleepSeconds != null) 'awake_sleep_seconds': awakeSleepSeconds,
+      if (sleepScore != null) 'sleep_score': sleepScore,
+      if (sleepStart != null) 'sleep_start': sleepStart,
+      if (sleepEnd != null) 'sleep_end': sleepEnd,
+      if (phasesJson != null) 'phases_json': phasesJson,
+      if (nightCurvesJson != null) 'night_curves_json': nightCurvesJson,
+      if (avgOvernightHrv != null) 'avg_overnight_hrv': avgOvernightHrv,
+      if (sleepNeedSeconds != null) 'sleep_need_seconds': sleepNeedSeconds,
+      if (kind != null) 'kind': kind,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DeviceSleepNightsCompanion copyWith({
+    Value<DateTime>? date,
+    Value<String>? source,
+    Value<int>? totalSleepSeconds,
+    Value<int>? deepSleepSeconds,
+    Value<int>? remSleepSeconds,
+    Value<int>? lightSleepSeconds,
+    Value<int>? awakeSleepSeconds,
+    Value<double?>? sleepScore,
+    Value<DateTime?>? sleepStart,
+    Value<DateTime?>? sleepEnd,
+    Value<String?>? phasesJson,
+    Value<String?>? nightCurvesJson,
+    Value<double?>? avgOvernightHrv,
+    Value<int?>? sleepNeedSeconds,
+    Value<String>? kind,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return DeviceSleepNightsCompanion(
+      date: date ?? this.date,
+      source: source ?? this.source,
+      totalSleepSeconds: totalSleepSeconds ?? this.totalSleepSeconds,
+      deepSleepSeconds: deepSleepSeconds ?? this.deepSleepSeconds,
+      remSleepSeconds: remSleepSeconds ?? this.remSleepSeconds,
+      lightSleepSeconds: lightSleepSeconds ?? this.lightSleepSeconds,
+      awakeSleepSeconds: awakeSleepSeconds ?? this.awakeSleepSeconds,
+      sleepScore: sleepScore ?? this.sleepScore,
+      sleepStart: sleepStart ?? this.sleepStart,
+      sleepEnd: sleepEnd ?? this.sleepEnd,
+      phasesJson: phasesJson ?? this.phasesJson,
+      nightCurvesJson: nightCurvesJson ?? this.nightCurvesJson,
+      avgOvernightHrv: avgOvernightHrv ?? this.avgOvernightHrv,
+      sleepNeedSeconds: sleepNeedSeconds ?? this.sleepNeedSeconds,
+      kind: kind ?? this.kind,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (totalSleepSeconds.present) {
+      map['total_sleep_seconds'] = Variable<int>(totalSleepSeconds.value);
+    }
+    if (deepSleepSeconds.present) {
+      map['deep_sleep_seconds'] = Variable<int>(deepSleepSeconds.value);
+    }
+    if (remSleepSeconds.present) {
+      map['rem_sleep_seconds'] = Variable<int>(remSleepSeconds.value);
+    }
+    if (lightSleepSeconds.present) {
+      map['light_sleep_seconds'] = Variable<int>(lightSleepSeconds.value);
+    }
+    if (awakeSleepSeconds.present) {
+      map['awake_sleep_seconds'] = Variable<int>(awakeSleepSeconds.value);
+    }
+    if (sleepScore.present) {
+      map['sleep_score'] = Variable<double>(sleepScore.value);
+    }
+    if (sleepStart.present) {
+      map['sleep_start'] = Variable<DateTime>(sleepStart.value);
+    }
+    if (sleepEnd.present) {
+      map['sleep_end'] = Variable<DateTime>(sleepEnd.value);
+    }
+    if (phasesJson.present) {
+      map['phases_json'] = Variable<String>(phasesJson.value);
+    }
+    if (nightCurvesJson.present) {
+      map['night_curves_json'] = Variable<String>(nightCurvesJson.value);
+    }
+    if (avgOvernightHrv.present) {
+      map['avg_overnight_hrv'] = Variable<double>(avgOvernightHrv.value);
+    }
+    if (sleepNeedSeconds.present) {
+      map['sleep_need_seconds'] = Variable<int>(sleepNeedSeconds.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeviceSleepNightsCompanion(')
+          ..write('date: $date, ')
+          ..write('source: $source, ')
+          ..write('totalSleepSeconds: $totalSleepSeconds, ')
+          ..write('deepSleepSeconds: $deepSleepSeconds, ')
+          ..write('remSleepSeconds: $remSleepSeconds, ')
+          ..write('lightSleepSeconds: $lightSleepSeconds, ')
+          ..write('awakeSleepSeconds: $awakeSleepSeconds, ')
+          ..write('sleepScore: $sleepScore, ')
+          ..write('sleepStart: $sleepStart, ')
+          ..write('sleepEnd: $sleepEnd, ')
+          ..write('phasesJson: $phasesJson, ')
+          ..write('nightCurvesJson: $nightCurvesJson, ')
+          ..write('avgOvernightHrv: $avgOvernightHrv, ')
+          ..write('sleepNeedSeconds: $sleepNeedSeconds, ')
+          ..write('kind: $kind, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $WellnessRecordsTable extends WellnessRecords
     with TableInfo<$WellnessRecordsTable, WellnessRecord> {
   @override
@@ -54388,6 +55343,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $SleepRecordsTable sleepRecords = $SleepRecordsTable(this);
+  late final $DeviceSleepNightsTable deviceSleepNights =
+      $DeviceSleepNightsTable(this);
   late final $WellnessRecordsTable wellnessRecords = $WellnessRecordsTable(
     this,
   );
@@ -54532,6 +55489,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     hrvRecords,
     hrvNightSources,
     sleepRecords,
+    deviceSleepNights,
     wellnessRecords,
     renphoRecords,
     activityRecords,
@@ -56793,6 +57751,459 @@ typedef $$SleepRecordsTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $SleepRecordsTable, SleepRecord>,
       ),
       SleepRecord,
+      PrefetchHooks Function()
+    >;
+typedef $$DeviceSleepNightsTableCreateCompanionBuilder =
+    DeviceSleepNightsCompanion Function({
+      required DateTime date,
+      required String source,
+      required int totalSleepSeconds,
+      required int deepSleepSeconds,
+      required int remSleepSeconds,
+      required int lightSleepSeconds,
+      required int awakeSleepSeconds,
+      Value<double?> sleepScore,
+      Value<DateTime?> sleepStart,
+      Value<DateTime?> sleepEnd,
+      Value<String?> phasesJson,
+      Value<String?> nightCurvesJson,
+      Value<double?> avgOvernightHrv,
+      Value<int?> sleepNeedSeconds,
+      Value<String> kind,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$DeviceSleepNightsTableUpdateCompanionBuilder =
+    DeviceSleepNightsCompanion Function({
+      Value<DateTime> date,
+      Value<String> source,
+      Value<int> totalSleepSeconds,
+      Value<int> deepSleepSeconds,
+      Value<int> remSleepSeconds,
+      Value<int> lightSleepSeconds,
+      Value<int> awakeSleepSeconds,
+      Value<double?> sleepScore,
+      Value<DateTime?> sleepStart,
+      Value<DateTime?> sleepEnd,
+      Value<String?> phasesJson,
+      Value<String?> nightCurvesJson,
+      Value<double?> avgOvernightHrv,
+      Value<int?> sleepNeedSeconds,
+      Value<String> kind,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$DeviceSleepNightsTableFilterComposer
+    extends Composer<_$AppDatabase, $DeviceSleepNightsTable> {
+  $$DeviceSleepNightsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalSleepSeconds => $composableBuilder(
+    column: $table.totalSleepSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deepSleepSeconds => $composableBuilder(
+    column: $table.deepSleepSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get remSleepSeconds => $composableBuilder(
+    column: $table.remSleepSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lightSleepSeconds => $composableBuilder(
+    column: $table.lightSleepSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get awakeSleepSeconds => $composableBuilder(
+    column: $table.awakeSleepSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sleepScore => $composableBuilder(
+    column: $table.sleepScore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get sleepStart => $composableBuilder(
+    column: $table.sleepStart,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get sleepEnd => $composableBuilder(
+    column: $table.sleepEnd,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phasesJson => $composableBuilder(
+    column: $table.phasesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nightCurvesJson => $composableBuilder(
+    column: $table.nightCurvesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get avgOvernightHrv => $composableBuilder(
+    column: $table.avgOvernightHrv,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sleepNeedSeconds => $composableBuilder(
+    column: $table.sleepNeedSeconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DeviceSleepNightsTableOrderingComposer
+    extends Composer<_$AppDatabase, $DeviceSleepNightsTable> {
+  $$DeviceSleepNightsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalSleepSeconds => $composableBuilder(
+    column: $table.totalSleepSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deepSleepSeconds => $composableBuilder(
+    column: $table.deepSleepSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get remSleepSeconds => $composableBuilder(
+    column: $table.remSleepSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lightSleepSeconds => $composableBuilder(
+    column: $table.lightSleepSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get awakeSleepSeconds => $composableBuilder(
+    column: $table.awakeSleepSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sleepScore => $composableBuilder(
+    column: $table.sleepScore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get sleepStart => $composableBuilder(
+    column: $table.sleepStart,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get sleepEnd => $composableBuilder(
+    column: $table.sleepEnd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get phasesJson => $composableBuilder(
+    column: $table.phasesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nightCurvesJson => $composableBuilder(
+    column: $table.nightCurvesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get avgOvernightHrv => $composableBuilder(
+    column: $table.avgOvernightHrv,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sleepNeedSeconds => $composableBuilder(
+    column: $table.sleepNeedSeconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DeviceSleepNightsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DeviceSleepNightsTable> {
+  $$DeviceSleepNightsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<int> get totalSleepSeconds => $composableBuilder(
+    column: $table.totalSleepSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get deepSleepSeconds => $composableBuilder(
+    column: $table.deepSleepSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get remSleepSeconds => $composableBuilder(
+    column: $table.remSleepSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lightSleepSeconds => $composableBuilder(
+    column: $table.lightSleepSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get awakeSleepSeconds => $composableBuilder(
+    column: $table.awakeSleepSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get sleepScore => $composableBuilder(
+    column: $table.sleepScore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get sleepStart => $composableBuilder(
+    column: $table.sleepStart,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get sleepEnd =>
+      $composableBuilder(column: $table.sleepEnd, builder: (column) => column);
+
+  GeneratedColumn<String> get phasesJson => $composableBuilder(
+    column: $table.phasesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nightCurvesJson => $composableBuilder(
+    column: $table.nightCurvesJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get avgOvernightHrv => $composableBuilder(
+    column: $table.avgOvernightHrv,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sleepNeedSeconds => $composableBuilder(
+    column: $table.sleepNeedSeconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$DeviceSleepNightsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DeviceSleepNightsTable,
+          DeviceSleepNight,
+          $$DeviceSleepNightsTableFilterComposer,
+          $$DeviceSleepNightsTableOrderingComposer,
+          $$DeviceSleepNightsTableAnnotationComposer,
+          $$DeviceSleepNightsTableCreateCompanionBuilder,
+          $$DeviceSleepNightsTableUpdateCompanionBuilder,
+          (
+            DeviceSleepNight,
+            BaseReferences<
+              _$AppDatabase,
+              $DeviceSleepNightsTable,
+              DeviceSleepNight
+            >,
+          ),
+          DeviceSleepNight,
+          PrefetchHooks Function()
+        > {
+  $$DeviceSleepNightsTableTableManager(
+    _$AppDatabase db,
+    $DeviceSleepNightsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DeviceSleepNightsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DeviceSleepNightsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DeviceSleepNightsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> date = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<int> totalSleepSeconds = const Value.absent(),
+                Value<int> deepSleepSeconds = const Value.absent(),
+                Value<int> remSleepSeconds = const Value.absent(),
+                Value<int> lightSleepSeconds = const Value.absent(),
+                Value<int> awakeSleepSeconds = const Value.absent(),
+                Value<double?> sleepScore = const Value.absent(),
+                Value<DateTime?> sleepStart = const Value.absent(),
+                Value<DateTime?> sleepEnd = const Value.absent(),
+                Value<String?> phasesJson = const Value.absent(),
+                Value<String?> nightCurvesJson = const Value.absent(),
+                Value<double?> avgOvernightHrv = const Value.absent(),
+                Value<int?> sleepNeedSeconds = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeviceSleepNightsCompanion(
+                date: date,
+                source: source,
+                totalSleepSeconds: totalSleepSeconds,
+                deepSleepSeconds: deepSleepSeconds,
+                remSleepSeconds: remSleepSeconds,
+                lightSleepSeconds: lightSleepSeconds,
+                awakeSleepSeconds: awakeSleepSeconds,
+                sleepScore: sleepScore,
+                sleepStart: sleepStart,
+                sleepEnd: sleepEnd,
+                phasesJson: phasesJson,
+                nightCurvesJson: nightCurvesJson,
+                avgOvernightHrv: avgOvernightHrv,
+                sleepNeedSeconds: sleepNeedSeconds,
+                kind: kind,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required DateTime date,
+                required String source,
+                required int totalSleepSeconds,
+                required int deepSleepSeconds,
+                required int remSleepSeconds,
+                required int lightSleepSeconds,
+                required int awakeSleepSeconds,
+                Value<double?> sleepScore = const Value.absent(),
+                Value<DateTime?> sleepStart = const Value.absent(),
+                Value<DateTime?> sleepEnd = const Value.absent(),
+                Value<String?> phasesJson = const Value.absent(),
+                Value<String?> nightCurvesJson = const Value.absent(),
+                Value<double?> avgOvernightHrv = const Value.absent(),
+                Value<int?> sleepNeedSeconds = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DeviceSleepNightsCompanion.insert(
+                date: date,
+                source: source,
+                totalSleepSeconds: totalSleepSeconds,
+                deepSleepSeconds: deepSleepSeconds,
+                remSleepSeconds: remSleepSeconds,
+                lightSleepSeconds: lightSleepSeconds,
+                awakeSleepSeconds: awakeSleepSeconds,
+                sleepScore: sleepScore,
+                sleepStart: sleepStart,
+                sleepEnd: sleepEnd,
+                phasesJson: phasesJson,
+                nightCurvesJson: nightCurvesJson,
+                avgOvernightHrv: avgOvernightHrv,
+                sleepNeedSeconds: sleepNeedSeconds,
+                kind: kind,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DeviceSleepNightsTable, DeviceSleepNight>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DeviceSleepNightsTable,
+                    DeviceSleepNight
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DeviceSleepNightsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DeviceSleepNightsTable,
+      DeviceSleepNight,
+      $$DeviceSleepNightsTableFilterComposer,
+      $$DeviceSleepNightsTableOrderingComposer,
+      $$DeviceSleepNightsTableAnnotationComposer,
+      $$DeviceSleepNightsTableCreateCompanionBuilder,
+      $$DeviceSleepNightsTableUpdateCompanionBuilder,
+      (
+        DeviceSleepNight,
+        BaseReferences<
+          _$AppDatabase,
+          $DeviceSleepNightsTable,
+          DeviceSleepNight
+        >,
+      ),
+      DeviceSleepNight,
       PrefetchHooks Function()
     >;
 typedef $$WellnessRecordsTableCreateCompanionBuilder =
@@ -81476,6 +82887,8 @@ class $AppDatabaseManager {
       $$HrvNightSourcesTableTableManager(_db, _db.hrvNightSources);
   $$SleepRecordsTableTableManager get sleepRecords =>
       $$SleepRecordsTableTableManager(_db, _db.sleepRecords);
+  $$DeviceSleepNightsTableTableManager get deviceSleepNights =>
+      $$DeviceSleepNightsTableTableManager(_db, _db.deviceSleepNights);
   $$WellnessRecordsTableTableManager get wellnessRecords =>
       $$WellnessRecordsTableTableManager(_db, _db.wellnessRecords);
   $$RenphoRecordsTableTableManager get renphoRecords =>

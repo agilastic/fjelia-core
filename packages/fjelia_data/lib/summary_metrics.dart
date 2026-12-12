@@ -286,7 +286,13 @@ extension SummaryMetricPersistence on AppDatabase {
     for (final day in days) {
       await deriveHrvNight(day);
     }
-    return days.length;
+    final sleepDays = {
+      for (final r in await select(deviceSleepNights).get()) r.date,
+    };
+    for (final day in sleepDays) {
+      await deriveSleepNight(day);
+    }
+    return {...days, ...sleepDays}.length;
   }
 
   /// The night columns of [HrvRecords], each from the same device.
@@ -372,6 +378,130 @@ extension SummaryMetricPersistence on AppDatabase {
     });
   }
 
+  /// [source]'s own sleep night from [entry], kept whole: its stages,
+  /// window, timeline and curves replace the device's earlier ones for the
+  /// day. No other device's night is touched.
+  Future<void> saveDeviceSleep(SleepRecordsCompanion entry, String source) {
+    Value<T?> whole<T>(Value<T?> v) => Value(v.present ? v.value : null);
+    Value<T> kept<T>(Value<T> v) => v.present ? v : const Value.absent();
+    int seconds(Value<int> v) => v.present ? v.value : 0;
+    return into(deviceSleepNights).insertOnConflictUpdate(
+      DeviceSleepNightsCompanion.insert(
+        date: AppDatabase._dayStart(entry.date.value),
+        source: source,
+        totalSleepSeconds: entry.totalSleepSeconds.value,
+        deepSleepSeconds: seconds(entry.deepSleepSeconds),
+        remSleepSeconds: seconds(entry.remSleepSeconds),
+        lightSleepSeconds: seconds(entry.lightSleepSeconds),
+        awakeSleepSeconds: seconds(entry.awakeSleepSeconds),
+        sleepStart: whole(entry.sleepStart),
+        sleepEnd: whole(entry.sleepEnd),
+        phasesJson: whole(entry.phasesJson),
+        nightCurvesJson: whole(entry.nightCurvesJson),
+        sleepScore: kept(entry.sleepScore),
+        avgOvernightHrv: kept(entry.avgOvernightHrv),
+        sleepNeedSeconds: kept(entry.sleepNeedSeconds),
+        kind: Value(providerDerives(source) ? 'derived' : 'measured'),
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  /// Set [date]'s sleep from the devices' own nights: the stages, window,
+  /// timeline and curves whole from the highest-ranked device with a night;
+  /// the score, overnight HRV and sleep need each from the highest-ranked
+  /// device that has one. A day without any device night is left as it is.
+  Future<void> deriveSleepNight(DateTime date) async {
+    final day = AppDatabase._dayStart(date);
+    final rows = await (select(
+      deviceSleepNights,
+    )..where((t) => t.date.equals(day))).get();
+    final nights = [
+      for (final r in rows)
+        if (r.totalSleepSeconds > 0) r,
+    ];
+    if (nights.isEmpty) return;
+    final order = [
+      for (final s in await _metricPriorityReader(SourceGroup.sleep))
+        canonicalProviderKey(s),
+    ];
+    int rank(DeviceSleepNight r) {
+      final i = order.indexOf(canonicalProviderKey(r.source));
+      return i < 0 ? order.length : i;
+    }
+
+    nights.sort((a, b) => rank(a).compareTo(rank(b)));
+    final w = nights.first;
+    T? first<T>(T? Function(DeviceSleepNight) of) =>
+        nights.map(of).where((v) => v != null).firstOrNull;
+    DeviceSleepNight? firstWith(Object? Function(DeviceSleepNight) of) =>
+        nights.where((r) => of(r) != null).firstOrNull;
+    final picks = <String, DeviceSleepNight?>{
+      for (final c in _nightColumns) c: w,
+      'sleep_score': firstWith((r) => r.sleepScore),
+      'avg_overnight_hrv': firstWith((r) => r.avgOvernightHrv),
+      'sleep_need_seconds': firstWith((r) => r.sleepNeedSeconds),
+    };
+    final from = day.millisecondsSinceEpoch ~/ 1000;
+    await transaction(() async {
+      final origins = await getMetricOrigins('sleep_records', day);
+      final row = SleepRecordsCompanion(
+        totalSleepSeconds: Value(w.totalSleepSeconds),
+        deepSleepSeconds: Value(w.deepSleepSeconds),
+        remSleepSeconds: Value(w.remSleepSeconds),
+        lightSleepSeconds: Value(w.lightSleepSeconds),
+        awakeSleepSeconds: Value(w.awakeSleepSeconds),
+        sleepStart: Value(w.sleepStart),
+        sleepEnd: Value(w.sleepEnd),
+        phasesJson: Value(w.phasesJson),
+        nightCurvesJson: Value(w.nightCurvesJson),
+        sleepScore: origins['sleep_score']?.source == 'manual'
+            ? const Value.absent()
+            : Value.absentIfNull(first((r) => r.sleepScore)),
+        avgOvernightHrv: Value.absentIfNull(first((r) => r.avgOvernightHrv)),
+        sleepNeedSeconds: Value.absentIfNull(first((r) => r.sleepNeedSeconds)),
+      );
+      final updated =
+          await (update(sleepRecords)..where(
+                (t) =>
+                    t.date.isBiggerOrEqualValue(day) &
+                    t.date.isSmallerThanValue(
+                      DateTime(day.year, day.month, day.day + 1),
+                    ),
+              ))
+              .write(row);
+      if (updated == 0) {
+        await into(sleepRecords).insert(row.copyWith(date: Value(day)));
+      }
+      for (final e in picks.entries) {
+        final r = e.value;
+        if (r == null) continue;
+        if (e.key == 'sleep_score' &&
+            origins['sleep_score']?.source == 'manual') {
+          continue;
+        }
+        await into(summaryMetricOrigins).insertOnConflictUpdate(
+          SummaryMetricOriginsCompanion.insert(
+            summaryTable: 'sleep_records',
+            date: day,
+            metric: e.key,
+            source: r.source,
+            quality: r.kind == 'derived' ? 'derived' : 'observed',
+            updatedAt: DateTime.now(),
+          ),
+        );
+      }
+      final sources = {
+        for (final o in (await getMetricOrigins('sleep_records', day)).values)
+          o.source,
+      };
+      await customStatement(
+        'UPDATE sleep_records SET source = ? WHERE date >= ? AND date < ?',
+        [sources.length == 1 ? sources.single : 'mixed', from, from + 86400],
+      );
+    });
+  }
+
   /// A night's HRV or resting heart rate that wins the summary though its
   /// device has no night for it any more (it was removed, e.g. a stretch of
   /// stillness found not to be a night): the value goes, and the next-ranked
@@ -434,8 +564,12 @@ extension SummaryMetricPersistence on AppDatabase {
   /// [source] to remove.
   Future<bool> clearSleepNightFrom(DateTime date, String source) async {
     final day = AppDatabase._dayStart(date);
+    // The device's own night goes; the next device's night, if any, shows.
+    final own = await (delete(
+      deviceSleepNights,
+    )..where((t) => t.date.equals(day) & t.source.equals(source))).go();
     final origins = await getMetricOrigins('sleep_records', day);
-    if (origins['total_sleep_seconds']?.source != source) return false;
+    if (origins['total_sleep_seconds']?.source != source) return own > 0;
     final from = day.millisecondsSinceEpoch ~/ 1000;
     await transaction(() async {
       await customStatement(
@@ -472,6 +606,7 @@ extension SummaryMetricPersistence on AppDatabase {
         );
       }
     });
+    await deriveSleepNight(day);
     return true;
   }
 
