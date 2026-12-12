@@ -299,21 +299,17 @@ extension SummaryMetricPersistence on AppDatabase {
     'skin_temp_delta',
   ];
 
-  /// Set [date]'s night values from one device: the highest-ranked one with a
-  /// night (an HRV or a resting heart rate) that day. A value that device
-  /// does not measure stays empty; nothing is borrowed from another device.
-  /// A value entered by hand stays. A day without any device night is left
-  /// as it is.
+  /// Set each of [date]'s night values from the highest-ranked device that
+  /// has that value for the day: SpO2 from the first device with an SpO2,
+  /// HRV from the first with an HRV, and so on. A value no device has that
+  /// day stays as it is (empty, or from a source without device nights), and
+  /// a value entered by hand stays.
   Future<void> deriveHrvNight(DateTime date) async {
     final day = AppDatabase._dayStart(date);
     final rows = await (select(
       hrvNightSources,
     )..where((t) => t.date.equals(day))).get();
-    final nights = [
-      for (final r in rows)
-        if (r.rmssd != null || r.restingHr != null) r,
-    ];
-    if (nights.isEmpty) return;
+    if (rows.isEmpty) return;
     final order = [
       for (final s in await _metricPriorityReader(SourceGroup.sleep))
         canonicalProviderKey(s),
@@ -323,15 +319,14 @@ extension SummaryMetricPersistence on AppDatabase {
       return i < 0 ? order.length : i;
     }
 
-    nights.sort((a, b) => rank(a).compareTo(rank(b)));
-    final w = nights.first;
-    final values = <String, Object?>{
-      'hrv_last_night': w.rmssd,
-      'resting_heart_rate': w.restingHr?.round(),
-      'spo2': w.spo2,
-      'respiration_rate': w.respirationRate,
-      'stress_level': w.stressLevel,
-      'skin_temp_delta': w.skinTempDelta,
+    rows.sort((a, b) => rank(a).compareTo(rank(b)));
+    Object? valueOf(HrvNightSource r, String column) => switch (column) {
+      'hrv_last_night' => r.rmssd,
+      'resting_heart_rate' => r.restingHr?.round(),
+      'spo2' => r.spo2,
+      'respiration_rate' => r.respirationRate,
+      'stress_level' => r.stressLevel,
+      _ => r.skinTempDelta,
     };
     final from = day.millisecondsSinceEpoch ~/ 1000;
     await transaction(() async {
@@ -345,48 +340,35 @@ extension SummaryMetricPersistence on AppDatabase {
       }
       for (final column in hrvNightColumns) {
         if (origins[column]?.source == 'manual') continue;
-        final value = values[column];
+        final winner = rows
+            .where((r) => valueOf(r, column) != null)
+            .firstOrNull;
+        if (winner == null) continue;
         await customStatement(
           'UPDATE hrv_records SET "$column" = ? WHERE date >= ? AND date < ?',
-          [value, from, from + 86400],
+          [valueOf(winner, column), from, from + 86400],
         );
-        if (value == null) {
-          await (delete(summaryMetricOrigins)..where(
-                (t) =>
-                    t.summaryTable.equals('hrv_records') &
-                    t.date.equals(day) &
-                    t.metric.equals(column),
-              ))
-              .go();
-        } else {
-          await into(summaryMetricOrigins).insertOnConflictUpdate(
-            SummaryMetricOriginsCompanion.insert(
-              summaryTable: 'hrv_records',
-              date: day,
-              metric: column,
-              source: w.source,
-              quality: w.kind == 'derived' ? 'derived' : 'observed',
-              updatedAt: DateTime.now(),
-            ),
-          );
-        }
+        await into(summaryMetricOrigins).insertOnConflictUpdate(
+          SummaryMetricOriginsCompanion.insert(
+            summaryTable: 'hrv_records',
+            date: day,
+            metric: column,
+            source: winner.source,
+            quality: winner.kind == 'derived' ? 'derived' : 'observed',
+            updatedAt: DateTime.now(),
+          ),
+        );
       }
       final sources = {
         for (final o in (await getMetricOrigins('hrv_records', day)).values)
           o.source,
       };
-      await customStatement(
-        'UPDATE hrv_records SET source = ? WHERE date >= ? AND date < ?',
-        [
-          sources.isEmpty
-              ? w.source
-              : sources.length == 1
-              ? sources.single
-              : 'mixed',
-          from,
-          from + 86400,
-        ],
-      );
+      if (sources.isNotEmpty) {
+        await customStatement(
+          'UPDATE hrv_records SET source = ? WHERE date >= ? AND date < ?',
+          [sources.length == 1 ? sources.single : 'mixed', from, from + 86400],
+        );
+      }
     });
   }
 
@@ -400,13 +382,17 @@ extension SummaryMetricPersistence on AppDatabase {
       for (final r in rows) ...[
         if (r.rmssd != null) (r.date, r.source, 'hrv_last_night'),
         if (r.restingHr != null) (r.date, r.source, 'resting_heart_rate'),
+        if (r.spo2 != null) (r.date, r.source, 'spo2'),
+        if (r.respirationRate != null) (r.date, r.source, 'respiration_rate'),
+        if (r.stressLevel != null) (r.date, r.source, 'stress_level'),
+        if (r.skinTempDelta != null) (r.date, r.source, 'skin_temp_delta'),
       ],
     };
     final origins =
         await (select(summaryMetricOrigins)..where(
               (t) =>
                   t.summaryTable.equals('hrv_records') &
-                  t.metric.isIn(const ['hrv_last_night', 'resting_heart_rate']),
+                  t.metric.isIn(hrvNightColumns),
             ))
             .get();
     for (final o in origins) {

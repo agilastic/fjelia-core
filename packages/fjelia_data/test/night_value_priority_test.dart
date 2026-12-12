@@ -3,9 +3,8 @@ import 'package:drift/native.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:test/test.dart';
 
-/// A day's night values come whole from the highest-ranked device with a
-/// night: never put together from several devices, whatever the order in
-/// which they were written.
+/// Each of a day's night values comes from the highest-ranked device that has
+/// it that day, whatever the order in which the devices were written.
 void main() {
   final day = DateTime(2026, 12, 12);
   var order = <String>[];
@@ -49,9 +48,8 @@ void main() {
 
   void expectStrap(HrvRecord r) {
     expect([r.hrvLastNight, r.restingHeartRate, r.skinTempDelta], [60, 45, .4]);
-    expect(r.spo2, isNull, reason: 'the strap does not measure it');
-    expect(r.respirationRate, isNull);
-    expect(r.stressLevel, isNull);
+    // The strap has none: the next device that has them, Garmin.
+    expect([r.spo2, r.respirationRate, r.stressLevel], [97, 13.6, 21]);
   }
 
   void expectGarmin(HrvRecord r) {
@@ -64,7 +62,7 @@ void main() {
 
   for (final garminFirst in [true, false]) {
     final written = garminFirst ? 'Garmin first' : 'the strap first';
-    test('the strap leads: its whole night shows ($written)', () async {
+    test('the strap leads: its values show ($written)', () async {
       order = ['whoop', 'garmin_api', 'fjelia_ecg'];
       if (garminFirst) {
         await garmin();
@@ -79,10 +77,10 @@ void main() {
       final origins = await db.getMetricOrigins('hrv_records', day);
       expect(origins['hrv_last_night']?.source, 'whoop');
       expect(origins['skin_temp_delta']?.source, 'whoop');
-      expect(origins.containsKey('spo2'), isFalse);
+      expect(origins['spo2']?.source, 'garmin_api');
     });
 
-    test('Garmin leads: its whole night shows ($written)', () async {
+    test('Garmin leads: its values show ($written)', () async {
       order = ['garmin_api', 'whoop', 'fjelia_ecg'];
       if (garminFirst) {
         await garmin();
@@ -95,7 +93,7 @@ void main() {
     });
   }
 
-  test('a change of order switches the whole night, each way', () async {
+  test('a change of order switches every value, each way', () async {
     order = ['garmin_api', 'whoop', 'fjelia_ecg'];
     await garmin();
     await strap();
@@ -110,8 +108,8 @@ void main() {
     await db.reapplyHrvNightPriority();
     final r = (await db.getHrvForDate(day))!;
     expect([r.hrvLastNight, r.restingHeartRate], [36, 47]);
-    expect(r.spo2, isNull);
-    expect(r.skinTempDelta, isNull);
+    expect(r.skinTempDelta, .4, reason: 'the H10 has none; the strap next');
+    expect(r.spo2, 97, reason: 'neither has one; Garmin third');
 
     order = ['garmin_api', 'whoop', 'fjelia_ecg'];
     await db.reapplyHrvNightPriority();
@@ -125,6 +123,25 @@ void main() {
     await garmin();
     await strap();
     expectStrap((await db.getHrvForDate(day))!);
+  });
+
+  test('the fourth device shows a value the first three lack', () async {
+    order = ['whoop', 'fjelia_ecg', 'hilo_ble', 'garmin_api'];
+    await strap();
+    await h10();
+    await db.saveDeviceNight(day, 'hilo_ble', {'hrv_last_night': 34});
+    await garmin();
+    final r = (await db.getHrvForDate(day))!;
+    expect(r.hrvLastNight, 60, reason: 'the strap leads and has one');
+    expect(r.spo2, 97);
+    final origins = await db.getMetricOrigins('hrv_records', day);
+    expect(origins['spo2']?.source, 'garmin_api');
+    expect(origins['hrv_last_night']?.source, 'whoop');
+
+    // Without Garmin's night there is no SpO2 that day: empty.
+    await db.deleteHrvNightSource(day, 'garmin_api');
+    await db.reapplyHrvNightPriority();
+    expect((await db.getHrvForDate(day))!.spo2, isNull);
   });
 
   test('a value entered by hand stays, also when the order changes', () async {
