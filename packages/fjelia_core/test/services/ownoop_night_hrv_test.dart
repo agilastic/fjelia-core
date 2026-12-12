@@ -176,4 +176,65 @@ void main() {
       expect(under, isEmpty);
     });
   });
+
+  group('a strap with no sleep state (the 4.0)', () {
+    List<OwnoopSensorRecord> still(DateTime from, int seconds, int hr) => [
+      for (var i = 0; i < seconds; i++)
+        OwnoopSensorRecord(
+          timestamp: from.add(Duration(seconds: i)),
+          heartRate: hr,
+          rrMs: [i.isEven ? 1000 : 1040],
+        ),
+    ];
+    final now = bed.add(const Duration(hours: 12));
+
+    test('has no night without a window of its own', () {
+      expect(ownoopNights(still(bed, 4 * 3600, 52), now: now), isEmpty);
+    });
+
+    test('has its nights where the movement says it slept', () {
+      final end = bed.add(const Duration(hours: 4));
+      final nights = ownoopNights(
+        still(bed, 4 * 3600 + 1, 52),
+        now: now,
+        windows: [(bed, end)],
+      );
+      expect(nights, hasLength(1));
+      expect(nights.single.start, bed);
+      expect(nights.single.end, end);
+      expect(nights.single.restingHr, 52);
+      expect(nights.single.hrv?.rmssd, closeTo(40, 1));
+      // No skin temperature: that is the 5's own sleep-state strap.
+      expect(nights.single.skinTempC, isNull);
+    });
+
+    test('a window shorter than a night is no night', () {
+      expect(
+        ownoopNights(
+          still(bed, 3600, 52),
+          now: now,
+          windows: [(bed, bed.add(const Duration(minutes: 40)))],
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a strap that has a sleep state ignores the windows', () {
+      final records = [
+        for (var i = 0; i < 4 * 3600; i++)
+          OwnoopSensorRecord(
+            timestamp: bed.add(Duration(seconds: i)),
+            heartRate: 50,
+            rrMs: const [1000],
+            sleepState: 1,
+          ),
+      ];
+      final nights = ownoopNights(
+        records,
+        now: now,
+        windows: [(bed.subtract(const Duration(hours: 5)), bed)],
+      );
+      expect(nights.single.start, bed);
+    });
+  });
 }

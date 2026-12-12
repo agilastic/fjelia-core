@@ -164,6 +164,25 @@ void main() {
       expect(s.start.toLocal().day, 10);
     });
 
+    test('a night that starts after midnight is dated by that same day', () {
+      final late = DateTime(2026, 12, 11, 0, 30);
+      final sleeps = ownoopSleep(
+        night(late),
+        now: late.add(const Duration(hours: 10)),
+      );
+      expect(sleeps, hasLength(1));
+      expect(sleeps.single.data.date, DateTime(2026, 12, 11));
+    });
+
+    test('a night that starts just before midnight ends on the next day', () {
+      final late = DateTime(2026, 12, 10, 23, 59);
+      final sleeps = ownoopSleep(
+        night(late),
+        now: late.add(const Duration(hours: 10)),
+      );
+      expect(sleeps.single.data.date, DateTime(2026, 12, 11));
+    });
+
     test('a strap worn day and night gives every night in the record', () {
       final first = night(bedLocal); // the night of the 10th to the 11th
       final dayStart = first.last.timestamp.add(const Duration(seconds: 1));
@@ -212,6 +231,28 @@ void main() {
         isEmpty,
       );
     });
+
+    test(
+      'a strap with no sleep state (the 4.0) is staged from its movement',
+      () {
+        final noState = [
+          for (final r in night(bedLocal))
+            OwnoopSensorRecord(
+              timestamp: r.timestamp,
+              heartRate: r.heartRate,
+              rrMs: r.rrMs,
+              gravity: r.gravity,
+            ),
+        ];
+        final sleeps = ownoopSleep(
+          noState,
+          now: bedLocal.add(const Duration(hours: 10)),
+        );
+        expect(sleeps, hasLength(1));
+        expect(sleeps.single.data.totalSleep.inHours, greaterThanOrEqualTo(3));
+        expect(sleeps.single.data.date, DateTime(2026, 12, 11));
+      },
+    );
 
     test('a night is final once the wrist moves again after it', () {
       final records = night(bedLocal);

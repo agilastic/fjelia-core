@@ -49,31 +49,43 @@ const ownoopMinNight = Duration(hours: 3);
 
 /// The nights in [records] (any order), from the strap's sleep state, with
 /// the HRV of each; only nights that are over by [now] and last at least
-/// [minNight]. Of several on one day the longest is the night. Nothing is
+/// [minNight]. Of several on one day the longest is the night. A strap with
+/// no sleep state (the 4.0) has no nights of its own: the in-bed [windows]
+/// found from its movement stand in. Nothing is
 /// invented: a night without usable stretches has no HRV.
 List<OwnoopNight> ownoopNights(
   Iterable<OwnoopSensorRecord> records, {
   required DateTime now,
   Duration minNight = ownoopMinNight,
+  Iterable<(DateTime, DateTime)> windows = const [],
 }) {
   final sorted = records.toList()
     ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-  if (!sorted.any((r) => (r.sleepState ?? 0) != 0)) return const [];
+  if (sorted.isEmpty) return const [];
+  final hasState = sorted.any((r) => r.sleepState != null);
+  if (!hasState && windows.isEmpty) return const [];
+  if (hasState && !sorted.any((r) => (r.sleepState ?? 0) != 0)) {
+    return const [];
+  }
 
   // Each night spans its first to last asleep second; the records between,
   // asleep or briefly awake, give its beats.
   final spans = <(DateTime, DateTime)>[];
-  DateTime? start, end;
-  for (final r in sorted) {
-    if ((r.sleepState ?? 0) == 0) continue;
-    if (end != null && r.timestamp.difference(end) > ownoopNightGap) {
-      spans.add((start!, end));
-      start = null;
+  if (hasState) {
+    DateTime? start, end;
+    for (final r in sorted) {
+      if ((r.sleepState ?? 0) == 0) continue;
+      if (end != null && r.timestamp.difference(end) > ownoopNightGap) {
+        spans.add((start!, end));
+        start = null;
+      }
+      start ??= r.timestamp;
+      end = r.timestamp;
     }
-    start ??= r.timestamp;
-    end = r.timestamp;
+    spans.add((start!, end!));
+  } else {
+    spans.addAll(windows);
   }
-  spans.add((start!, end!));
 
   // Only long spells are nights, and a day has one: the longest.
   final longest = <DateTime, (DateTime, DateTime)>{};
