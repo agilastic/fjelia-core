@@ -9,6 +9,7 @@ class DataProvider {
     required this.key,
     required this.name,
     required this.color,
+    required this.darkColor,
     this.aliases = const [],
     this.listName,
     this.derived = false,
@@ -20,8 +21,11 @@ class DataProvider {
   /// The name under a value: "Garmin".
   final String name;
 
-  /// The line colour, as 0xAARRGGBB.
-  final int color;
+  /// The line colour on a light surface, as 0xAARRGGBB, and on a dark one.
+  /// The devices that share a chart (the strap, Garmin, the H10, Hilo) get
+  /// hues that stay apart for colour-blind eyes too (OKLab, all pairs, both
+  /// surfaces, checked with the data-viz palette validator).
+  final int color, darkColor;
 
   /// Other keys the same provider has been stored under.
   final List<String> aliases;
@@ -40,21 +44,24 @@ const dataProviders = <DataProvider>[
   DataProvider(
     key: 'ownoop',
     name: 'Ownoop',
-    color: 0xFF7BE0B0,
+    color: 0xFF008300,
+    darkColor: 0xFF008300,
     aliases: ['whoop', 'noop'],
     derived: true,
   ),
   DataProvider(
     key: 'garmin',
     name: 'Garmin',
-    color: 0xFF4FA8FF,
+    color: 0xFF2A78D6,
+    darkColor: 0xFF3987E5,
     aliases: ['garmin_api'],
     listName: 'Garmin (API)',
   ),
   DataProvider(
     key: 'polar_h10',
     name: 'Polar H10',
-    color: 0xFF00D4A0,
+    color: 0xFFE87BA4,
+    darkColor: 0xFFD55181,
     aliases: ['fjelia_ecg'],
     listName: 'Fjelia · H10',
     derived: true,
@@ -62,45 +69,81 @@ const dataProviders = <DataProvider>[
   DataProvider(
     key: 'hilo',
     name: 'Hilo / Aktiia',
-    color: 0xFFF26DB8,
+    color: 0xFFEDA100,
+    darkColor: 0xFFC98500,
     aliases: ['aktiia'],
     listName: 'Hilo',
   ),
   DataProvider(
     key: 'hilo_ble',
     name: 'Hilo / Aktiia',
-    color: 0xFFF26DB8,
+    color: 0xFFEDA100,
+    darkColor: 0xFFC98500,
     listName: 'Hilo BLE',
     derived: true,
   ),
-  DataProvider(key: 'coros', name: 'COROS', color: 0xFFFFB13D),
-  DataProvider(key: 'polar', name: 'Polar', color: 0xFFFF5A7A),
-  DataProvider(key: 'suunto', name: 'Suunto', color: 0xFF9D7BFF),
-  DataProvider(key: 'mywhoosh', name: 'MyWhoosh', color: 0xFFE8E8E8),
+  DataProvider(
+    key: 'coros',
+    name: 'COROS',
+    color: 0xFFEB6834,
+    darkColor: 0xFFD95926,
+  ),
+  DataProvider(
+    key: 'polar',
+    name: 'Polar',
+    color: 0xFF6250D6,
+    darkColor: 0xFF9085E9,
+  ),
+  DataProvider(
+    key: 'suunto',
+    name: 'Suunto',
+    color: 0xFF1BAF7A,
+    darkColor: 0xFF199E70,
+  ),
+  DataProvider(
+    key: 'mywhoosh',
+    name: 'MyWhoosh',
+    color: 0xFFEB6834,
+    darkColor: 0xFFD95926,
+  ),
   DataProvider(
     key: 'renpho',
     name: 'Renpho',
-    color: 0xFF3EE0FF,
+    color: 0xFF1BAF7A,
+    darkColor: 0xFF199E70,
     listName: 'Renpho Waage',
   ),
-  DataProvider(key: 'omron', name: 'Omron', color: 0xFF2F7DE1),
+  DataProvider(
+    key: 'omron',
+    name: 'Omron',
+    color: 0xFF6250D6,
+    darkColor: 0xFF9085E9,
+  ),
   DataProvider(
     key: 'ble_bp_monitor',
     name: 'BP monitor',
-    color: 0xFF8FB8FF,
+    color: 0xFFE34948,
+    darkColor: 0xFFE66767,
     listName: 'Bluetooth BP monitor',
   ),
-  DataProvider(key: 'manual', name: 'Manual', color: 0xFFB0B0B0),
+  DataProvider(
+    key: 'manual',
+    name: 'Manual',
+    color: 0xFF6B6B6B,
+    darkColor: 0xFFA0A0A0,
+  ),
   DataProvider(
     key: 'apple_health',
     name: 'Apple Health',
-    color: 0xFFFF8A4D,
+    color: 0xFFE34948,
+    darkColor: 0xFFE66767,
     aliases: ['health_connect'],
   ),
 ];
 
-/// The colour of a provider without an entry.
-const unknownProviderColor = 0xFFC6FF4D;
+/// The colour of a provider without an entry, on a light and a dark surface.
+const unknownProviderColor = 0xFF6B6B6B;
+const unknownProviderDarkColor = 0xFFA0A0A0;
 
 final _byKey = {
   for (final p in dataProviders) ...{p.key: p, for (final a in p.aliases) a: p},
@@ -135,9 +178,12 @@ String providerListName(String stored) {
   return p == null ? stored : (p.listName ?? p.name);
 }
 
-/// The line colour for [stored].
-int providerColor(String stored) =>
-    dataProviderOf(stored)?.color ?? unknownProviderColor;
+/// The line colour for [stored], on a [dark] surface or a light one.
+int providerColor(String stored, {bool dark = false}) {
+  final p = dataProviderOf(stored);
+  if (p == null) return dark ? unknownProviderDarkColor : unknownProviderColor;
+  return dark ? p.darkColor : p.color;
+}
 
 /// Whether [stored]'s values are derived by Fjelia from a raw signal.
 bool providerDerives(String stored) => dataProviderOf(stored)?.derived ?? false;

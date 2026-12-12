@@ -1,5 +1,7 @@
 import 'package:fjelia_core/services/data_providers.dart';
 import 'package:fjelia_core/services/source_priority.dart';
+import 'dart:math' as math;
+
 import 'package:test/test.dart';
 
 void main() {
@@ -81,4 +83,55 @@ void main() {
     }
     expect(providerName('omron'), 'Omron');
   });
+
+  test('the devices of one night chart stay apart, light and dark', () {
+    // OKLab distance ×100 between every pair: at least 15 (the data-viz
+    // normal-vision floor), on both surfaces.
+    const chart = ['ownoop', 'garmin', 'polar_h10', 'hilo_ble'];
+    for (final dark in [false, true]) {
+      for (var i = 0; i < chart.length; i++) {
+        for (var j = i + 1; j < chart.length; j++) {
+          final d = _okLabDistance(
+            providerColor(chart[i], dark: dark),
+            providerColor(chart[j], dark: dark),
+          );
+          expect(
+            d,
+            greaterThanOrEqualTo(15),
+            reason: '${chart[i]} / ${chart[j]} ${dark ? 'dark' : 'light'}',
+          );
+        }
+      }
+    }
+  });
+}
+
+double _okLabDistance(int a, int b) {
+  List<double> lab(int argb) {
+    double lin(int c) {
+      final v = c / 255;
+      return v <= .04045 ? v / 12.92 : math.pow((v + .055) / 1.055, 2.4) * 1.0;
+    }
+
+    final r = lin((argb >> 16) & 0xFF),
+        g = lin((argb >> 8) & 0xFF),
+        bl = lin(argb & 0xFF);
+    double cbrt(double x) => math.pow(x, 1 / 3) * 1.0;
+    final l = cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * bl),
+        m = cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * bl),
+        s = cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * bl);
+    return [
+      .2104542553 * l + .7936177850 * m - .0040720468 * s,
+      1.9779984951 * l - 2.4285922050 * m + .4505937099 * s,
+      .0259040371 * l + .7827717662 * m - .8086757660 * s,
+    ];
+  }
+
+  final x = lab(a), y = lab(b);
+  return 100 *
+      math.sqrt(
+        math.pow(x[0] - y[0], 2) +
+            math.pow(x[1] - y[1], 2) +
+            math.pow(x[2] - y[2], 2),
+      );
 }
