@@ -1,12 +1,10 @@
-/// Experimental blood pressure from an Ownoop 5 strap's optical raw data
-/// (R20 block 0), by a frozen, device-bound personal model. Research only:
-/// never promoted to measured BP. The model is fitted on the phone and lives
-/// only in app-private storage. The app reads the archive files and hands the
-/// decoded frames here; this is pure computation. See
-/// docs/ownoop-whoop5-reverse-engineering.md.
+/// The pulse-wave windows of an Ownoop 5 strap's optical raw data (R20
+/// block 0), the input of its research blood pressure ([ownoopBpFit] in
+/// ownoop_bp_fit.dart). Research only: never promoted to measured BP. The
+/// app reads the archive files and hands the decoded frames here; this is
+/// pure computation. See docs/ownoop-whoop5-reverse-engineering.md.
 library;
 
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'hilo/hilo_raw.dart';
@@ -15,36 +13,14 @@ import 'hilo/pulse_shape.dart';
 import 'ownoop_device_family.dart';
 import 'ownoop_framing.dart';
 
-/// The frozen research model's file name, in app-private storage beside the
-/// history. The app reads and parses it; the content is passed as [modelJson].
-const ownoopBpModelFile = 'ownoop_bp_research_model.json';
-
-/// Research BP estimates from a device's archive. [frames] are the raw frames
-/// of every complete `whoop5` chunk for the device (the app decodes the
-/// `.json.gz` files; a running sync may add more, so only immutable chunks are
-/// read). [modelJson] is the frozen model, [deviceKey] the folder it was
-/// fitted for. Pure computation, safe to run in an isolate.
-List<OfflineBpEstimate> ownoopBpFromFrames(
-  Iterable<List<int>> frames,
-  String modelJson,
-  String deviceKey,
-) {
-  final frozen = jsonDecode(modelJson) as Map<String, dynamic>;
-  if (frozen['version'] != 1 ||
-      frozen['device_key'] != deviceKey ||
-      frozen['block'] != 0 ||
-      frozen['sample_rate_hz'] != 25 ||
-      !const ['A', 'B'].contains(frozen['slot'])) {
-    throw const FormatException('Unsupported Ownoop BP research model');
-  }
-  final model = OfflineBpModel.fromJson(
-    (frozen['model'] as Map).cast<String, dynamic>(),
-  );
-  if (model.version != OfflineBpVersion.v1) {
-    throw const FormatException('Ownoop night-mode semantics are unresolved');
-  }
-  final cutoff = DateTime.parse(frozen['fit_cutoff_utc'] as String);
-  final slot = frozen['slot'] as String;
+/// The strap's 30-second pulse-wave windows in [frames] (R20 block 0, slot
+/// [slot] A or B, 25 Hz), each a [BpRecording] with its pulse shape; only
+/// windows whose shape and pulse agree with the strap's heart rate (within
+/// 7/min), with at least six beats and a clear shape.
+List<BpRecording> ownoopBpRecordings(
+  Iterable<List<int>> frames, {
+  required String slot,
+}) {
   final records = <int, List<int>>{};
   final conflicts = <int>{};
   final hr = <int, List<int>>{};
@@ -81,7 +57,7 @@ List<OfflineBpEstimate> ownoopBpFromFrames(
     return true;
   }
 
-  final estimates = <OfflineBpEstimate>[];
+  final recordings = <BpRecording>[];
   var run = <List<int>>[];
   void flush() {
     for (var offset = 0; offset + 30 <= run.length; offset += 30) {
@@ -90,7 +66,6 @@ List<OfflineBpEstimate> ownoopBpFromFrames(
         ownoopU32(frames.first, 15) * 1000,
         isUtc: true,
       );
-      if (start.isBefore(cutoff)) continue;
       final samples = <int>[];
       final reference = <double>[];
       for (final b in frames) {
@@ -120,13 +95,7 @@ List<OfflineBpEstimate> ownoopBpFromFrames(
         night: false,
         shape: shape,
       );
-      final value = model.estimate(recording);
-      if (value != null &&
-          value.systolic.isFinite &&
-          value.diastolic.isFinite &&
-          value.systolic > value.diastolic) {
-        estimates.add(OfflineBpEstimate(recording, value));
-      }
+      recordings.add(recording);
     }
     run = [];
   }
@@ -145,38 +114,5 @@ List<OfflineBpEstimate> ownoopBpFromFrames(
     run.add(b);
   }
   flush();
-  return estimates;
-}
-
-/// Whether the research estimates may be drawn at all. A frozen model that
-/// learned no slopes returns its calibration level, a near constant that
-/// looks like a measurement; and an estimate nobody checked is no reading.
-/// So both must hold: the systolic values vary at least [minSpread] mmHg
-/// (standard deviation), and at least [minChecks] cuff readings taken after
-/// the model was frozen lie within [window] of an estimate.
-bool ownoopBpShowable(
-  List<OfflineBpEstimate> estimates,
-  Iterable<DateTime> cuffReadings, {
-  double minSpread = 3,
-  int minChecks = 3,
-  Duration window = const Duration(minutes: 10),
-}) {
-  if (estimates.length < 2) return false;
-  final sys = [for (final e in estimates) e.value.systolic];
-  final mean = sys.reduce((a, b) => a + b) / sys.length;
-  final variance =
-      sys.map((v) => (v - mean) * (v - mean)).reduce((a, b) => a + b) /
-      sys.length;
-  if (variance < minSpread * minSpread) return false;
-  final first = estimates
-      .map((e) => e.recording.start)
-      .reduce((a, b) => a.isBefore(b) ? a : b);
-  var checks = 0;
-  for (final c in cuffReadings) {
-    if (c.isBefore(first)) continue;
-    if (estimates.any((e) => e.recording.start.difference(c).abs() <= window)) {
-      checks++;
-    }
-  }
-  return checks >= minChecks;
+  return recordings;
 }

@@ -1,10 +1,8 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fjelia_core/services/ownoop_bp.dart';
 import 'package:fjelia_core/services/hilo/offline_bp.dart';
-import 'package:fjelia_core/services/hilo/pulse_shape.dart';
 import 'package:fjelia_core/services/ownoop_device_family.dart';
 import 'package:fjelia_core/services/ownoop_framing.dart';
 import 'package:test/test.dart';
@@ -12,42 +10,8 @@ import 'package:test/test.dart';
 const startSecond = 1796932800;
 
 void main() {
-  late String frozen;
   late List<List<int>> frames;
   setUp(() {
-    final teacher = [
-      for (var i = 0; i < 8; i++)
-        (
-          BpRecording(
-            id: '$i',
-            start: DateTime.utc(2026, 12, 9, i),
-            night: false,
-            shape: PulseShape(
-              heartRate: 60 + i.toDouble(),
-              upSlope: 4,
-              peakTime: .2 + .01 * i,
-              width50: .4 + .01 * i,
-              width75: .2 + .005 * i,
-              beats: 20,
-              clarity: .8,
-            ),
-          ),
-          BpValue(120 + i.toDouble(), 75 + i * .5),
-        ),
-    ];
-    final model = OfflineBpModel.fit(teacher: teacher, cuff: [teacher.first])!;
-    frozen = jsonEncode({
-      'version': 1,
-      'device_key': 'test',
-      'slot': 'B',
-      'block': 0,
-      'sample_rate_hz': 25,
-      'fit_cutoff_utc': DateTime.fromMillisecondsSinceEpoch(
-        (startSecond + 30) * 1000,
-        isUtc: true,
-      ).toIso8601String(),
-      'model': model.toJson(),
-    });
     frames = [];
     for (var second = 0; second < 60; second++) {
       final record = Uint8List(2128);
@@ -76,42 +40,35 @@ void main() {
       frames.add(ownoopFrame(hr, family: DeviceFamily.ownoop5));
     }
   });
-  test(
-    'signed R20 values, live/history deduplication and fit cutoff give one future window',
-    () async {
-      final bad = List<int>.from(frames.first)..[50] ^= 1;
-      frames.add(bad);
-      final values = ownoopBpFromFrames(frames, frozen, 'test');
-      expect(values, hasLength(1));
-      expect(
-        values.single.recording.start.millisecondsSinceEpoch ~/ 1000,
-        startSecond + 30,
-      );
-      expect(values.single.recording.shape!.heartRate, closeTo(60, 2));
-      expect(values.single.value.systolic.isFinite, isTrue);
-    },
-  );
+  List<BpRecording> windows() => ownoopBpRecordings(frames, slot: 'B');
 
-  test('missing seconds cannot be bridged into a pulse window', () async {
+  test('signed R20 values and live/history deduplication give two windows', () {
+    final bad = List<int>.from(frames.first)..[50] ^= 1;
+    frames.add(bad);
+    final w = windows();
+    expect(w, hasLength(2));
+    expect(w.last.start.millisecondsSinceEpoch ~/ 1000, startSecond + 30);
+    expect(w.last.shape!.heartRate, closeTo(60, 2));
+  });
+
+  test('missing seconds cannot be bridged into a pulse window', () {
     frames.removeWhere(
       (b) => b.length == 2140 && ownoopU32(b, 15) == startSecond + 45,
     );
-    expect(ownoopBpFromFrames(frames, frozen, 'test'), isEmpty);
+    // The first window stays; none spans the missing second.
+    expect(windows().map((w) => w.start.millisecondsSinceEpoch ~/ 1000), [
+      startSecond,
+    ]);
   });
 
-  test('contradictory samples at one timestamp exclude that second', () async {
+  test('contradictory samples at one timestamp exclude that second', () {
     final frame = frames.firstWhere(
       (b) => b.length == 2140 && ownoopU32(b, 15) == startSecond + 45,
     );
     final body = List<int>.from(frame.sublist(8, frame.length - 4))..[239] ^= 1;
     frames.add(ownoopFrame(body, family: DeviceFamily.ownoop5));
-    expect(ownoopBpFromFrames(frames, frozen, 'test'), isEmpty);
-  });
-
-  test('a personal model never applies to another paired strap', () async {
-    expect(
-      () => ownoopBpFromFrames(frames, frozen, 'other'),
-      throwsFormatException,
-    );
+    expect(windows().map((w) => w.start.millisecondsSinceEpoch ~/ 1000), [
+      startSecond,
+    ]);
   });
 }
