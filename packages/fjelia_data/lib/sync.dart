@@ -291,8 +291,9 @@ extension SyncStore on AppDatabase {
     for (final MapEntry(:key, :value) in wanted.entries) {
       if (existing[key] != value) await customStatement(value);
     }
-    final started = await customSelect('SELECT 1 FROM sync_state')
-        .getSingleOrNull();
+    final started = await customSelect(
+      'SELECT 1 FROM sync_state',
+    ).getSingleOrNull();
     if (started == null) {
       await transaction(() async {
         await customStatement(

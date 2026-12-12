@@ -2836,6 +2836,58 @@ class $HrvNightSourcesTable extends HrvNightSources
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _spo2Meta = const VerificationMeta('spo2');
+  @override
+  late final GeneratedColumn<double> spo2 = GeneratedColumn<double>(
+    'spo2',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _respirationRateMeta = const VerificationMeta(
+    'respirationRate',
+  );
+  @override
+  late final GeneratedColumn<double> respirationRate = GeneratedColumn<double>(
+    'respiration_rate',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _stressLevelMeta = const VerificationMeta(
+    'stressLevel',
+  );
+  @override
+  late final GeneratedColumn<double> stressLevel = GeneratedColumn<double>(
+    'stress_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _skinTempDeltaMeta = const VerificationMeta(
+    'skinTempDelta',
+  );
+  @override
+  late final GeneratedColumn<double> skinTempDelta = GeneratedColumn<double>(
+    'skin_temp_delta',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('measured'),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -2854,6 +2906,11 @@ class $HrvNightSourcesTable extends HrvNightSources
     rmssd,
     restingHr,
     coverage,
+    spo2,
+    respirationRate,
+    stressLevel,
+    skinTempDelta,
+    kind,
     updatedAt,
   ];
   @override
@@ -2902,6 +2959,45 @@ class $HrvNightSourcesTable extends HrvNightSources
         coverage.isAcceptableOrUnknown(data['coverage']!, _coverageMeta),
       );
     }
+    if (data.containsKey('spo2')) {
+      context.handle(
+        _spo2Meta,
+        spo2.isAcceptableOrUnknown(data['spo2']!, _spo2Meta),
+      );
+    }
+    if (data.containsKey('respiration_rate')) {
+      context.handle(
+        _respirationRateMeta,
+        respirationRate.isAcceptableOrUnknown(
+          data['respiration_rate']!,
+          _respirationRateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('stress_level')) {
+      context.handle(
+        _stressLevelMeta,
+        stressLevel.isAcceptableOrUnknown(
+          data['stress_level']!,
+          _stressLevelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('skin_temp_delta')) {
+      context.handle(
+        _skinTempDeltaMeta,
+        skinTempDelta.isAcceptableOrUnknown(
+          data['skin_temp_delta']!,
+          _skinTempDeltaMeta,
+        ),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -2939,6 +3035,26 @@ class $HrvNightSourcesTable extends HrvNightSources
         DriftSqlType.double,
         data['${effectivePrefix}coverage'],
       ),
+      spo2: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}spo2'],
+      ),
+      respirationRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}respiration_rate'],
+      ),
+      stressLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}stress_level'],
+      ),
+      skinTempDelta: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}skin_temp_delta'],
+      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -2965,6 +3081,17 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   /// The share of the night's recordings that were usable (0 to 1), for a
   /// device that measures in short recordings.
   final double? coverage;
+
+  /// The rest of what a device reports for the night, kept per device like
+  /// the HRV: a night is one device's, never put together from several.
+  final double? spo2;
+  final double? respirationRate;
+  final double? stressLevel;
+  final double? skinTempDelta;
+
+  /// `measured` by the device itself, or `derived` by Fjelia from its raw
+  /// signal (the H10's ECG, the strap's pulse).
+  final String kind;
   final DateTime updatedAt;
   const HrvNightSource({
     required this.date,
@@ -2972,6 +3099,11 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     this.rmssd,
     this.restingHr,
     this.coverage,
+    this.spo2,
+    this.respirationRate,
+    this.stressLevel,
+    this.skinTempDelta,
+    required this.kind,
     required this.updatedAt,
   });
   @override
@@ -2988,6 +3120,19 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     if (!nullToAbsent || coverage != null) {
       map['coverage'] = Variable<double>(coverage);
     }
+    if (!nullToAbsent || spo2 != null) {
+      map['spo2'] = Variable<double>(spo2);
+    }
+    if (!nullToAbsent || respirationRate != null) {
+      map['respiration_rate'] = Variable<double>(respirationRate);
+    }
+    if (!nullToAbsent || stressLevel != null) {
+      map['stress_level'] = Variable<double>(stressLevel);
+    }
+    if (!nullToAbsent || skinTempDelta != null) {
+      map['skin_temp_delta'] = Variable<double>(skinTempDelta);
+    }
+    map['kind'] = Variable<String>(kind);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -3005,6 +3150,17 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       coverage: coverage == null && nullToAbsent
           ? const Value.absent()
           : Value(coverage),
+      spo2: spo2 == null && nullToAbsent ? const Value.absent() : Value(spo2),
+      respirationRate: respirationRate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(respirationRate),
+      stressLevel: stressLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(stressLevel),
+      skinTempDelta: skinTempDelta == null && nullToAbsent
+          ? const Value.absent()
+          : Value(skinTempDelta),
+      kind: Value(kind),
       updatedAt: Value(updatedAt),
     );
   }
@@ -3020,6 +3176,11 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       rmssd: serializer.fromJson<double?>(json['rmssd']),
       restingHr: serializer.fromJson<double?>(json['restingHr']),
       coverage: serializer.fromJson<double?>(json['coverage']),
+      spo2: serializer.fromJson<double?>(json['spo2']),
+      respirationRate: serializer.fromJson<double?>(json['respirationRate']),
+      stressLevel: serializer.fromJson<double?>(json['stressLevel']),
+      skinTempDelta: serializer.fromJson<double?>(json['skinTempDelta']),
+      kind: serializer.fromJson<String>(json['kind']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -3032,6 +3193,11 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       'rmssd': serializer.toJson<double?>(rmssd),
       'restingHr': serializer.toJson<double?>(restingHr),
       'coverage': serializer.toJson<double?>(coverage),
+      'spo2': serializer.toJson<double?>(spo2),
+      'respirationRate': serializer.toJson<double?>(respirationRate),
+      'stressLevel': serializer.toJson<double?>(stressLevel),
+      'skinTempDelta': serializer.toJson<double?>(skinTempDelta),
+      'kind': serializer.toJson<String>(kind),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -3042,6 +3208,11 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     Value<double?> rmssd = const Value.absent(),
     Value<double?> restingHr = const Value.absent(),
     Value<double?> coverage = const Value.absent(),
+    Value<double?> spo2 = const Value.absent(),
+    Value<double?> respirationRate = const Value.absent(),
+    Value<double?> stressLevel = const Value.absent(),
+    Value<double?> skinTempDelta = const Value.absent(),
+    String? kind,
     DateTime? updatedAt,
   }) => HrvNightSource(
     date: date ?? this.date,
@@ -3049,6 +3220,15 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     rmssd: rmssd.present ? rmssd.value : this.rmssd,
     restingHr: restingHr.present ? restingHr.value : this.restingHr,
     coverage: coverage.present ? coverage.value : this.coverage,
+    spo2: spo2.present ? spo2.value : this.spo2,
+    respirationRate: respirationRate.present
+        ? respirationRate.value
+        : this.respirationRate,
+    stressLevel: stressLevel.present ? stressLevel.value : this.stressLevel,
+    skinTempDelta: skinTempDelta.present
+        ? skinTempDelta.value
+        : this.skinTempDelta,
+    kind: kind ?? this.kind,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   HrvNightSource copyWithCompanion(HrvNightSourcesCompanion data) {
@@ -3058,6 +3238,17 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       rmssd: data.rmssd.present ? data.rmssd.value : this.rmssd,
       restingHr: data.restingHr.present ? data.restingHr.value : this.restingHr,
       coverage: data.coverage.present ? data.coverage.value : this.coverage,
+      spo2: data.spo2.present ? data.spo2.value : this.spo2,
+      respirationRate: data.respirationRate.present
+          ? data.respirationRate.value
+          : this.respirationRate,
+      stressLevel: data.stressLevel.present
+          ? data.stressLevel.value
+          : this.stressLevel,
+      skinTempDelta: data.skinTempDelta.present
+          ? data.skinTempDelta.value
+          : this.skinTempDelta,
+      kind: data.kind.present ? data.kind.value : this.kind,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -3070,14 +3261,30 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           ..write('rmssd: $rmssd, ')
           ..write('restingHr: $restingHr, ')
           ..write('coverage: $coverage, ')
+          ..write('spo2: $spo2, ')
+          ..write('respirationRate: $respirationRate, ')
+          ..write('stressLevel: $stressLevel, ')
+          ..write('skinTempDelta: $skinTempDelta, ')
+          ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(date, source, rmssd, restingHr, coverage, updatedAt);
+  int get hashCode => Object.hash(
+    date,
+    source,
+    rmssd,
+    restingHr,
+    coverage,
+    spo2,
+    respirationRate,
+    stressLevel,
+    skinTempDelta,
+    kind,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3087,6 +3294,11 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           other.rmssd == this.rmssd &&
           other.restingHr == this.restingHr &&
           other.coverage == this.coverage &&
+          other.spo2 == this.spo2 &&
+          other.respirationRate == this.respirationRate &&
+          other.stressLevel == this.stressLevel &&
+          other.skinTempDelta == this.skinTempDelta &&
+          other.kind == this.kind &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -3096,6 +3308,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
   final Value<double?> rmssd;
   final Value<double?> restingHr;
   final Value<double?> coverage;
+  final Value<double?> spo2;
+  final Value<double?> respirationRate;
+  final Value<double?> stressLevel;
+  final Value<double?> skinTempDelta;
+  final Value<String> kind;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const HrvNightSourcesCompanion({
@@ -3104,6 +3321,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.rmssd = const Value.absent(),
     this.restingHr = const Value.absent(),
     this.coverage = const Value.absent(),
+    this.spo2 = const Value.absent(),
+    this.respirationRate = const Value.absent(),
+    this.stressLevel = const Value.absent(),
+    this.skinTempDelta = const Value.absent(),
+    this.kind = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3113,6 +3335,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.rmssd = const Value.absent(),
     this.restingHr = const Value.absent(),
     this.coverage = const Value.absent(),
+    this.spo2 = const Value.absent(),
+    this.respirationRate = const Value.absent(),
+    this.stressLevel = const Value.absent(),
+    this.skinTempDelta = const Value.absent(),
+    this.kind = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
   }) : date = Value(date),
@@ -3124,6 +3351,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     Expression<double>? rmssd,
     Expression<double>? restingHr,
     Expression<double>? coverage,
+    Expression<double>? spo2,
+    Expression<double>? respirationRate,
+    Expression<double>? stressLevel,
+    Expression<double>? skinTempDelta,
+    Expression<String>? kind,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -3133,6 +3365,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       if (rmssd != null) 'rmssd': rmssd,
       if (restingHr != null) 'resting_hr': restingHr,
       if (coverage != null) 'coverage': coverage,
+      if (spo2 != null) 'spo2': spo2,
+      if (respirationRate != null) 'respiration_rate': respirationRate,
+      if (stressLevel != null) 'stress_level': stressLevel,
+      if (skinTempDelta != null) 'skin_temp_delta': skinTempDelta,
+      if (kind != null) 'kind': kind,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3144,6 +3381,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     Value<double?>? rmssd,
     Value<double?>? restingHr,
     Value<double?>? coverage,
+    Value<double?>? spo2,
+    Value<double?>? respirationRate,
+    Value<double?>? stressLevel,
+    Value<double?>? skinTempDelta,
+    Value<String>? kind,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -3153,6 +3395,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       rmssd: rmssd ?? this.rmssd,
       restingHr: restingHr ?? this.restingHr,
       coverage: coverage ?? this.coverage,
+      spo2: spo2 ?? this.spo2,
+      respirationRate: respirationRate ?? this.respirationRate,
+      stressLevel: stressLevel ?? this.stressLevel,
+      skinTempDelta: skinTempDelta ?? this.skinTempDelta,
+      kind: kind ?? this.kind,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -3176,6 +3423,21 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     if (coverage.present) {
       map['coverage'] = Variable<double>(coverage.value);
     }
+    if (spo2.present) {
+      map['spo2'] = Variable<double>(spo2.value);
+    }
+    if (respirationRate.present) {
+      map['respiration_rate'] = Variable<double>(respirationRate.value);
+    }
+    if (stressLevel.present) {
+      map['stress_level'] = Variable<double>(stressLevel.value);
+    }
+    if (skinTempDelta.present) {
+      map['skin_temp_delta'] = Variable<double>(skinTempDelta.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -3193,6 +3455,11 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
           ..write('rmssd: $rmssd, ')
           ..write('restingHr: $restingHr, ')
           ..write('coverage: $coverage, ')
+          ..write('spo2: $spo2, ')
+          ..write('respirationRate: $respirationRate, ')
+          ..write('stressLevel: $stressLevel, ')
+          ..write('skinTempDelta: $skinTempDelta, ')
+          ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -55408,36 +55675,38 @@ typedef $$DailyBpSummariesTableProcessedTableManager =
       DailyBpSummary,
       PrefetchHooks Function()
     >;
-typedef $$HrvRecordsTableCreateCompanionBuilder = HrvRecordsCompanion Function({
-  Value<int> id,
-  required DateTime date,
-  Value<double?> hrvLastNight,
-  Value<double?> hrvWeeklyAvg,
-  Value<int?> restingHeartRate,
-  Value<double?> stressLevel,
-  Value<double?> bodyBattery,
-  Value<double?> computedEnergie,
-  Value<double?> spo2,
-  Value<double?> respirationRate,
-  Value<double?> skinTempDelta,
-  Value<String?> hrvIntradayJson,
-  Value<String?> source,
-});
-typedef $$HrvRecordsTableUpdateCompanionBuilder = HrvRecordsCompanion Function({
-  Value<int> id,
-  Value<DateTime> date,
-  Value<double?> hrvLastNight,
-  Value<double?> hrvWeeklyAvg,
-  Value<int?> restingHeartRate,
-  Value<double?> stressLevel,
-  Value<double?> bodyBattery,
-  Value<double?> computedEnergie,
-  Value<double?> spo2,
-  Value<double?> respirationRate,
-  Value<double?> skinTempDelta,
-  Value<String?> hrvIntradayJson,
-  Value<String?> source,
-});
+typedef $$HrvRecordsTableCreateCompanionBuilder =
+    HrvRecordsCompanion Function({
+      Value<int> id,
+      required DateTime date,
+      Value<double?> hrvLastNight,
+      Value<double?> hrvWeeklyAvg,
+      Value<int?> restingHeartRate,
+      Value<double?> stressLevel,
+      Value<double?> bodyBattery,
+      Value<double?> computedEnergie,
+      Value<double?> spo2,
+      Value<double?> respirationRate,
+      Value<double?> skinTempDelta,
+      Value<String?> hrvIntradayJson,
+      Value<String?> source,
+    });
+typedef $$HrvRecordsTableUpdateCompanionBuilder =
+    HrvRecordsCompanion Function({
+      Value<int> id,
+      Value<DateTime> date,
+      Value<double?> hrvLastNight,
+      Value<double?> hrvWeeklyAvg,
+      Value<int?> restingHeartRate,
+      Value<double?> stressLevel,
+      Value<double?> bodyBattery,
+      Value<double?> computedEnergie,
+      Value<double?> spo2,
+      Value<double?> respirationRate,
+      Value<double?> skinTempDelta,
+      Value<String?> hrvIntradayJson,
+      Value<String?> source,
+    });
 
 class $$HrvRecordsTableFilterComposer
     extends Composer<_$AppDatabase, $HrvRecordsTable> {
@@ -55783,6 +56052,11 @@ typedef $$HrvNightSourcesTableCreateCompanionBuilder =
       Value<double?> rmssd,
       Value<double?> restingHr,
       Value<double?> coverage,
+      Value<double?> spo2,
+      Value<double?> respirationRate,
+      Value<double?> stressLevel,
+      Value<double?> skinTempDelta,
+      Value<String> kind,
       required DateTime updatedAt,
       Value<int> rowid,
     });
@@ -55793,6 +56067,11 @@ typedef $$HrvNightSourcesTableUpdateCompanionBuilder =
       Value<double?> rmssd,
       Value<double?> restingHr,
       Value<double?> coverage,
+      Value<double?> spo2,
+      Value<double?> respirationRate,
+      Value<double?> stressLevel,
+      Value<double?> skinTempDelta,
+      Value<String> kind,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -55828,6 +56107,31 @@ class $$HrvNightSourcesTableFilterComposer
 
   ColumnFilters<double> get coverage => $composableBuilder(
     column: $table.coverage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get spo2 => $composableBuilder(
+    column: $table.spo2,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get respirationRate => $composableBuilder(
+    column: $table.respirationRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get stressLevel => $composableBuilder(
+    column: $table.stressLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get skinTempDelta => $composableBuilder(
+    column: $table.skinTempDelta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -55871,6 +56175,31 @@ class $$HrvNightSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get spo2 => $composableBuilder(
+    column: $table.spo2,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get respirationRate => $composableBuilder(
+    column: $table.respirationRate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get stressLevel => $composableBuilder(
+    column: $table.stressLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get skinTempDelta => $composableBuilder(
+    column: $table.skinTempDelta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -55900,6 +56229,27 @@ class $$HrvNightSourcesTableAnnotationComposer
 
   GeneratedColumn<double> get coverage =>
       $composableBuilder(column: $table.coverage, builder: (column) => column);
+
+  GeneratedColumn<double> get spo2 =>
+      $composableBuilder(column: $table.spo2, builder: (column) => column);
+
+  GeneratedColumn<double> get respirationRate => $composableBuilder(
+    column: $table.respirationRate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get stressLevel => $composableBuilder(
+    column: $table.stressLevel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get skinTempDelta => $composableBuilder(
+    column: $table.skinTempDelta,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -55947,6 +56297,11 @@ class $$HrvNightSourcesTableTableManager
                 Value<double?> rmssd = const Value.absent(),
                 Value<double?> restingHr = const Value.absent(),
                 Value<double?> coverage = const Value.absent(),
+                Value<double?> spo2 = const Value.absent(),
+                Value<double?> respirationRate = const Value.absent(),
+                Value<double?> stressLevel = const Value.absent(),
+                Value<double?> skinTempDelta = const Value.absent(),
+                Value<String> kind = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => HrvNightSourcesCompanion(
@@ -55955,6 +56310,11 @@ class $$HrvNightSourcesTableTableManager
                 rmssd: rmssd,
                 restingHr: restingHr,
                 coverage: coverage,
+                spo2: spo2,
+                respirationRate: respirationRate,
+                stressLevel: stressLevel,
+                skinTempDelta: skinTempDelta,
+                kind: kind,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -55965,6 +56325,11 @@ class $$HrvNightSourcesTableTableManager
                 Value<double?> rmssd = const Value.absent(),
                 Value<double?> restingHr = const Value.absent(),
                 Value<double?> coverage = const Value.absent(),
+                Value<double?> spo2 = const Value.absent(),
+                Value<double?> respirationRate = const Value.absent(),
+                Value<double?> stressLevel = const Value.absent(),
+                Value<double?> skinTempDelta = const Value.absent(),
+                Value<String> kind = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
               }) => HrvNightSourcesCompanion.insert(
@@ -55973,6 +56338,11 @@ class $$HrvNightSourcesTableTableManager
                 rmssd: rmssd,
                 restingHr: restingHr,
                 coverage: coverage,
+                spo2: spo2,
+                respirationRate: respirationRate,
+                stressLevel: stressLevel,
+                skinTempDelta: skinTempDelta,
+                kind: kind,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -62896,24 +63266,26 @@ typedef $$ActivitySportsTableProcessedTableManager =
       ActivitySport,
       PrefetchHooks Function()
     >;
-typedef $$AbsencesTableCreateCompanionBuilder = AbsencesCompanion Function({
-  Value<int> id,
-  required String kind,
-  required DateTime startDay,
-  required DateTime endDay,
-  Value<String?> note,
-  required DateTime createdAt,
-  Value<bool> openEnd,
-});
-typedef $$AbsencesTableUpdateCompanionBuilder = AbsencesCompanion Function({
-  Value<int> id,
-  Value<String> kind,
-  Value<DateTime> startDay,
-  Value<DateTime> endDay,
-  Value<String?> note,
-  Value<DateTime> createdAt,
-  Value<bool> openEnd,
-});
+typedef $$AbsencesTableCreateCompanionBuilder =
+    AbsencesCompanion Function({
+      Value<int> id,
+      required String kind,
+      required DateTime startDay,
+      required DateTime endDay,
+      Value<String?> note,
+      required DateTime createdAt,
+      Value<bool> openEnd,
+    });
+typedef $$AbsencesTableUpdateCompanionBuilder =
+    AbsencesCompanion Function({
+      Value<int> id,
+      Value<String> kind,
+      Value<DateTime> startDay,
+      Value<DateTime> endDay,
+      Value<String?> note,
+      Value<DateTime> createdAt,
+      Value<bool> openEnd,
+    });
 
 class $$AbsencesTableFilterComposer
     extends Composer<_$AppDatabase, $AbsencesTable> {
@@ -68411,22 +68783,24 @@ typedef $$HrvNativeCleanupsTableProcessedTableManager =
       HrvNativeCleanup,
       PrefetchHooks Function()
     >;
-typedef $$PlanGoalsTableCreateCompanionBuilder = PlanGoalsCompanion Function({
-  required String planId,
-  required String goalId,
-  required String priority,
-  required String goalRevision,
-  Value<String> state,
-  Value<int> rowid,
-});
-typedef $$PlanGoalsTableUpdateCompanionBuilder = PlanGoalsCompanion Function({
-  Value<String> planId,
-  Value<String> goalId,
-  Value<String> priority,
-  Value<String> goalRevision,
-  Value<String> state,
-  Value<int> rowid,
-});
+typedef $$PlanGoalsTableCreateCompanionBuilder =
+    PlanGoalsCompanion Function({
+      required String planId,
+      required String goalId,
+      required String priority,
+      required String goalRevision,
+      Value<String> state,
+      Value<int> rowid,
+    });
+typedef $$PlanGoalsTableUpdateCompanionBuilder =
+    PlanGoalsCompanion Function({
+      Value<String> planId,
+      Value<String> goalId,
+      Value<String> priority,
+      Value<String> goalRevision,
+      Value<String> state,
+      Value<int> rowid,
+    });
 
 class $$PlanGoalsTableFilterComposer
     extends Composer<_$AppDatabase, $PlanGoalsTable> {
@@ -71229,42 +71603,44 @@ typedef $$ThresholdRecordsTableProcessedTableManager =
       ThresholdRecord,
       PrefetchHooks Function()
     >;
-typedef $$RaceGoalsTableCreateCompanionBuilder = RaceGoalsCompanion Function({
-  required String id,
-  required String athleteId,
-  required String name,
-  required String primarySport,
-  required double distanceM,
-  Value<int?> targetFinishSeconds,
-  required DateTime raceDate,
-  required String priority,
-  Value<double?> elevationM,
-  required String source,
-  Value<String?> garminEventId,
-  required DateTime createdAt,
-  Value<DateTime?> updatedAt,
-  Value<String> participation,
-  Value<String?> ambition,
-  Value<int> rowid,
-});
-typedef $$RaceGoalsTableUpdateCompanionBuilder = RaceGoalsCompanion Function({
-  Value<String> id,
-  Value<String> athleteId,
-  Value<String> name,
-  Value<String> primarySport,
-  Value<double> distanceM,
-  Value<int?> targetFinishSeconds,
-  Value<DateTime> raceDate,
-  Value<String> priority,
-  Value<double?> elevationM,
-  Value<String> source,
-  Value<String?> garminEventId,
-  Value<DateTime> createdAt,
-  Value<DateTime?> updatedAt,
-  Value<String> participation,
-  Value<String?> ambition,
-  Value<int> rowid,
-});
+typedef $$RaceGoalsTableCreateCompanionBuilder =
+    RaceGoalsCompanion Function({
+      required String id,
+      required String athleteId,
+      required String name,
+      required String primarySport,
+      required double distanceM,
+      Value<int?> targetFinishSeconds,
+      required DateTime raceDate,
+      required String priority,
+      Value<double?> elevationM,
+      required String source,
+      Value<String?> garminEventId,
+      required DateTime createdAt,
+      Value<DateTime?> updatedAt,
+      Value<String> participation,
+      Value<String?> ambition,
+      Value<int> rowid,
+    });
+typedef $$RaceGoalsTableUpdateCompanionBuilder =
+    RaceGoalsCompanion Function({
+      Value<String> id,
+      Value<String> athleteId,
+      Value<String> name,
+      Value<String> primarySport,
+      Value<double> distanceM,
+      Value<int?> targetFinishSeconds,
+      Value<DateTime> raceDate,
+      Value<String> priority,
+      Value<double?> elevationM,
+      Value<String> source,
+      Value<String?> garminEventId,
+      Value<DateTime> createdAt,
+      Value<DateTime?> updatedAt,
+      Value<String> participation,
+      Value<String?> ambition,
+      Value<int> rowid,
+    });
 
 class $$RaceGoalsTableFilterComposer
     extends Composer<_$AppDatabase, $RaceGoalsTable> {
@@ -74079,34 +74455,36 @@ typedef $$SessionActualsTableProcessedTableManager =
       SessionActual,
       PrefetchHooks Function()
     >;
-typedef $$SessionNtsTableCreateCompanionBuilder = SessionNtsCompanion Function({
-  required String id,
-  required String sessionId,
-  required String ntsType,
-  Value<int?> intensityTypeId,
-  Value<double> nts,
-  Value<double> ntsz1,
-  Value<double> ntsz2,
-  Value<double> ntsz3,
-  Value<double> ntsz4,
-  Value<double> ntsz5,
-  Value<double> ntsz6,
-  Value<int> rowid,
-});
-typedef $$SessionNtsTableUpdateCompanionBuilder = SessionNtsCompanion Function({
-  Value<String> id,
-  Value<String> sessionId,
-  Value<String> ntsType,
-  Value<int?> intensityTypeId,
-  Value<double> nts,
-  Value<double> ntsz1,
-  Value<double> ntsz2,
-  Value<double> ntsz3,
-  Value<double> ntsz4,
-  Value<double> ntsz5,
-  Value<double> ntsz6,
-  Value<int> rowid,
-});
+typedef $$SessionNtsTableCreateCompanionBuilder =
+    SessionNtsCompanion Function({
+      required String id,
+      required String sessionId,
+      required String ntsType,
+      Value<int?> intensityTypeId,
+      Value<double> nts,
+      Value<double> ntsz1,
+      Value<double> ntsz2,
+      Value<double> ntsz3,
+      Value<double> ntsz4,
+      Value<double> ntsz5,
+      Value<double> ntsz6,
+      Value<int> rowid,
+    });
+typedef $$SessionNtsTableUpdateCompanionBuilder =
+    SessionNtsCompanion Function({
+      Value<String> id,
+      Value<String> sessionId,
+      Value<String> ntsType,
+      Value<int?> intensityTypeId,
+      Value<double> nts,
+      Value<double> ntsz1,
+      Value<double> ntsz2,
+      Value<double> ntsz3,
+      Value<double> ntsz4,
+      Value<double> ntsz5,
+      Value<double> ntsz6,
+      Value<int> rowid,
+    });
 
 class $$SessionNtsTableFilterComposer
     extends Composer<_$AppDatabase, $SessionNtsTable> {
@@ -74399,18 +74777,20 @@ typedef $$SessionNtsTableProcessedTableManager =
       SessionNt,
       PrefetchHooks Function()
     >;
-typedef $$SessionXpTableCreateCompanionBuilder = SessionXpCompanion Function({
-  required String sessionId,
-  Value<int> earnedPoints,
-  Value<int> possiblePoints,
-  Value<int> rowid,
-});
-typedef $$SessionXpTableUpdateCompanionBuilder = SessionXpCompanion Function({
-  Value<String> sessionId,
-  Value<int> earnedPoints,
-  Value<int> possiblePoints,
-  Value<int> rowid,
-});
+typedef $$SessionXpTableCreateCompanionBuilder =
+    SessionXpCompanion Function({
+      required String sessionId,
+      Value<int> earnedPoints,
+      Value<int> possiblePoints,
+      Value<int> rowid,
+    });
+typedef $$SessionXpTableUpdateCompanionBuilder =
+    SessionXpCompanion Function({
+      Value<String> sessionId,
+      Value<int> earnedPoints,
+      Value<int> possiblePoints,
+      Value<int> rowid,
+    });
 
 class $$SessionXpTableFilterComposer
     extends Composer<_$AppDatabase, $SessionXpTable> {
@@ -77941,28 +78321,30 @@ typedef $$CoachAthleteRelationsTableProcessedTableManager =
       CoachAthleteRelation,
       PrefetchHooks Function()
     >;
-typedef $$CoachNotesTableCreateCompanionBuilder = CoachNotesCompanion Function({
-  required String id,
-  required String coachId,
-  required String athleteId,
-  Value<String?> sessionId,
-  required String content,
-  required String type,
-  Value<bool> isVisibleToAthlete,
-  required DateTime createdAt,
-  Value<int> rowid,
-});
-typedef $$CoachNotesTableUpdateCompanionBuilder = CoachNotesCompanion Function({
-  Value<String> id,
-  Value<String> coachId,
-  Value<String> athleteId,
-  Value<String?> sessionId,
-  Value<String> content,
-  Value<String> type,
-  Value<bool> isVisibleToAthlete,
-  Value<DateTime> createdAt,
-  Value<int> rowid,
-});
+typedef $$CoachNotesTableCreateCompanionBuilder =
+    CoachNotesCompanion Function({
+      required String id,
+      required String coachId,
+      required String athleteId,
+      Value<String?> sessionId,
+      required String content,
+      required String type,
+      Value<bool> isVisibleToAthlete,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$CoachNotesTableUpdateCompanionBuilder =
+    CoachNotesCompanion Function({
+      Value<String> id,
+      Value<String> coachId,
+      Value<String> athleteId,
+      Value<String?> sessionId,
+      Value<String> content,
+      Value<String> type,
+      Value<bool> isVisibleToAthlete,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
 
 class $$CoachNotesTableFilterComposer
     extends Composer<_$AppDatabase, $CoachNotesTable> {
@@ -79255,48 +79637,50 @@ typedef $$DfaAlpha1ResultsTableProcessedTableManager =
       DfaAlpha1Result,
       PrefetchHooks Function()
     >;
-typedef $$MediaItemsTableCreateCompanionBuilder = MediaItemsCompanion Function({
-  required String id,
-  required String ownerKind,
-  required String ownerId,
-  Value<DateTime?> ownerDate,
-  Value<String?> ownerSport,
-  required String kind,
-  required String fileName,
-  Value<String?> thumbName,
-  Value<int> bytes,
-  Value<int?> width,
-  Value<int?> height,
-  Value<int?> durationMs,
-  Value<DateTime?> takenAt,
-  Value<double?> latitude,
-  Value<double?> longitude,
-  required int position,
-  required DateTime createdAt,
-  Value<String?> sourceRef,
-  Value<int> rowid,
-});
-typedef $$MediaItemsTableUpdateCompanionBuilder = MediaItemsCompanion Function({
-  Value<String> id,
-  Value<String> ownerKind,
-  Value<String> ownerId,
-  Value<DateTime?> ownerDate,
-  Value<String?> ownerSport,
-  Value<String> kind,
-  Value<String> fileName,
-  Value<String?> thumbName,
-  Value<int> bytes,
-  Value<int?> width,
-  Value<int?> height,
-  Value<int?> durationMs,
-  Value<DateTime?> takenAt,
-  Value<double?> latitude,
-  Value<double?> longitude,
-  Value<int> position,
-  Value<DateTime> createdAt,
-  Value<String?> sourceRef,
-  Value<int> rowid,
-});
+typedef $$MediaItemsTableCreateCompanionBuilder =
+    MediaItemsCompanion Function({
+      required String id,
+      required String ownerKind,
+      required String ownerId,
+      Value<DateTime?> ownerDate,
+      Value<String?> ownerSport,
+      required String kind,
+      required String fileName,
+      Value<String?> thumbName,
+      Value<int> bytes,
+      Value<int?> width,
+      Value<int?> height,
+      Value<int?> durationMs,
+      Value<DateTime?> takenAt,
+      Value<double?> latitude,
+      Value<double?> longitude,
+      required int position,
+      required DateTime createdAt,
+      Value<String?> sourceRef,
+      Value<int> rowid,
+    });
+typedef $$MediaItemsTableUpdateCompanionBuilder =
+    MediaItemsCompanion Function({
+      Value<String> id,
+      Value<String> ownerKind,
+      Value<String> ownerId,
+      Value<DateTime?> ownerDate,
+      Value<String?> ownerSport,
+      Value<String> kind,
+      Value<String> fileName,
+      Value<String?> thumbName,
+      Value<int> bytes,
+      Value<int?> width,
+      Value<int?> height,
+      Value<int?> durationMs,
+      Value<DateTime?> takenAt,
+      Value<double?> latitude,
+      Value<double?> longitude,
+      Value<int> position,
+      Value<DateTime> createdAt,
+      Value<String?> sourceRef,
+      Value<int> rowid,
+    });
 
 class $$MediaItemsTableFilterComposer
     extends Composer<_$AppDatabase, $MediaItemsTable> {
@@ -79710,34 +80094,36 @@ typedef $$MediaItemsTableProcessedTableManager =
       MediaItem,
       PrefetchHooks Function()
     >;
-typedef $$GearTableCreateCompanionBuilder = GearCompanion Function({
-  required String id,
-  required String kind,
-  required String name,
-  Value<String?> brand,
-  Value<String> sportsJson,
-  Value<bool> isDefault,
-  Value<double> startKm,
-  Value<double?> retireAtKm,
-  required DateTime firstUsed,
-  Value<DateTime?> retiredAt,
-  Value<String?> notes,
-  Value<int> rowid,
-});
-typedef $$GearTableUpdateCompanionBuilder = GearCompanion Function({
-  Value<String> id,
-  Value<String> kind,
-  Value<String> name,
-  Value<String?> brand,
-  Value<String> sportsJson,
-  Value<bool> isDefault,
-  Value<double> startKm,
-  Value<double?> retireAtKm,
-  Value<DateTime> firstUsed,
-  Value<DateTime?> retiredAt,
-  Value<String?> notes,
-  Value<int> rowid,
-});
+typedef $$GearTableCreateCompanionBuilder =
+    GearCompanion Function({
+      required String id,
+      required String kind,
+      required String name,
+      Value<String?> brand,
+      Value<String> sportsJson,
+      Value<bool> isDefault,
+      Value<double> startKm,
+      Value<double?> retireAtKm,
+      required DateTime firstUsed,
+      Value<DateTime?> retiredAt,
+      Value<String?> notes,
+      Value<int> rowid,
+    });
+typedef $$GearTableUpdateCompanionBuilder =
+    GearCompanion Function({
+      Value<String> id,
+      Value<String> kind,
+      Value<String> name,
+      Value<String?> brand,
+      Value<String> sportsJson,
+      Value<bool> isDefault,
+      Value<double> startKm,
+      Value<double?> retireAtKm,
+      Value<DateTime> firstUsed,
+      Value<DateTime?> retiredAt,
+      Value<String?> notes,
+      Value<int> rowid,
+    });
 
 class $$GearTableFilterComposer extends Composer<_$AppDatabase, $GearTable> {
   $$GearTableFilterComposer({
@@ -80181,24 +80567,26 @@ typedef $$ActivityGearTableProcessedTableManager =
       ActivityGearRow,
       PrefetchHooks Function()
     >;
-typedef $$LabTestsTableCreateCompanionBuilder = LabTestsCompanion Function({
-  required String id,
-  required DateTime date,
-  required String sport,
-  required String stepsJson,
-  Value<String?> note,
-  required DateTime createdAt,
-  Value<int> rowid,
-});
-typedef $$LabTestsTableUpdateCompanionBuilder = LabTestsCompanion Function({
-  Value<String> id,
-  Value<DateTime> date,
-  Value<String> sport,
-  Value<String> stepsJson,
-  Value<String?> note,
-  Value<DateTime> createdAt,
-  Value<int> rowid,
-});
+typedef $$LabTestsTableCreateCompanionBuilder =
+    LabTestsCompanion Function({
+      required String id,
+      required DateTime date,
+      required String sport,
+      required String stepsJson,
+      Value<String?> note,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$LabTestsTableUpdateCompanionBuilder =
+    LabTestsCompanion Function({
+      Value<String> id,
+      Value<DateTime> date,
+      Value<String> sport,
+      Value<String> stepsJson,
+      Value<String?> note,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
 
 class $$LabTestsTableFilterComposer
     extends Composer<_$AppDatabase, $LabTestsTable> {
@@ -80845,24 +81233,26 @@ typedef $$CoachMemoriesTableProcessedTableManager =
       CoachMemory,
       PrefetchHooks Function()
     >;
-typedef $$ProReportsTableCreateCompanionBuilder = ProReportsCompanion Function({
-  required String id,
-  required String kind,
-  required String refKey,
-  required String body,
-  Value<String?> model,
-  required DateTime createdAt,
-  Value<int> rowid,
-});
-typedef $$ProReportsTableUpdateCompanionBuilder = ProReportsCompanion Function({
-  Value<String> id,
-  Value<String> kind,
-  Value<String> refKey,
-  Value<String> body,
-  Value<String?> model,
-  Value<DateTime> createdAt,
-  Value<int> rowid,
-});
+typedef $$ProReportsTableCreateCompanionBuilder =
+    ProReportsCompanion Function({
+      required String id,
+      required String kind,
+      required String refKey,
+      required String body,
+      Value<String?> model,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$ProReportsTableUpdateCompanionBuilder =
+    ProReportsCompanion Function({
+      Value<String> id,
+      Value<String> kind,
+      Value<String> refKey,
+      Value<String> body,
+      Value<String?> model,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
 
 class $$ProReportsTableFilterComposer
     extends Composer<_$AppDatabase, $ProReportsTable> {

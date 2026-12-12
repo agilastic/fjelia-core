@@ -11,6 +11,7 @@ class DataProvider {
     required this.color,
     this.aliases = const [],
     this.listName,
+    this.derived = false,
   });
 
   /// The canonical key, lower case.
@@ -28,6 +29,10 @@ class DataProvider {
   /// The name in a list where several providers of one brand sit together
   /// ("Garmin (API)"); [name] when null.
   final String? listName;
+
+  /// Whether its values are worked out by Fjelia from the device's raw
+  /// signal (the strap's pulse, the H10's ECG) rather than reported by it.
+  final bool derived;
 }
 
 /// The providers, by canonical key.
@@ -37,6 +42,7 @@ const dataProviders = <DataProvider>[
     name: 'Ownoop',
     color: 0xFF7BE0B0,
     aliases: ['whoop', 'noop'],
+    derived: true,
   ),
   DataProvider(
     key: 'garmin',
@@ -51,6 +57,7 @@ const dataProviders = <DataProvider>[
     color: 0xFF00D4A0,
     aliases: ['fjelia_ecg'],
     listName: 'Fjelia · H10',
+    derived: true,
   ),
   DataProvider(
     key: 'hilo',
@@ -64,6 +71,7 @@ const dataProviders = <DataProvider>[
     name: 'Hilo / Aktiia',
     color: 0xFFF26DB8,
     listName: 'Hilo BLE',
+    derived: true,
   ),
   DataProvider(key: 'coros', name: 'COROS', color: 0xFFFFB13D),
   DataProvider(key: 'polar', name: 'Polar', color: 0xFFFF5A7A),
@@ -122,3 +130,6 @@ String providerListName(String stored) {
 /// The line colour for [stored].
 int providerColor(String stored) =>
     dataProviderOf(stored)?.color ?? unknownProviderColor;
+
+/// Whether [stored]'s values are derived by Fjelia from a raw signal.
+bool providerDerives(String stored) => dataProviderOf(stored)?.derived ?? false;

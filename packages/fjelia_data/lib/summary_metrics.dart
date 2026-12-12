@@ -75,6 +75,34 @@ extension SummaryMetricPersistence on AppDatabase {
     ),
   );
 
+  /// What one device reports for a night, by metric column
+  /// (`hrv_last_night`, `resting_heart_rate`, `spo2`, `respiration_rate`,
+  /// `stress_level`, `skin_temp_delta`). Only the metrics given are written;
+  /// the rest of the device's row stays, and no other device's row is touched.
+  Future<void> saveDeviceNight(
+    DateTime date,
+    String source,
+    Map<String, double> values, {
+    double? coverage,
+  }) {
+    double? v(String c) => values[c];
+    return into(hrvNightSources).insertOnConflictUpdate(
+      HrvNightSourcesCompanion.insert(
+        date: AppDatabase._dayStart(date),
+        source: source,
+        rmssd: Value.absentIfNull(v('hrv_last_night')),
+        restingHr: Value.absentIfNull(v('resting_heart_rate')),
+        spo2: Value.absentIfNull(v('spo2')),
+        respirationRate: Value.absentIfNull(v('respiration_rate')),
+        stressLevel: Value.absentIfNull(v('stress_level')),
+        skinTempDelta: Value.absentIfNull(v('skin_temp_delta')),
+        coverage: Value.absentIfNull(coverage),
+        kind: Value(providerDerives(source) ? 'derived' : 'measured'),
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
   /// A device's own resting heart rate for the night (bpm), beside its HRV.
   /// Leaves any HRV already stored for the same night and source untouched.
   Future<void> saveRestingHrNight(DateTime date, String source, double bpm) =>

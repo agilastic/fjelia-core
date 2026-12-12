@@ -8,6 +8,7 @@ import 'package:fjelia_core/models/memory_card.dart';
 import 'package:fjelia_core/models/plan_views.dart';
 import 'package:fjelia_core/models/record_views.dart';
 import 'package:fjelia_core/services/activity_kind.dart' show activityKind;
+import 'package:fjelia_core/services/data_providers.dart' show providerDerives;
 import 'package:fjelia_core/services/source_priority.dart'
     show SourceGroup, defaultSourcePriorities, shouldOverwrite;
 
@@ -103,6 +104,17 @@ class HrvNightSources extends Table {
   /// The share of the night's recordings that were usable (0 to 1), for a
   /// device that measures in short recordings.
   RealColumn get coverage => real().nullable()();
+
+  /// The rest of what a device reports for the night, kept per device like
+  /// the HRV: a night is one device's, never put together from several.
+  RealColumn get spo2 => real().nullable()();
+  RealColumn get respirationRate => real().nullable()();
+  RealColumn get stressLevel => real().nullable()();
+  RealColumn get skinTempDelta => real().nullable()();
+
+  /// `measured` by the device itself, or `derived` by Fjelia from its raw
+  /// signal (the H10's ECG, the strap's pulse).
+  TextColumn get kind => text().withDefault(const Constant('measured'))();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
@@ -1784,7 +1796,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 81;
+  int get schemaVersion => 82;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -1827,17 +1839,26 @@ class AppDatabase extends _$AppDatabase {
     bool usable(String? s) =>
         s != null && !const {'mixed', 'unknown', 'manual'}.contains(s);
     final rowSource = entry.source.present ? entry.source.value : null;
-    final hrv = entry.hrvLastNight.present ? entry.hrvLastNight.value : null;
-    final hrvSource = metricSources['hrv_last_night'] ?? rowSource;
-    if (hrv != null && hrv > 0 && usable(hrvSource)) {
-      await saveHrvNight(entry.date.value, hrvSource!, hrv);
+    // One device's night is its own: every value it reports is kept under
+    // it, and none of it is replaced by another device's.
+    final night = <String, Map<String, double>>{};
+    void collect(String column, Value<Object?> value, {bool signed = false}) {
+      final v = value.present ? value.value : null;
+      final device = metricSources[column] ?? rowSource;
+      if (v is! num || !usable(device)) return;
+      // A skin temperature shift may be zero or negative: it is a value.
+      if (!signed && v <= 0) return;
+      (night[device!] ??= {})[column] = v.toDouble();
     }
-    final rhr = entry.restingHeartRate.present
-        ? entry.restingHeartRate.value
-        : null;
-    final rhrSource = metricSources['resting_heart_rate'] ?? rowSource;
-    if (rhr != null && rhr > 0 && usable(rhrSource)) {
-      await saveRestingHrNight(entry.date.value, rhrSource!, rhr.toDouble());
+
+    collect('hrv_last_night', entry.hrvLastNight);
+    collect('resting_heart_rate', entry.restingHeartRate);
+    collect('spo2', entry.spo2);
+    collect('respiration_rate', entry.respirationRate);
+    collect('stress_level', entry.stressLevel);
+    collect('skin_temp_delta', entry.skinTempDelta, signed: true);
+    for (final e in night.entries) {
+      await saveDeviceNight(entry.date.value, e.key, e.value);
     }
     await _mergeSummary(
       hrvRecords,
@@ -2918,15 +2939,17 @@ class AppDatabase extends _$AppDatabase {
   // ── Heat acclimation / weather ───────────────────────────────────────────
 
   Future<int> upsertHeatDailyState(HeatDailyStateRecordsCompanion entry) =>
-      into(heatDailyStateRecords)
-          .insert(entry, mode: InsertMode.insertOrReplace);
+      into(
+        heatDailyStateRecords,
+      ).insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertHeatWorkoutContext(HeatWorkoutContextsCompanion entry) =>
       into(heatWorkoutContexts).insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertWeatherSnapshot(WeatherSnapshotRecordsCompanion entry) =>
-      into(weatherSnapshotRecords)
-          .insert(entry, mode: InsertMode.insertOrReplace);
+      into(
+        weatherSnapshotRecords,
+      ).insert(entry, mode: InsertMode.insertOrReplace);
 
   /// Cached weather within ~1 km and ±30 min of [at].
   Future<WeatherSnapshotRecord?> getWeatherSnapshotNear(
@@ -3921,6 +3944,55 @@ class AppDatabase extends _$AppDatabase {
           ON CONFLICT(date, source) DO UPDATE SET
             resting_hr = excluded.resting_hr,
             updated_at = excluded.updated_at
+        ''');
+      }
+      // A device's whole night, not only its HRV and resting heart rate.
+      if (from < 82) {
+        for (final column in const [
+          'spo2 REAL',
+          'respiration_rate REAL',
+          'stress_level REAL',
+          'skin_temp_delta REAL',
+          "kind TEXT NOT NULL DEFAULT 'measured'",
+        ]) {
+          final name = column.split(' ').first;
+          final have = await customSelect(
+            "SELECT 1 FROM pragma_table_info('hrv_night_sources') "
+            "WHERE name = '$name'",
+          ).get();
+          if (have.isEmpty) {
+            await customStatement(
+              'ALTER TABLE hrv_night_sources ADD COLUMN $column',
+            );
+          }
+        }
+        // The values the merged rows hold, under the device each came from.
+        for (final (metric, column) in const [
+          ('spo2', 'spo2'),
+          ('respiration_rate', 'respiration_rate'),
+          ('stress_level', 'stress_level'),
+          ('skin_temp_delta', 'skin_temp_delta'),
+        ]) {
+          await customStatement('''
+            INSERT INTO hrv_night_sources
+              (date, source, $column, updated_at)
+            SELECT h.date, COALESCE(o.source, h.source), h.$metric,
+              CAST(strftime('%s', 'now') AS INTEGER)
+            FROM hrv_records h
+            LEFT JOIN summary_metric_origins o
+              ON o.summary_table = 'hrv_records' AND o.date = h.date
+              AND o.metric = '$metric'
+            WHERE h.$metric IS NOT NULL
+              AND COALESCE(o.source, h.source) IS NOT NULL
+              AND COALESCE(o.source, h.source) NOT IN ('mixed', 'unknown')
+            ON CONFLICT(date, source) DO UPDATE SET
+              $column = excluded.$column
+          ''');
+        }
+        await customStatement('''
+          UPDATE hrv_night_sources SET kind = 'derived'
+          WHERE lower(source) IN ('fjelia_ecg', 'polar_h10', 'hilo_ble',
+            'whoop', 'ownoop', 'noop')
         ''');
       }
     },

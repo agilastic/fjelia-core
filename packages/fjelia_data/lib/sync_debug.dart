@@ -50,8 +50,14 @@ bool syncDebugIsBusy(Object error) {
 /// Per-call concurrency scope. Created at the start of a synced write;
 /// [finish]/[fail] log. Purely observational; never throws.
 class SyncDbgScope {
-  SyncDbgScope._(this.db, this.op, this.id, this.inFlight, this.sw,
-      {this.disabled = false});
+  SyncDbgScope._(
+    this.db,
+    this.op,
+    this.id,
+    this.inFlight,
+    this.sw, {
+    this.disabled = false,
+  });
 
   final AppDatabase db;
   final String op;
@@ -81,8 +87,11 @@ class SyncDbgScope {
   /// `addEvent` (message write) calls currently inside (this engine).
   static int get addEventInFlight => _inFlight['addEvent'] ?? 0;
 
-  static Future<SyncDbgScope> start(AppDatabase db, String op,
-      {String detail = ''}) async {
+  static Future<SyncDbgScope> start(
+    AppDatabase db,
+    String op, {
+    String detail = '',
+  }) async {
     // Debug-only: when off, no extra reads, no logs, no overhead.
     if (!syncDebugEnabled) return _noop(db);
     final id = _nextId++;
@@ -97,11 +106,13 @@ class SyncDbgScope {
           .customSelect('SELECT applying FROM sync_state')
           .getSingleOrNull();
       applying = a?.read<int>('applying') ?? 0;
-      seq = (await db
-              .customSelect(
-                  'SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_changes')
-              .getSingle())
-          .read<int>('seq');
+      seq =
+          (await db
+                  .customSelect(
+                    'SELECT COALESCE(MAX(seq), 0) AS seq FROM sync_changes',
+                  )
+                  .getSingle())
+              .read<int>('seq');
     } on Object {
       // best effort; still emit START
     }

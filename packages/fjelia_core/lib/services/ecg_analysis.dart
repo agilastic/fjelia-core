@@ -251,8 +251,13 @@ class EcgHeartRate {
     required this.sdnn,
     required this.rmssd,
     required this.pnn50,
+    this.restingHr,
   });
   final int rrCount;
+
+  /// The lowest heart rate (bpm) over five minutes of beats, the resting
+  /// heart rate of a night's recording; null when the beats cover less.
+  final int? restingHr;
 
   /// The range comes from five-interval means, so one beat does not set it.
   final int hrMean, hrMin, hrMax;
@@ -901,6 +906,30 @@ void _markPremature(List<_Beat> beats) {
   }
 }
 
+/// The lowest heart rate (bpm) over [window] of consecutive intervals [rr]
+/// (ms); null when they cover less than [window].
+int? restingHeartRateOf(
+  List<double> rr, {
+  Duration window = const Duration(minutes: 5),
+}) {
+  final span = window.inMilliseconds.toDouble();
+  var sum = 0.0;
+  var start = 0;
+  double? slowest;
+  for (var end = 0; end < rr.length; end++) {
+    sum += rr[end];
+    while (sum - rr[start] >= span) {
+      sum -= rr[start];
+      start++;
+    }
+    if (sum >= span) {
+      final mean = sum / (end - start + 1);
+      if (slowest == null || mean > slowest) slowest = mean;
+    }
+  }
+  return slowest == null ? null : (60000 / slowest).round();
+}
+
 EcgHeartRate _heartRate(List<_Beat> beats) {
   final rr = [
     for (final b in beats)
@@ -929,6 +958,7 @@ EcgHeartRate _heartRate(List<_Beat> beats) {
   final share = beats.where((b) => b.premature).length / beats.length;
   final hrv = nn.length >= 20 && nnDiffs.length >= 15 && share < .2;
   return EcgHeartRate(
+    restingHr: restingHeartRateOf(rr),
     rrCount: rr.length,
     hrMean: (60000 / mean).round(),
     hrMin: (60000 / hi).round(),
