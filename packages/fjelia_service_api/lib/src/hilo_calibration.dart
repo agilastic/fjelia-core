@@ -11,6 +11,12 @@ abstract interface class HiloCalibrationService {
   /// research: nothing is sent to the manufacturer and the device's
   /// calibration stays as it is.
   Future<void> startResearchMeasurement();
+
+  /// The pod's recording alone, kept on the phone like a research
+  /// measurement, while any cuff measures: Hilo's, an Omron or one typed in.
+  /// The reading is paired with the recording by its time. No Hilo cuff is
+  /// needed.
+  Future<void> startPodRecording();
   Future<void> cancelCalibration();
 
   /// While [on], the cuff is kept connected between measurements and asked
@@ -108,6 +114,8 @@ class UnavailableHiloCalibrationService implements HiloCalibrationService {
   Future<void> startCalibration() async {}
   @override
   Future<void> startResearchMeasurement() async {}
+  @override
+  Future<void> startPodRecording() async {}
   @override
   Future<void> cancelCalibration() async {}
   @override
