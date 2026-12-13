@@ -185,4 +185,19 @@ void main() {
       ('Kim', null, 0, null),
     );
   });
+
+  test('a restored identity becomes this device\'s self; the earlier self '
+      'is forgotten, another person stays', () async {
+    // ana (setUp) is this device's self so far.
+    await db.savePerson(
+      const MessagePerson(person: 'coach', name: 'C', role: PersonRole.coach),
+    );
+    await db.becomeSelf('restored', 'Me');
+    expect((await db.self())?.person, 'restored');
+    final people = {for (final p in await db.people()) p.person};
+    expect(people, {'restored', 'coach'});
+    // The same person again: nothing is forgotten.
+    await db.becomeSelf('restored', 'Me again');
+    expect((await db.self())?.name, 'Me again');
+  });
 }

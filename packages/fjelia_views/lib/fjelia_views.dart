@@ -52,3 +52,4 @@ export 'src/sport_stats.dart';
 export 'src/strength_plans.dart';
 export 'src/today.dart';
 export 'src/training_load.dart';
+export 'src/workout_zones.dart';

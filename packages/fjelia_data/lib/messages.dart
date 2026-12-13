@@ -209,6 +209,17 @@ extension MessageStore on AppDatabase {
   Future<MessagePerson?> self() async =>
       (await people(role: PersonRole.self)).firstOrNull;
 
+  /// This device is now [person] (a recovery code restored them): another
+  /// self it was before is forgotten, then [person] is saved as self as
+  /// [name]. The same on the phone and the computer.
+  Future<void> becomeSelf(String person, String name) async {
+    final old = await self();
+    if (old != null && old.person != person) await forgetPerson(old.person);
+    await savePerson(
+      MessagePerson(person: person, name: name, role: PersonRole.self),
+    );
+  }
+
   /// Takes [event], which came from the person [from] (already checked
   /// against their device list), or was written here ([outgoing]). False
   /// when it was had before or names another sender.

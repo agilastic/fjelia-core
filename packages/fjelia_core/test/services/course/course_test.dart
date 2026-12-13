@@ -104,4 +104,31 @@ void main() {
     // Halfway between green and orange.
     expect(gradeArgb(0.04), 0xFF9ABC4B);
   });
+
+  test('the checkpoint form reads and shows the same on phone and desktop', () {
+    final start = DateTime(2026, 6, 20, 6);
+    final rows = [
+      (name: ' Aid 1 ', km: '12,5', cutoff: '2:30'),
+      (name: 'Summit', km: '20.0', cutoff: '4.05'),
+      (name: 'No cut-off', km: '30', cutoff: ''),
+      (name: '', km: '35', cutoff: ''), // no name
+      (name: 'Bad km', km: 'abc', cutoff: ''),
+    ];
+    final cps = checkpointsFromText(rows, start);
+    expect(cps.map((c) => c.name), ['Aid 1', 'Summit', 'No cut-off']);
+    expect(cps.map((c) => c.km), [12.5, 20, 30]);
+    expect(cps[0].cutoff, start.add(const Duration(hours: 2, minutes: 30)));
+    expect(cps[1].cutoff, start.add(const Duration(hours: 4, minutes: 5)));
+    expect(cps[2].cutoff, isNull);
+    // Without a start no cut-off.
+    expect(checkpointsFromText(rows, null).first.cutoff, isNull);
+    // And back for editing.
+    final t = checkpointText(cps[0], start);
+    expect((t.name, t.km), ('Aid 1', '12.5'));
+    expect(checkpointsFromText([t], start).single.cutoff, cps[0].cutoff);
+    expect(
+      checkpointText(const CourseCheckpoint(name: 'x', km: 0), start).km,
+      '',
+    );
+  });
 }

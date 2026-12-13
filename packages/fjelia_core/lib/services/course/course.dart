@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:xml/xml.dart';
 
 import '../../utils/geo.dart';
+import '../../utils/target_time.dart' show formatHoursMinutes;
 import 'race_plan.dart';
 
 /// A point of a race course: where it is, how high, and how far along.
@@ -66,6 +67,46 @@ class CourseCheckpoint {
     cutoff: DateTime.tryParse('${j['cutoff']}'),
     aid: j['aid'] != false,
   );
+}
+
+/// A checkpoint as the checkpoint form shows it: its name, kilometre and
+/// cut-off as hours:minutes after [start] (empty without either).
+({String name, String km, String cutoff}) checkpointText(
+  CourseCheckpoint c,
+  DateTime? start,
+) => (
+  name: c.name,
+  km: c.km == 0 ? '' : c.km.toStringAsFixed(1),
+  cutoff: c.cutoff == null || start == null
+      ? ''
+      : formatHoursMinutes(c.cutoff!.difference(start).inSeconds.toDouble()),
+);
+
+/// The checkpoints the form's [rows] give: rows without a name or a
+/// kilometre (comma or point) left out; a cut-off as 'h:mm' or 'h.mm' after
+/// [start], none without a start. The same on the phone and the desktop.
+List<CourseCheckpoint> checkpointsFromText(
+  Iterable<({String name, String km, String cutoff})> rows,
+  DateTime? start,
+) {
+  final out = <CourseCheckpoint>[];
+  for (final r in rows) {
+    final km = double.tryParse(r.km.replaceAll(',', '.'));
+    final name = r.name.trim();
+    if (km == null || name.isEmpty) continue;
+    final m = RegExp(r'^(\d{1,3})[:.](\d{2})$').firstMatch(r.cutoff.trim());
+    final after = m == null
+        ? null
+        : Duration(hours: int.parse(m[1]!), minutes: int.parse(m[2]!));
+    out.add(
+      CourseCheckpoint(
+        name: name,
+        km: km,
+        cutoff: after == null || start == null ? null : start.add(after),
+      ),
+    );
+  }
+  return out;
 }
 
 /// A race course: the track from a GPX file and its checkpoints.

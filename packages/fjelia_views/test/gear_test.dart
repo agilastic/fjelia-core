@@ -79,4 +79,40 @@ void main() {
     await edits.link('c', null);
     expect(await gearOfActivity(db, 'c'), isNull); // no default left
   });
+
+  test('the gear form saves the same on phone and desktop: defaults, comma '
+      'decimals, new shoes for running, edits keep the id', () async {
+    await edits.saveForm(
+      kind: 'shoes',
+      nameText: '  ',
+      defaultName: 'Shoes',
+      brandText: ' ',
+      startText: '12,5',
+      retireText: '',
+      isDefault: true,
+    );
+    var item = (await loadGear(db)).single;
+    expect(item.name, 'Shoes');
+    expect(item.brand, isNull);
+    expect(item.startKm, 12.5);
+    expect(item.retireAtKm, isNull);
+    expect(item.sports, ['running']);
+
+    await edits.saveForm(
+      item: item,
+      kind: 'shoes',
+      nameText: 'Racer ',
+      defaultName: 'Shoes',
+      brandText: 'Brand',
+      startText: '13.0',
+      retireText: '800',
+      isDefault: false,
+    );
+    final edited = (await loadGear(db)).single;
+    expect(edited.id, item.id);
+    expect(edited.name, 'Racer');
+    expect(edited.brand, 'Brand');
+    expect(edited.retireAtKm, 800);
+    expect(edited.isDefault, isFalse);
+  });
 }

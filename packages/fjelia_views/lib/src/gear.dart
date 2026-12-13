@@ -167,6 +167,51 @@ class GearEdits {
   GearEdits(this.db);
   final AppDatabase db;
 
+  /// What the gear form saves, on the phone and the desktop alike: a new
+  /// [item] (null) or changes to one. Empty name: [defaultName]; empty
+  /// brand: none; the kilometres as typed (comma or point), start 0 and no
+  /// retirement when empty. New shoes count for running, a new bike for
+  /// cycling.
+  Future<void> saveForm({
+    GearItem? item,
+    required String kind,
+    required String nameText,
+    required String defaultName,
+    required String brandText,
+    required String startText,
+    required String retireText,
+    required bool isDefault,
+  }) async {
+    final start = double.tryParse(startText.replaceAll(',', '.')) ?? 0;
+    final retire = double.tryParse(retireText.replaceAll(',', '.'));
+    final name = nameText.trim().isEmpty ? defaultName : nameText.trim();
+    final brand = brandText.trim().isEmpty ? null : brandText.trim();
+    if (item == null) {
+      await add(
+        kind: kind,
+        name: name,
+        brand: brand,
+        sports: switch (kind) {
+          'shoes' => const ['running'],
+          'bike' => const ['cycling'],
+          _ => const [],
+        },
+        isDefault: isDefault,
+        startKm: start,
+        retireAtKm: retire,
+      );
+    } else {
+      await update(
+        item.id,
+        name: name,
+        brand: brand ?? '',
+        isDefault: isDefault,
+        startKm: start,
+        retireAtKm: retire ?? 0,
+      );
+    }
+  }
+
   Future<String> add({
     required String kind,
     required String name,
