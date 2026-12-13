@@ -12,11 +12,21 @@ import 'hilo/offline_bp.dart';
 import 'hilo/pulse_shape.dart';
 import 'ownoop_device_family.dart';
 import 'ownoop_framing.dart';
+import 'ownoop_protocol.dart';
+
+/// How far above the strap's quiet floor a window's median noise may be.
+/// On a user's two days of strap data, windows within it had a mean shape
+/// clarity of 0.89, those above −5.0 (0.3 over the floor) 0.40–0.56.
+const ownoopNoiseMargin = 0.25;
 
 /// The strap's 30-second pulse-wave windows in [frames] (R20 block 0, slot
 /// [slot] A or B, 25 Hz), each a [BpRecording] with its pulse shape; only
 /// windows whose shape and pulse agree with the strap's heart rate (within
-/// 7/min), with at least six beats and a clear shape.
+/// 7/min), with at least six beats and a clear shape, where the strap's
+/// own signal check agrees: no second rail-pinned, and the window's median
+/// noise ([ownoop5Noise]) within [ownoopNoiseMargin] of the strap's quiet
+/// floor (its tenth percentile in [frames]). Without that check (older
+/// records) only the shape decides.
 List<BpRecording> ownoopBpRecordings(
   Iterable<List<int>> frames, {
   required String slot,
@@ -24,6 +34,8 @@ List<BpRecording> ownoopBpRecordings(
   final records = <int, List<int>>{};
   final conflicts = <int>{};
   final hr = <int, List<int>>{};
+  final noise = <int, double>{};
+  final pinned = <int>{};
   bool sameRecord(List<int> a, List<int> b) {
     for (var i = 9; i < a.length - 4; i++) {
       if (a[i] != b[i]) return false;
@@ -37,6 +49,8 @@ List<BpRecording> ownoopBpRecordings(
     final t = ownoopU32(b, 15);
     if (b[8] == 47 && b[9] == 18 && b[22] >= 20 && b[22] <= 250) {
       hr.putIfAbsent(t, () => []).add(b[22]);
+      if (ownoop5Noise(b) case final n?) noise[t] = n;
+      if (ownoop5Saturated(b)) pinned.add(t);
     }
     if (b[9] != 20 || b.length != 2140) continue;
     final previous = records[t];
@@ -55,6 +69,20 @@ List<BpRecording> ownoopBpRecordings(
       if (a[i] != b[i]) return false;
     }
     return true;
+  }
+
+  double? noiseCap;
+  if (noise.isNotEmpty) {
+    final all = noise.values.toList()..sort();
+    noiseCap = all[(all.length - 1) ~/ 10] + ownoopNoiseMargin;
+  }
+  bool quiet(List<List<int>> window) {
+    final seconds = [for (final b in window) ownoopU32(b, 15)];
+    if (seconds.any(pinned.contains)) return false;
+    final cap = noiseCap;
+    if (cap == null) return true;
+    final n = [for (final t in seconds) ?noise[t]];
+    return n.isEmpty || median(n) <= cap;
   }
 
   final recordings = <BpRecording>[];
@@ -78,7 +106,7 @@ List<BpRecording> ownoopBpRecordings(
           );
         }
       }
-      if (reference.length < 24) continue;
+      if (reference.length < 24 || !quiet(frames)) continue;
       final shape = pulseShapeOf(samples, 25), pulse = pulseOf(samples, 25);
       final ref = median(reference);
       if (shape == null ||

@@ -51,6 +51,30 @@ class OwnoopSensorRecord {
   final int? skinTemperatureRaw, redRaw, infraredRaw, respirationRaw;
 }
 
+/// An Ownoop 5 per-second record's (R18) noise: the log-variance of the
+/// optical signal the strap measured that second (frame bytes 113–116, f32);
+/// lower is cleaner, about −5.3 when quiet. In the strap's own scale, so
+/// only comparable with its other seconds. Null when [frame] is not such a
+/// record, too short to hold it, or the value is not finite. Field map:
+/// OpenStrap/protocol gen5_records.dart (inner offset 105 + 8).
+double? ownoop5Noise(List<int> frame) {
+  if (frame.length < 121 || frame[8] != 47 || frame[9] != 18) return null;
+  final v = ByteData.sublistView(
+    Uint8List.fromList(frame.sublist(113, 117)),
+  ).getFloat32(0, Endian.little);
+  return v.isFinite ? v : null;
+}
+
+/// Whether an Ownoop 5 per-second record (R18) says that second's optical
+/// signal was rail-pinned: bits 12–15 of any of its three channel status
+/// words (frame bytes 75, 77, 79). False when [frame] is not such a record.
+bool ownoop5Saturated(List<int> frame) {
+  if (frame.length < 85 || frame[8] != 47 || frame[9] != 18) return false;
+  return ((ownoopU16(frame, 75) | ownoopU16(frame, 77) | ownoopU16(frame, 79)) &
+          0xF000) !=
+      0;
+}
+
 class OwnoopPacket {
   OwnoopPacket._(this.bytes, this.family);
   factory OwnoopPacket.decode(List<int> bytes, DeviceFamily family) {

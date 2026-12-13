@@ -41,6 +41,26 @@ void main() {
     }
   });
   List<BpRecording> windows() => ownoopBpRecordings(frames, slot: 'B');
+  List<int> starts() => [
+    for (final w in windows()) w.start.millisecondsSinceEpoch ~/ 1000,
+  ];
+
+  /// Replaces the per-second records with full ones carrying the strap's
+  /// noise ([noise] of the second) and channel status ([status]).
+  void withQuality(double Function(int) noise, {int Function(int)? status}) {
+    frames.removeWhere((b) => b[8] == 47 && b[9] == 18);
+    for (var second = 0; second < 60; second++) {
+      final hr = Uint8List(112);
+      final h = ByteData.sublistView(hr);
+      hr[0] = 47;
+      hr[1] = 18;
+      h.setUint32(7, startSecond + second, Endian.little);
+      hr[14] = 60;
+      h.setUint16(67, status?.call(second) ?? 0x0c00, Endian.little);
+      h.setFloat32(105, noise(second), Endian.little);
+      frames.add(ownoopFrame(hr, family: DeviceFamily.ownoop5));
+    }
+  }
 
   test('signed R20 values and live/history deduplication give two windows', () {
     final bad = List<int>.from(frames.first)..[50] ^= 1;
@@ -70,5 +90,18 @@ void main() {
     expect(windows().map((w) => w.start.millisecondsSinceEpoch ~/ 1000), [
       startSecond,
     ]);
+  });
+
+  test('a window the strap measured as noisy is left out', () {
+    withQuality((s) => s < 30 ? -5.28 : -4.5);
+    expect(starts(), [startSecond]);
+    // Quiet throughout: both windows.
+    withQuality((_) => -5.28);
+    expect(starts(), [startSecond, startSecond + 30]);
+  });
+
+  test('a window with a rail-pinned second is left out', () {
+    withQuality((_) => -5.28, status: (s) => s == 40 ? 0x1c00 : 0x0c00);
+    expect(starts(), [startSecond]);
   });
 }
