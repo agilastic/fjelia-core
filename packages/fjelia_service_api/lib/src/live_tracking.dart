@@ -216,14 +216,13 @@ class LiveActivityDraft {
 }
 
 /// The app's HTTP call. [gzip]: compress the body and say so.
-typedef LiveHttp =
-    Future<({int status, List<int> body})> Function(
-      String method,
-      Uri url, {
-      Map<String, String> headers,
-      List<int>? body,
-      bool gzip,
-    });
+typedef LiveHttp = Future<({int status, List<int> body})> Function(
+  String method,
+  Uri url, {
+  Map<String, String> headers,
+  List<int>? body,
+  bool gzip,
+});
 
 class LiveApiException implements Exception {
   const LiveApiException(this.status, [this.detail]);
