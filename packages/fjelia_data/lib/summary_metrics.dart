@@ -296,6 +296,140 @@ extension SummaryMetricPersistence on AppDatabase {
     return {...days, ...sleepDays}.length;
   }
 
+  /// The [WellnessRecords] columns kept per device ([DeviceDayValues]).
+  static const deviceDayMetrics = [
+    'steps',
+    'active_calories',
+    'total_calories',
+    'floors_ascended',
+    'intensity_minutes',
+    'average_stress',
+    'avg_spo2',
+    'vo2max',
+    'vo2max_cycling',
+    'fitness_age',
+  ];
+  static const _intDayMetrics = {
+    'steps',
+    'active_calories',
+    'total_calories',
+    'floors_ascended',
+  };
+
+  /// Keeps [source]'s own values of [date] (by [deviceDayMetrics] column),
+  /// whether or not they win the day. Only the metrics given are written; no
+  /// other device's are touched. Call [deriveWellnessDay] after.
+  Future<void> saveDeviceDay(
+    DateTime date,
+    String source,
+    Map<String, double> values,
+  ) async {
+    final day = AppDatabase._dayStart(date);
+    final kind = providerDerives(source) ? 'derived' : 'measured';
+    await batch(
+      (b) => b.insertAllOnConflictUpdate(deviceDayValues, [
+        for (final e in values.entries)
+          DeviceDayValuesCompanion.insert(
+            date: day,
+            source: source,
+            metric: e.key,
+            value: e.value,
+            kind: Value(kind),
+            updatedAt: DateTime.now(),
+          ),
+      ]),
+    );
+  }
+
+  /// Set each of [date]'s day values from the highest-ranked device that has
+  /// it that day ([DeviceDayValues], body priority). A value entered by hand
+  /// stays, and so does one from a higher-ranked source that keeps no device
+  /// values (stored before they were kept).
+  Future<void> deriveWellnessDay(DateTime date) async {
+    final day = AppDatabase._dayStart(date);
+    final rows = await (select(
+      deviceDayValues,
+    )..where((t) => t.date.equals(day))).get();
+    if (rows.isEmpty) return;
+    final order = [
+      for (final s in await _metricPriorityReader(SourceGroup.body))
+        canonicalProviderKey(s),
+    ];
+    int rank(String source) {
+      final i = order.indexOf(canonicalProviderKey(source));
+      return i < 0 ? order.length : i;
+    }
+
+    final from = day.millisecondsSinceEpoch ~/ 1000;
+    await transaction(() async {
+      final origins = await getMetricOrigins('wellness_records', day);
+      final exists = await customSelect(
+        'SELECT 1 FROM wellness_records WHERE date >= ? AND date < ? LIMIT 1',
+        variables: [Variable.withInt(from), Variable.withInt(from + 86400)],
+      ).getSingleOrNull();
+      if (exists == null) {
+        await into(
+          wellnessRecords,
+        ).insert(WellnessRecordsCompanion.insert(date: day));
+      }
+      final keeping = {for (final r in rows) r.source};
+      for (final metric in deviceDayMetrics) {
+        final candidates = rows.where((r) => r.metric == metric).toList()
+          ..sort((a, b) => rank(a.source).compareTo(rank(b.source)));
+        if (candidates.isEmpty) continue;
+        final winner = candidates.first;
+        final previous = origins[metric]?.source;
+        if (previous == 'manual') continue;
+        if (previous != null &&
+            previous != 'unknown' &&
+            !keeping.contains(previous) &&
+            rank(previous) < rank(winner.source)) {
+          continue;
+        }
+        final value = _intDayMetrics.contains(metric)
+            ? winner.value.round()
+            : winner.value;
+        await customStatement(
+          'UPDATE wellness_records SET "$metric" = ? WHERE date >= ? AND date < ?',
+          [value, from, from + 86400],
+        );
+        await into(summaryMetricOrigins).insertOnConflictUpdate(
+          SummaryMetricOriginsCompanion.insert(
+            summaryTable: 'wellness_records',
+            date: day,
+            metric: metric,
+            source: winner.source,
+            quality: winner.kind == 'derived' ? 'derived' : 'observed',
+            updatedAt: DateTime.now(),
+          ),
+        );
+      }
+      final sources = {
+        for (final o in (await getMetricOrigins(
+          'wellness_records',
+          day,
+        )).values)
+          o.source,
+      };
+      if (sources.isNotEmpty) {
+        await customStatement(
+          'UPDATE wellness_records SET source = ? WHERE date >= ? AND date < ?',
+          [sources.length == 1 ? sources.single : 'mixed', from, from + 86400],
+        );
+      }
+    });
+  }
+
+  /// Re-picks every day's values from the devices' own ([deriveWellnessDay]);
+  /// after the body priority changed. Returns how many days were touched.
+  Future<int> reapplyDayPriority() async {
+    final days = {for (final r in await select(deviceDayValues).get()) r.date};
+    for (final day in days) {
+      await deriveWellnessDay(day);
+    }
+    return days.length;
+  }
+
   /// The night columns of [HrvRecords], each from the same device.
   static const hrvNightColumns = [
     'hrv_last_night',

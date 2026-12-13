@@ -6320,6 +6320,413 @@ class ArchiveFilesCompanion extends UpdateCompanion<RawArchiveFile> {
   }
 }
 
+class $DeviceDayValuesTable extends DeviceDayValues
+    with TableInfo<$DeviceDayValuesTable, DeviceDayValue> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DeviceDayValuesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _metricMeta = const VerificationMeta('metric');
+  @override
+  late final GeneratedColumn<String> metric = GeneratedColumn<String>(
+    'metric',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<double> value = GeneratedColumn<double>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('measured'),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    date,
+    source,
+    metric,
+    value,
+    kind,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'device_day_values';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DeviceDayValue> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('metric')) {
+      context.handle(
+        _metricMeta,
+        metric.isAcceptableOrUnknown(data['metric']!, _metricMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_metricMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {date, source, metric};
+  @override
+  DeviceDayValue map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DeviceDayValue(
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      metric: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metric'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}value'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DeviceDayValuesTable createAlias(String alias) {
+    return $DeviceDayValuesTable(attachedDatabase, alias);
+  }
+}
+
+class DeviceDayValue extends DataClass implements Insertable<DeviceDayValue> {
+  final DateTime date;
+  final String source;
+
+  /// The [WellnessRecords] column, e.g. `steps`.
+  final String metric;
+  final double value;
+
+  /// `measured` by the device itself, or `derived` by Fjelia from its raw
+  /// signal (the strap's step counter).
+  final String kind;
+  final DateTime updatedAt;
+  const DeviceDayValue({
+    required this.date,
+    required this.source,
+    required this.metric,
+    required this.value,
+    required this.kind,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['date'] = Variable<DateTime>(date);
+    map['source'] = Variable<String>(source);
+    map['metric'] = Variable<String>(metric);
+    map['value'] = Variable<double>(value);
+    map['kind'] = Variable<String>(kind);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  DeviceDayValuesCompanion toCompanion(bool nullToAbsent) {
+    return DeviceDayValuesCompanion(
+      date: Value(date),
+      source: Value(source),
+      metric: Value(metric),
+      value: Value(value),
+      kind: Value(kind),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory DeviceDayValue.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DeviceDayValue(
+      date: serializer.fromJson<DateTime>(json['date']),
+      source: serializer.fromJson<String>(json['source']),
+      metric: serializer.fromJson<String>(json['metric']),
+      value: serializer.fromJson<double>(json['value']),
+      kind: serializer.fromJson<String>(json['kind']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'date': serializer.toJson<DateTime>(date),
+      'source': serializer.toJson<String>(source),
+      'metric': serializer.toJson<String>(metric),
+      'value': serializer.toJson<double>(value),
+      'kind': serializer.toJson<String>(kind),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  DeviceDayValue copyWith({
+    DateTime? date,
+    String? source,
+    String? metric,
+    double? value,
+    String? kind,
+    DateTime? updatedAt,
+  }) => DeviceDayValue(
+    date: date ?? this.date,
+    source: source ?? this.source,
+    metric: metric ?? this.metric,
+    value: value ?? this.value,
+    kind: kind ?? this.kind,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  DeviceDayValue copyWithCompanion(DeviceDayValuesCompanion data) {
+    return DeviceDayValue(
+      date: data.date.present ? data.date.value : this.date,
+      source: data.source.present ? data.source.value : this.source,
+      metric: data.metric.present ? data.metric.value : this.metric,
+      value: data.value.present ? data.value.value : this.value,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeviceDayValue(')
+          ..write('date: $date, ')
+          ..write('source: $source, ')
+          ..write('metric: $metric, ')
+          ..write('value: $value, ')
+          ..write('kind: $kind, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(date, source, metric, value, kind, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeviceDayValue &&
+          other.date == this.date &&
+          other.source == this.source &&
+          other.metric == this.metric &&
+          other.value == this.value &&
+          other.kind == this.kind &&
+          other.updatedAt == this.updatedAt);
+}
+
+class DeviceDayValuesCompanion extends UpdateCompanion<DeviceDayValue> {
+  final Value<DateTime> date;
+  final Value<String> source;
+  final Value<String> metric;
+  final Value<double> value;
+  final Value<String> kind;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const DeviceDayValuesCompanion({
+    this.date = const Value.absent(),
+    this.source = const Value.absent(),
+    this.metric = const Value.absent(),
+    this.value = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DeviceDayValuesCompanion.insert({
+    required DateTime date,
+    required String source,
+    required String metric,
+    required double value,
+    this.kind = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : date = Value(date),
+       source = Value(source),
+       metric = Value(metric),
+       value = Value(value),
+       updatedAt = Value(updatedAt);
+  static Insertable<DeviceDayValue> custom({
+    Expression<DateTime>? date,
+    Expression<String>? source,
+    Expression<String>? metric,
+    Expression<double>? value,
+    Expression<String>? kind,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (date != null) 'date': date,
+      if (source != null) 'source': source,
+      if (metric != null) 'metric': metric,
+      if (value != null) 'value': value,
+      if (kind != null) 'kind': kind,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DeviceDayValuesCompanion copyWith({
+    Value<DateTime>? date,
+    Value<String>? source,
+    Value<String>? metric,
+    Value<double>? value,
+    Value<String>? kind,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return DeviceDayValuesCompanion(
+      date: date ?? this.date,
+      source: source ?? this.source,
+      metric: metric ?? this.metric,
+      value: value ?? this.value,
+      kind: kind ?? this.kind,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (metric.present) {
+      map['metric'] = Variable<String>(metric.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<double>(value.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeviceDayValuesCompanion(')
+          ..write('date: $date, ')
+          ..write('source: $source, ')
+          ..write('metric: $metric, ')
+          ..write('value: $value, ')
+          ..write('kind: $kind, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $WellnessRecordsTable extends WellnessRecords
     with TableInfo<$WellnessRecordsTable, WellnessRecord> {
   @override
@@ -56350,6 +56757,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $ArchiveFilesTable archiveFiles = $ArchiveFilesTable(this);
+  late final $DeviceDayValuesTable deviceDayValues = $DeviceDayValuesTable(
+    this,
+  );
   late final $WellnessRecordsTable wellnessRecords = $WellnessRecordsTable(
     this,
   );
@@ -56497,6 +56907,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     deviceSleepNights,
     derivationMarks,
     archiveFiles,
+    deviceDayValues,
     wellnessRecords,
     renphoRecords,
     activityRecords,
@@ -59736,6 +60147,240 @@ typedef $$ArchiveFilesTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $ArchiveFilesTable, RawArchiveFile>,
       ),
       RawArchiveFile,
+      PrefetchHooks Function()
+    >;
+typedef $$DeviceDayValuesTableCreateCompanionBuilder =
+    DeviceDayValuesCompanion Function({
+      required DateTime date,
+      required String source,
+      required String metric,
+      required double value,
+      Value<String> kind,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$DeviceDayValuesTableUpdateCompanionBuilder =
+    DeviceDayValuesCompanion Function({
+      Value<DateTime> date,
+      Value<String> source,
+      Value<String> metric,
+      Value<double> value,
+      Value<String> kind,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$DeviceDayValuesTableFilterComposer
+    extends Composer<_$AppDatabase, $DeviceDayValuesTable> {
+  $$DeviceDayValuesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get metric => $composableBuilder(
+    column: $table.metric,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DeviceDayValuesTableOrderingComposer
+    extends Composer<_$AppDatabase, $DeviceDayValuesTable> {
+  $$DeviceDayValuesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get metric => $composableBuilder(
+    column: $table.metric,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DeviceDayValuesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DeviceDayValuesTable> {
+  $$DeviceDayValuesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get metric =>
+      $composableBuilder(column: $table.metric, builder: (column) => column);
+
+  GeneratedColumn<double> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$DeviceDayValuesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DeviceDayValuesTable,
+          DeviceDayValue,
+          $$DeviceDayValuesTableFilterComposer,
+          $$DeviceDayValuesTableOrderingComposer,
+          $$DeviceDayValuesTableAnnotationComposer,
+          $$DeviceDayValuesTableCreateCompanionBuilder,
+          $$DeviceDayValuesTableUpdateCompanionBuilder,
+          (
+            DeviceDayValue,
+            BaseReferences<
+              _$AppDatabase,
+              $DeviceDayValuesTable,
+              DeviceDayValue
+            >,
+          ),
+          DeviceDayValue,
+          PrefetchHooks Function()
+        > {
+  $$DeviceDayValuesTableTableManager(
+    _$AppDatabase db,
+    $DeviceDayValuesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DeviceDayValuesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DeviceDayValuesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DeviceDayValuesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> date = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String> metric = const Value.absent(),
+                Value<double> value = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeviceDayValuesCompanion(
+                date: date,
+                source: source,
+                metric: metric,
+                value: value,
+                kind: kind,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required DateTime date,
+                required String source,
+                required String metric,
+                required double value,
+                Value<String> kind = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DeviceDayValuesCompanion.insert(
+                date: date,
+                source: source,
+                metric: metric,
+                value: value,
+                kind: kind,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DeviceDayValuesTable, DeviceDayValue>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DeviceDayValuesTable,
+                    DeviceDayValue
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DeviceDayValuesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DeviceDayValuesTable,
+      DeviceDayValue,
+      $$DeviceDayValuesTableFilterComposer,
+      $$DeviceDayValuesTableOrderingComposer,
+      $$DeviceDayValuesTableAnnotationComposer,
+      $$DeviceDayValuesTableCreateCompanionBuilder,
+      $$DeviceDayValuesTableUpdateCompanionBuilder,
+      (
+        DeviceDayValue,
+        BaseReferences<_$AppDatabase, $DeviceDayValuesTable, DeviceDayValue>,
+      ),
+      DeviceDayValue,
       PrefetchHooks Function()
     >;
 typedef $$WellnessRecordsTableCreateCompanionBuilder =
@@ -84405,6 +85050,8 @@ class $AppDatabaseManager {
       $$DerivationMarksTableTableManager(_db, _db.derivationMarks);
   $$ArchiveFilesTableTableManager get archiveFiles =>
       $$ArchiveFilesTableTableManager(_db, _db.archiveFiles);
+  $$DeviceDayValuesTableTableManager get deviceDayValues =>
+      $$DeviceDayValuesTableTableManager(_db, _db.deviceDayValues);
   $$WellnessRecordsTableTableManager get wellnessRecords =>
       $$WellnessRecordsTableTableManager(_db, _db.wellnessRecords);
   $$RenphoRecordsTableTableManager get renphoRecords =>

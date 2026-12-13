@@ -186,6 +186,27 @@ class DeviceSleepNights extends Table {
   Set<Column> get primaryKey => {date, source};
 }
 
+/// Each device's own values of a day (steps, calories …), one row per
+/// device and metric, kept beside the [WellnessRecords] row of the day,
+/// which shows for each metric the highest-ranked device's. A device writes
+/// only its own rows, so a change of the priority loses nothing.
+class DeviceDayValues extends Table {
+  DateTimeColumn get date => dateTime()();
+  TextColumn get source => text()();
+
+  /// The [WellnessRecords] column, e.g. `steps`.
+  TextColumn get metric => text()();
+  RealColumn get value => real()();
+
+  /// `measured` by the device itself, or `derived` by Fjelia from its raw
+  /// signal (the strap's step counter).
+  TextColumn get kind => text().withDefault(const Constant('measured'))();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {date, source, metric};
+}
+
 /// How far a computation from a device's raw archive has got, so that it
 /// does not start over after every sync: nights up to [finalThrough] are
 /// final and not computed again, raw data up to [inputThrough] has been
@@ -1790,6 +1811,7 @@ List<BpMeasurement> _validBpRows(List<BpMeasurement> rows) =>
     DeviceSleepNights,
     DerivationMarks,
     ArchiveFiles,
+    DeviceDayValues,
     WellnessRecords,
     RenphoRecords,
     ActivityRecords,
@@ -1872,7 +1894,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 85;
+  int get schemaVersion => 86;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -2069,13 +2091,34 @@ class AppDatabase extends _$AppDatabase {
   Future<void> upsertWellness(
     WellnessRecordsCompanion entry, {
     Map<String, String> metricSources = const {},
-  }) => _mergeSummary(
-    wellnessRecords,
-    entry.date.value,
-    entry.toColumns(true),
-    SourceGroup.body,
-    metricSources: metricSources,
-  );
+  }) async {
+    // Each device's own value is kept, whether or not it wins the day.
+    final rowSource = entry.source.present ? entry.source.value : null;
+    final columns = entry.toColumns(true);
+    final own = <String, Map<String, double>>{};
+    for (final metric in SummaryMetricPersistence.deviceDayMetrics) {
+      final e = columns[metric];
+      final v = e is Variable ? e.value : null;
+      final device = metricSources[metric] ?? rowSource;
+      if (v is! num ||
+          device == null ||
+          const {'mixed', 'unknown', 'manual', 'computed'}.contains(device)) {
+        continue;
+      }
+      (own[device] ??= {})[metric] = v.toDouble();
+    }
+    for (final e in own.entries) {
+      await saveDeviceDay(entry.date.value, e.key, e.value);
+    }
+    await _mergeSummary(
+      wellnessRecords,
+      entry.date.value,
+      columns,
+      SourceGroup.body,
+      metricSources: metricSources,
+    );
+    if (own.isNotEmpty) await deriveWellnessDay(entry.date.value);
+  }
 
   Future<List<WellnessRecord>> getWellnessRange(int days) {
     final since = DateTime.now().subtract(Duration(days: days));
@@ -4173,6 +4216,10 @@ class AppDatabase extends _$AppDatabase {
             'ALTER TABLE hrv_night_sources ADD COLUMN skin_temp_c REAL',
           );
         }
+      }
+      // Each device's own values of a day.
+      if (from < 86) {
+        await m.createTable(deviceDayValues);
       }
     },
   );

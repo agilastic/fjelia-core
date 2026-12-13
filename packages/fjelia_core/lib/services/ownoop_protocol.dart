@@ -36,8 +36,14 @@ class OwnoopSensorRecord {
     this.infraredRaw,
     this.respirationRaw,
     this.sleepState,
+    this.stepCounter,
   });
   final DateTime timestamp;
+
+  /// An Ownoop 5's step counter (frame bytes 57–58): it counts up, wraps at
+  /// 65536 and starts again at 0 when the strap restarts. Field map:
+  /// OpenStrap/protocol gen5_records.dart.
+  final int? stepCounter;
   final int? heartRate;
 
   /// Beat-to-beat intervals in milliseconds. An Ownoop 5 counts them in
@@ -122,7 +128,7 @@ class OwnoopPacket {
     DateTime? clockAt,
   }) {
     int tsAt, hrAt, rrAt, rrFirst;
-    int? gravityAt, tempAt, redAt, irAt, respAt, sleepAt;
+    int? gravityAt, tempAt, redAt, irAt, respAt, sleepAt, stepAt;
     var maxRr = 4;
     if (type == 40) {
       tsAt = header + 2;
@@ -137,6 +143,7 @@ class OwnoopPacket {
       gravityAt = 45;
       tempAt = 73;
       sleepAt = 81;
+      stepAt = 57;
     } else if (type == 47 &&
         family == DeviceFamily.ownoop4 &&
         [5, 7, 9, 12, 24].contains(sequence)) {
@@ -193,6 +200,7 @@ class OwnoopPacket {
       redRaw: raw(redAt),
       infraredRaw: raw(irAt),
       respirationRaw: raw(respAt),
+      stepCounter: raw(stepAt),
       sleepState: sleepAt != null && end > sleepAt
           ? (bytes[sleepAt] >> 4) & 3
           : null,
