@@ -440,14 +440,16 @@ class OfflineBpCheck {
 
 /// Each of [cuff]'s test readings ([isTest]) estimated as it would have
 /// been when it was taken: from the teacher pairs and the cuff readings
-/// before it alone (the cuff's more than [gap] before). A reading with no
-/// cuff reading before it, or too few teacher pairs, is left out.
+/// before it alone (the cuff's more than [gap] before, the teacher's more
+/// than [teacherGap]). A reading with no cuff reading before it, or too few
+/// teacher pairs, is left out.
 List<OfflineBpCheck> offlineBpChecks({
   required List<(BpRecording, BpValue)> teacher,
   required List<(BpRecording, BpValue)> cuff,
   required bool Function(BpRecording) isTest,
   OfflineBpVersion version = OfflineBpVersion.v3,
   Duration gap = const Duration(minutes: 30),
+  Duration teacherGap = Duration.zero,
 }) {
   final checks = <OfflineBpCheck>[];
   for (final held in cuff) {
@@ -465,7 +467,7 @@ List<OfflineBpCheck> offlineBpChecks({
     final model = OfflineBpModel.fit(
       teacher: [
         for (final p in teacher)
-          if (p.$1.start.isBefore(r.start)) p,
+          if (p.$1.start.isBefore(r.start.subtract(teacherGap))) p,
       ],
       cuff: before,
       version: version,

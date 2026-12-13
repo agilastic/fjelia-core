@@ -93,6 +93,7 @@ void main() {
       windowsBySlot: {'A': windows},
       teacher: const [],
       cuff: const [],
+      bracelet: true,
     ).progress;
     expect([p.teacherNeeded, p.sessionsNeeded, p.done], [8, 2, false]);
 
@@ -101,6 +102,7 @@ void main() {
       windowsBySlot: {'A': windows},
       teacher: teacher.take(3).toList(),
       cuff: cuff.take(3).toList(),
+      bracelet: true,
     ).progress;
     expect(p.teacherNeeded, 5);
     expect(p.cuffPairs, 3);
@@ -152,5 +154,82 @@ void main() {
       cuff: cuff,
     ).progress;
     expect(p.score!.estimate.systolic, lessThan(p.score!.baseline.systolic));
+  });
+
+  group('without a bracelet (strap only), the cuff teaches', () {
+    // Measure blood pressure sessions of three rounds, each on its own
+    // window (20 min apart in these synthetic data).
+    List<BpReading> sessions(int n, {int offset = 0}) => [
+      for (var s = 0; s < n; s++)
+        for (var r = 0; r < ownoopRoundsPerSession; r++)
+          BpReading(
+            middle(3 * s + r + offset),
+            BpValue(pressure(3 * s + r + offset) + 5, 82),
+          ),
+    ];
+
+    test('nothing yet: four measurements with cuff and strap', () {
+      final p = ownoopBpStatus(
+        windowsBySlot: {'A': windows},
+        teacher: const [],
+        cuff: const [],
+      ).progress;
+      expect([p.teacherNeeded, p.sessionsNeeded, p.done], [0, 4, false]);
+    });
+
+    test('each measurement brings it closer', () {
+      final after2 = ownoopBpStatus(
+        windowsBySlot: {'A': windows},
+        teacher: const [],
+        cuff: sessions(2),
+      ).progress;
+      expect(after2.cuffPairs, 6);
+      expect(after2.sessionsNeeded, 2, reason: 'one to teach, one to check');
+    });
+
+    test('enough measurements: taught, checked against later ones, drawn '
+        'only when better than the cuff mean', () {
+      final s = ownoopBpStatus(
+        windowsBySlot: {'A': windows},
+        teacher: const [],
+        cuff: sessions(6),
+      );
+      expect(s.fit, isNotNull);
+      expect(s.fit!.cuffTaught, isTrue);
+      expect(s.fit!.checks, isNotEmpty);
+      expect(s.progress.teacherNeeded, 0);
+      expect(s.progress.sessionsNeeded, 0);
+      expect(s.progress.done, isTrue);
+      final e = s.fit!.estimates.firstWhere((e) => e.recording.id == 'w40');
+      expect(e.value.systolic, closeTo(pressure(40) + 5, 4));
+    });
+
+    test('a check never learns from its own measurement', () {
+      // The teaching pairs all lie within half an hour before the checked
+      // reading: with the gap a check may not use them.
+      final teach = [
+        for (var i = 10; i < 20; i++)
+          (
+            BpRecording(
+              id: 't$i',
+              start: windows[21].start.subtract(Duration(minutes: i - 8)),
+              night: false,
+              shape: windows[i].shape,
+            ),
+            BpValue(pressure(i), 80),
+          ),
+      ];
+      final level = [(windows[0], BpValue(pressure(0) + 5, 82))];
+      final held = (windows[21], BpValue(pressure(21) + 5, 82));
+      List<OfflineBpCheck> check(Duration gap) => offlineBpChecks(
+        teacher: teach,
+        cuff: [...level, held],
+        isTest: (r) => r.id == 'w21',
+        version: OfflineBpVersion.v1,
+        teacherGap: gap,
+      );
+      expect(check(Duration.zero), hasLength(1));
+      expect(check(const Duration(minutes: 30)), isEmpty);
+    });
   });
 }
