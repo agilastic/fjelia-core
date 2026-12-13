@@ -11,7 +11,7 @@ void main() {
   final now = DateTime(2026, 11, 25, 9);
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    edits = PlanEdits(db);
+    edits = PlanEdits(db, clock: () => now);
   });
   tearDown(() => db.close());
 

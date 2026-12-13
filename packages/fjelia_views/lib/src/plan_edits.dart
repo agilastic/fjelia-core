@@ -59,8 +59,12 @@ class PlanShiftRefused extends PlanEditRefused {
 /// done session stays where it was done. Telling watch platforms is the
 /// phone's part and follows when it syncs.
 class PlanEdits {
-  PlanEdits(this.db);
+  PlanEdits(this.db, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
   final AppDatabase db;
+
+  /// Today, for which goals are still ahead; tests set their own.
+  final DateTime Function() _clock;
 
   /// Every goal of the athlete, read once.
   Future<GoalSet> goalSet({String athleteId = 'self', DateTime? today}) async {
@@ -69,7 +73,7 @@ class PlanEdits {
     )..where((t) => t.athleteId.equals(athleteId))).get();
     return GoalSet([
       for (final r in rows) SeasonGoal.fromRow(r),
-    ], today: today ?? DateTime.now());
+    ], today: today ?? _clock());
   }
 
   /// Throws when nothing may be planned on [day].
