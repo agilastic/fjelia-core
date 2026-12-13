@@ -195,13 +195,16 @@ bool providerDerives(String stored) => dataProviderOf(stored)?.derived ?? false;
 /// Bluetooth monitor, or a reading typed in.
 String bpSourceOfType(String type) => switch (type.toUpperCase()) {
   'OFFLINE' => 'hilo_ble',
+  'OWNOOP' => 'ownoop',
   'OMRON' => 'omron',
   'BLE_STANDARD' => 'ble_bp_monitor',
   'MANUAL' => 'manual',
   _ => 'aktiia',
 };
 
-/// `derived` for a reading Fjelia worked out (the offline estimate),
-/// `measured` for every other.
+/// `derived` for a reading Fjelia worked out (the Hilo offline estimate,
+/// the Ownoop strap's), `measured` for every other.
 String bpKindOfType(String type) =>
-    type.toUpperCase() == 'OFFLINE' ? 'derived' : 'measured';
+    const {'OFFLINE', 'OWNOOP'}.contains(type.toUpperCase())
+    ? 'derived'
+    : 'measured';

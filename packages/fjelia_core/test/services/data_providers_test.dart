@@ -73,6 +73,7 @@ void main() {
       ('REPORT', 'aktiia', 'measured'),
       ('CUFF', 'aktiia', 'measured'),
       ('OFFLINE', 'hilo_ble', 'derived'),
+      ('OWNOOP', 'ownoop', 'derived'),
       ('OMRON', 'omron', 'measured'),
       ('BLE_STANDARD', 'ble_bp_monitor', 'measured'),
       ('MANUAL', 'manual', 'measured'),
