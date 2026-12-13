@@ -691,6 +691,36 @@ extension SummaryMetricPersistence on AppDatabase {
           ))
           .getSingleOrNull();
 
+  /// Replaces [source]'s pulse windows from [from] on with [windows].
+  Future<void> savePulseWindows(
+    String source,
+    DateTime from,
+    List<PulseWindowsCompanion> windows,
+  ) => transaction(() async {
+    await (delete(pulseWindows)..where(
+          (t) => t.source.equals(source) & t.start.isBiggerOrEqualValue(from),
+        ))
+        .go();
+    await batch((b) => b.insertAllOnConflictUpdate(pulseWindows, windows));
+  });
+
+  /// [source]'s pulse windows from [since] on, oldest first.
+  Future<List<PulseWindow>> pulseWindowsOf(String source, DateTime since) =>
+      (select(pulseWindows)
+            ..where(
+              (t) =>
+                  t.source.equals(source) & t.start.isBiggerOrEqualValue(since),
+            )
+            ..orderBy([(t) => OrderingTerm.asc(t.start)]))
+          .get();
+
+  /// Removes [source]'s pulse windows before [before].
+  Future<int> forgetPulseWindows(String source, DateTime before) =>
+      (delete(pulseWindows)..where(
+            (t) => t.source.equals(source) & t.start.isSmallerThanValue(before),
+          ))
+          .go();
+
   /// Records how far [derivation] from [source]'s raw archive has got.
   Future<void> saveDerivationMark(
     String source,

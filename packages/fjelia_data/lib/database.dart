@@ -207,6 +207,27 @@ class DeviceDayValues extends Table {
   Set<Column> get primaryKey => {date, source, metric};
 }
 
+/// The pulse shape of each 30-second window of a device's optical raw data
+/// (the Ownoop strap's), what its blood pressure is fitted from: kept so the
+/// raw data can leave the phone once it has been read.
+class PulseWindows extends Table {
+  TextColumn get source => text()();
+
+  /// The optical slot (A or B).
+  TextColumn get slot => text()();
+  DateTimeColumn get start => dateTime()();
+  RealColumn get heartRate => real()();
+  RealColumn get upSlope => real()();
+  RealColumn get peakTime => real()();
+  RealColumn get width50 => real()();
+  RealColumn get width75 => real()();
+  IntColumn get beats => integer()();
+  RealColumn get clarity => real()();
+
+  @override
+  Set<Column> get primaryKey => {source, slot, start};
+}
+
 /// How far a computation from a device's raw archive has got, so that it
 /// does not start over after every sync: nights up to [finalThrough] are
 /// final and not computed again, raw data up to [inputThrough] has been
@@ -1812,6 +1833,7 @@ List<BpMeasurement> _validBpRows(List<BpMeasurement> rows) =>
     DerivationMarks,
     ArchiveFiles,
     DeviceDayValues,
+    PulseWindows,
     WellnessRecords,
     RenphoRecords,
     ActivityRecords,
@@ -1894,7 +1916,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 86;
+  int get schemaVersion => 87;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -4220,6 +4242,10 @@ class AppDatabase extends _$AppDatabase {
       // Each device's own values of a day.
       if (from < 86) {
         await m.createTable(deviceDayValues);
+      }
+      // The pulse shape of each window of optical raw data.
+      if (from < 87) {
+        await m.createTable(pulseWindows);
       }
     },
   );

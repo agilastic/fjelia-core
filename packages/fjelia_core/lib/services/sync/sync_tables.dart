@@ -209,6 +209,8 @@ const deviceOnlyTables = <String>{
   // What this phone computed from its own device archives, and how far.
   'derivation_marks',
   'archive_files',
+  // The strap's pulse windows, the phone's input to its blood pressure fit.
+  'pulse_windows',
 };
 
 /// Coach tables. They sync with the coach phase, under the coach's own

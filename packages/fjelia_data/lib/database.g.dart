@@ -6727,6 +6727,613 @@ class DeviceDayValuesCompanion extends UpdateCompanion<DeviceDayValue> {
   }
 }
 
+class $PulseWindowsTable extends PulseWindows
+    with TableInfo<$PulseWindowsTable, PulseWindow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PulseWindowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _slotMeta = const VerificationMeta('slot');
+  @override
+  late final GeneratedColumn<String> slot = GeneratedColumn<String>(
+    'slot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startMeta = const VerificationMeta('start');
+  @override
+  late final GeneratedColumn<DateTime> start = GeneratedColumn<DateTime>(
+    'start',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _heartRateMeta = const VerificationMeta(
+    'heartRate',
+  );
+  @override
+  late final GeneratedColumn<double> heartRate = GeneratedColumn<double>(
+    'heart_rate',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _upSlopeMeta = const VerificationMeta(
+    'upSlope',
+  );
+  @override
+  late final GeneratedColumn<double> upSlope = GeneratedColumn<double>(
+    'up_slope',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _peakTimeMeta = const VerificationMeta(
+    'peakTime',
+  );
+  @override
+  late final GeneratedColumn<double> peakTime = GeneratedColumn<double>(
+    'peak_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _width50Meta = const VerificationMeta(
+    'width50',
+  );
+  @override
+  late final GeneratedColumn<double> width50 = GeneratedColumn<double>(
+    'width50',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _width75Meta = const VerificationMeta(
+    'width75',
+  );
+  @override
+  late final GeneratedColumn<double> width75 = GeneratedColumn<double>(
+    'width75',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _beatsMeta = const VerificationMeta('beats');
+  @override
+  late final GeneratedColumn<int> beats = GeneratedColumn<int>(
+    'beats',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _clarityMeta = const VerificationMeta(
+    'clarity',
+  );
+  @override
+  late final GeneratedColumn<double> clarity = GeneratedColumn<double>(
+    'clarity',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    source,
+    slot,
+    start,
+    heartRate,
+    upSlope,
+    peakTime,
+    width50,
+    width75,
+    beats,
+    clarity,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pulse_windows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PulseWindow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('slot')) {
+      context.handle(
+        _slotMeta,
+        slot.isAcceptableOrUnknown(data['slot']!, _slotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_slotMeta);
+    }
+    if (data.containsKey('start')) {
+      context.handle(
+        _startMeta,
+        start.isAcceptableOrUnknown(data['start']!, _startMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startMeta);
+    }
+    if (data.containsKey('heart_rate')) {
+      context.handle(
+        _heartRateMeta,
+        heartRate.isAcceptableOrUnknown(data['heart_rate']!, _heartRateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_heartRateMeta);
+    }
+    if (data.containsKey('up_slope')) {
+      context.handle(
+        _upSlopeMeta,
+        upSlope.isAcceptableOrUnknown(data['up_slope']!, _upSlopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_upSlopeMeta);
+    }
+    if (data.containsKey('peak_time')) {
+      context.handle(
+        _peakTimeMeta,
+        peakTime.isAcceptableOrUnknown(data['peak_time']!, _peakTimeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_peakTimeMeta);
+    }
+    if (data.containsKey('width50')) {
+      context.handle(
+        _width50Meta,
+        width50.isAcceptableOrUnknown(data['width50']!, _width50Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_width50Meta);
+    }
+    if (data.containsKey('width75')) {
+      context.handle(
+        _width75Meta,
+        width75.isAcceptableOrUnknown(data['width75']!, _width75Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_width75Meta);
+    }
+    if (data.containsKey('beats')) {
+      context.handle(
+        _beatsMeta,
+        beats.isAcceptableOrUnknown(data['beats']!, _beatsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_beatsMeta);
+    }
+    if (data.containsKey('clarity')) {
+      context.handle(
+        _clarityMeta,
+        clarity.isAcceptableOrUnknown(data['clarity']!, _clarityMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_clarityMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source, slot, start};
+  @override
+  PulseWindow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PulseWindow(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      slot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}slot'],
+      )!,
+      start: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}start'],
+      )!,
+      heartRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}heart_rate'],
+      )!,
+      upSlope: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}up_slope'],
+      )!,
+      peakTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}peak_time'],
+      )!,
+      width50: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width50'],
+      )!,
+      width75: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}width75'],
+      )!,
+      beats: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}beats'],
+      )!,
+      clarity: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}clarity'],
+      )!,
+    );
+  }
+
+  @override
+  $PulseWindowsTable createAlias(String alias) {
+    return $PulseWindowsTable(attachedDatabase, alias);
+  }
+}
+
+class PulseWindow extends DataClass implements Insertable<PulseWindow> {
+  final String source;
+
+  /// The optical slot (A or B).
+  final String slot;
+  final DateTime start;
+  final double heartRate;
+  final double upSlope;
+  final double peakTime;
+  final double width50;
+  final double width75;
+  final int beats;
+  final double clarity;
+  const PulseWindow({
+    required this.source,
+    required this.slot,
+    required this.start,
+    required this.heartRate,
+    required this.upSlope,
+    required this.peakTime,
+    required this.width50,
+    required this.width75,
+    required this.beats,
+    required this.clarity,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['slot'] = Variable<String>(slot);
+    map['start'] = Variable<DateTime>(start);
+    map['heart_rate'] = Variable<double>(heartRate);
+    map['up_slope'] = Variable<double>(upSlope);
+    map['peak_time'] = Variable<double>(peakTime);
+    map['width50'] = Variable<double>(width50);
+    map['width75'] = Variable<double>(width75);
+    map['beats'] = Variable<int>(beats);
+    map['clarity'] = Variable<double>(clarity);
+    return map;
+  }
+
+  PulseWindowsCompanion toCompanion(bool nullToAbsent) {
+    return PulseWindowsCompanion(
+      source: Value(source),
+      slot: Value(slot),
+      start: Value(start),
+      heartRate: Value(heartRate),
+      upSlope: Value(upSlope),
+      peakTime: Value(peakTime),
+      width50: Value(width50),
+      width75: Value(width75),
+      beats: Value(beats),
+      clarity: Value(clarity),
+    );
+  }
+
+  factory PulseWindow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PulseWindow(
+      source: serializer.fromJson<String>(json['source']),
+      slot: serializer.fromJson<String>(json['slot']),
+      start: serializer.fromJson<DateTime>(json['start']),
+      heartRate: serializer.fromJson<double>(json['heartRate']),
+      upSlope: serializer.fromJson<double>(json['upSlope']),
+      peakTime: serializer.fromJson<double>(json['peakTime']),
+      width50: serializer.fromJson<double>(json['width50']),
+      width75: serializer.fromJson<double>(json['width75']),
+      beats: serializer.fromJson<int>(json['beats']),
+      clarity: serializer.fromJson<double>(json['clarity']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'slot': serializer.toJson<String>(slot),
+      'start': serializer.toJson<DateTime>(start),
+      'heartRate': serializer.toJson<double>(heartRate),
+      'upSlope': serializer.toJson<double>(upSlope),
+      'peakTime': serializer.toJson<double>(peakTime),
+      'width50': serializer.toJson<double>(width50),
+      'width75': serializer.toJson<double>(width75),
+      'beats': serializer.toJson<int>(beats),
+      'clarity': serializer.toJson<double>(clarity),
+    };
+  }
+
+  PulseWindow copyWith({
+    String? source,
+    String? slot,
+    DateTime? start,
+    double? heartRate,
+    double? upSlope,
+    double? peakTime,
+    double? width50,
+    double? width75,
+    int? beats,
+    double? clarity,
+  }) => PulseWindow(
+    source: source ?? this.source,
+    slot: slot ?? this.slot,
+    start: start ?? this.start,
+    heartRate: heartRate ?? this.heartRate,
+    upSlope: upSlope ?? this.upSlope,
+    peakTime: peakTime ?? this.peakTime,
+    width50: width50 ?? this.width50,
+    width75: width75 ?? this.width75,
+    beats: beats ?? this.beats,
+    clarity: clarity ?? this.clarity,
+  );
+  PulseWindow copyWithCompanion(PulseWindowsCompanion data) {
+    return PulseWindow(
+      source: data.source.present ? data.source.value : this.source,
+      slot: data.slot.present ? data.slot.value : this.slot,
+      start: data.start.present ? data.start.value : this.start,
+      heartRate: data.heartRate.present ? data.heartRate.value : this.heartRate,
+      upSlope: data.upSlope.present ? data.upSlope.value : this.upSlope,
+      peakTime: data.peakTime.present ? data.peakTime.value : this.peakTime,
+      width50: data.width50.present ? data.width50.value : this.width50,
+      width75: data.width75.present ? data.width75.value : this.width75,
+      beats: data.beats.present ? data.beats.value : this.beats,
+      clarity: data.clarity.present ? data.clarity.value : this.clarity,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PulseWindow(')
+          ..write('source: $source, ')
+          ..write('slot: $slot, ')
+          ..write('start: $start, ')
+          ..write('heartRate: $heartRate, ')
+          ..write('upSlope: $upSlope, ')
+          ..write('peakTime: $peakTime, ')
+          ..write('width50: $width50, ')
+          ..write('width75: $width75, ')
+          ..write('beats: $beats, ')
+          ..write('clarity: $clarity')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    source,
+    slot,
+    start,
+    heartRate,
+    upSlope,
+    peakTime,
+    width50,
+    width75,
+    beats,
+    clarity,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PulseWindow &&
+          other.source == this.source &&
+          other.slot == this.slot &&
+          other.start == this.start &&
+          other.heartRate == this.heartRate &&
+          other.upSlope == this.upSlope &&
+          other.peakTime == this.peakTime &&
+          other.width50 == this.width50 &&
+          other.width75 == this.width75 &&
+          other.beats == this.beats &&
+          other.clarity == this.clarity);
+}
+
+class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
+  final Value<String> source;
+  final Value<String> slot;
+  final Value<DateTime> start;
+  final Value<double> heartRate;
+  final Value<double> upSlope;
+  final Value<double> peakTime;
+  final Value<double> width50;
+  final Value<double> width75;
+  final Value<int> beats;
+  final Value<double> clarity;
+  final Value<int> rowid;
+  const PulseWindowsCompanion({
+    this.source = const Value.absent(),
+    this.slot = const Value.absent(),
+    this.start = const Value.absent(),
+    this.heartRate = const Value.absent(),
+    this.upSlope = const Value.absent(),
+    this.peakTime = const Value.absent(),
+    this.width50 = const Value.absent(),
+    this.width75 = const Value.absent(),
+    this.beats = const Value.absent(),
+    this.clarity = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PulseWindowsCompanion.insert({
+    required String source,
+    required String slot,
+    required DateTime start,
+    required double heartRate,
+    required double upSlope,
+    required double peakTime,
+    required double width50,
+    required double width75,
+    required int beats,
+    required double clarity,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       slot = Value(slot),
+       start = Value(start),
+       heartRate = Value(heartRate),
+       upSlope = Value(upSlope),
+       peakTime = Value(peakTime),
+       width50 = Value(width50),
+       width75 = Value(width75),
+       beats = Value(beats),
+       clarity = Value(clarity);
+  static Insertable<PulseWindow> custom({
+    Expression<String>? source,
+    Expression<String>? slot,
+    Expression<DateTime>? start,
+    Expression<double>? heartRate,
+    Expression<double>? upSlope,
+    Expression<double>? peakTime,
+    Expression<double>? width50,
+    Expression<double>? width75,
+    Expression<int>? beats,
+    Expression<double>? clarity,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (slot != null) 'slot': slot,
+      if (start != null) 'start': start,
+      if (heartRate != null) 'heart_rate': heartRate,
+      if (upSlope != null) 'up_slope': upSlope,
+      if (peakTime != null) 'peak_time': peakTime,
+      if (width50 != null) 'width50': width50,
+      if (width75 != null) 'width75': width75,
+      if (beats != null) 'beats': beats,
+      if (clarity != null) 'clarity': clarity,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PulseWindowsCompanion copyWith({
+    Value<String>? source,
+    Value<String>? slot,
+    Value<DateTime>? start,
+    Value<double>? heartRate,
+    Value<double>? upSlope,
+    Value<double>? peakTime,
+    Value<double>? width50,
+    Value<double>? width75,
+    Value<int>? beats,
+    Value<double>? clarity,
+    Value<int>? rowid,
+  }) {
+    return PulseWindowsCompanion(
+      source: source ?? this.source,
+      slot: slot ?? this.slot,
+      start: start ?? this.start,
+      heartRate: heartRate ?? this.heartRate,
+      upSlope: upSlope ?? this.upSlope,
+      peakTime: peakTime ?? this.peakTime,
+      width50: width50 ?? this.width50,
+      width75: width75 ?? this.width75,
+      beats: beats ?? this.beats,
+      clarity: clarity ?? this.clarity,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (slot.present) {
+      map['slot'] = Variable<String>(slot.value);
+    }
+    if (start.present) {
+      map['start'] = Variable<DateTime>(start.value);
+    }
+    if (heartRate.present) {
+      map['heart_rate'] = Variable<double>(heartRate.value);
+    }
+    if (upSlope.present) {
+      map['up_slope'] = Variable<double>(upSlope.value);
+    }
+    if (peakTime.present) {
+      map['peak_time'] = Variable<double>(peakTime.value);
+    }
+    if (width50.present) {
+      map['width50'] = Variable<double>(width50.value);
+    }
+    if (width75.present) {
+      map['width75'] = Variable<double>(width75.value);
+    }
+    if (beats.present) {
+      map['beats'] = Variable<int>(beats.value);
+    }
+    if (clarity.present) {
+      map['clarity'] = Variable<double>(clarity.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PulseWindowsCompanion(')
+          ..write('source: $source, ')
+          ..write('slot: $slot, ')
+          ..write('start: $start, ')
+          ..write('heartRate: $heartRate, ')
+          ..write('upSlope: $upSlope, ')
+          ..write('peakTime: $peakTime, ')
+          ..write('width50: $width50, ')
+          ..write('width75: $width75, ')
+          ..write('beats: $beats, ')
+          ..write('clarity: $clarity, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $WellnessRecordsTable extends WellnessRecords
     with TableInfo<$WellnessRecordsTable, WellnessRecord> {
   @override
@@ -56760,6 +57367,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $DeviceDayValuesTable deviceDayValues = $DeviceDayValuesTable(
     this,
   );
+  late final $PulseWindowsTable pulseWindows = $PulseWindowsTable(this);
   late final $WellnessRecordsTable wellnessRecords = $WellnessRecordsTable(
     this,
   );
@@ -56908,6 +57516,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     derivationMarks,
     archiveFiles,
     deviceDayValues,
+    pulseWindows,
     wellnessRecords,
     renphoRecords,
     activityRecords,
@@ -60381,6 +60990,310 @@ typedef $$DeviceDayValuesTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $DeviceDayValuesTable, DeviceDayValue>,
       ),
       DeviceDayValue,
+      PrefetchHooks Function()
+    >;
+typedef $$PulseWindowsTableCreateCompanionBuilder =
+    PulseWindowsCompanion Function({
+      required String source,
+      required String slot,
+      required DateTime start,
+      required double heartRate,
+      required double upSlope,
+      required double peakTime,
+      required double width50,
+      required double width75,
+      required int beats,
+      required double clarity,
+      Value<int> rowid,
+    });
+typedef $$PulseWindowsTableUpdateCompanionBuilder =
+    PulseWindowsCompanion Function({
+      Value<String> source,
+      Value<String> slot,
+      Value<DateTime> start,
+      Value<double> heartRate,
+      Value<double> upSlope,
+      Value<double> peakTime,
+      Value<double> width50,
+      Value<double> width75,
+      Value<int> beats,
+      Value<double> clarity,
+      Value<int> rowid,
+    });
+
+class $$PulseWindowsTableFilterComposer
+    extends Composer<_$AppDatabase, $PulseWindowsTable> {
+  $$PulseWindowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get slot => $composableBuilder(
+    column: $table.slot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get start => $composableBuilder(
+    column: $table.start,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get heartRate => $composableBuilder(
+    column: $table.heartRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get upSlope => $composableBuilder(
+    column: $table.upSlope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get peakTime => $composableBuilder(
+    column: $table.peakTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width50 => $composableBuilder(
+    column: $table.width50,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get width75 => $composableBuilder(
+    column: $table.width75,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get beats => $composableBuilder(
+    column: $table.beats,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get clarity => $composableBuilder(
+    column: $table.clarity,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PulseWindowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PulseWindowsTable> {
+  $$PulseWindowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get slot => $composableBuilder(
+    column: $table.slot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get start => $composableBuilder(
+    column: $table.start,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get heartRate => $composableBuilder(
+    column: $table.heartRate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get upSlope => $composableBuilder(
+    column: $table.upSlope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get peakTime => $composableBuilder(
+    column: $table.peakTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width50 => $composableBuilder(
+    column: $table.width50,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get width75 => $composableBuilder(
+    column: $table.width75,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get beats => $composableBuilder(
+    column: $table.beats,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get clarity => $composableBuilder(
+    column: $table.clarity,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PulseWindowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PulseWindowsTable> {
+  $$PulseWindowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get slot =>
+      $composableBuilder(column: $table.slot, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get start =>
+      $composableBuilder(column: $table.start, builder: (column) => column);
+
+  GeneratedColumn<double> get heartRate =>
+      $composableBuilder(column: $table.heartRate, builder: (column) => column);
+
+  GeneratedColumn<double> get upSlope =>
+      $composableBuilder(column: $table.upSlope, builder: (column) => column);
+
+  GeneratedColumn<double> get peakTime =>
+      $composableBuilder(column: $table.peakTime, builder: (column) => column);
+
+  GeneratedColumn<double> get width50 =>
+      $composableBuilder(column: $table.width50, builder: (column) => column);
+
+  GeneratedColumn<double> get width75 =>
+      $composableBuilder(column: $table.width75, builder: (column) => column);
+
+  GeneratedColumn<int> get beats =>
+      $composableBuilder(column: $table.beats, builder: (column) => column);
+
+  GeneratedColumn<double> get clarity =>
+      $composableBuilder(column: $table.clarity, builder: (column) => column);
+}
+
+class $$PulseWindowsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PulseWindowsTable,
+          PulseWindow,
+          $$PulseWindowsTableFilterComposer,
+          $$PulseWindowsTableOrderingComposer,
+          $$PulseWindowsTableAnnotationComposer,
+          $$PulseWindowsTableCreateCompanionBuilder,
+          $$PulseWindowsTableUpdateCompanionBuilder,
+          (
+            PulseWindow,
+            BaseReferences<_$AppDatabase, $PulseWindowsTable, PulseWindow>,
+          ),
+          PulseWindow,
+          PrefetchHooks Function()
+        > {
+  $$PulseWindowsTableTableManager(_$AppDatabase db, $PulseWindowsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PulseWindowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PulseWindowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PulseWindowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> source = const Value.absent(),
+                Value<String> slot = const Value.absent(),
+                Value<DateTime> start = const Value.absent(),
+                Value<double> heartRate = const Value.absent(),
+                Value<double> upSlope = const Value.absent(),
+                Value<double> peakTime = const Value.absent(),
+                Value<double> width50 = const Value.absent(),
+                Value<double> width75 = const Value.absent(),
+                Value<int> beats = const Value.absent(),
+                Value<double> clarity = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PulseWindowsCompanion(
+                source: source,
+                slot: slot,
+                start: start,
+                heartRate: heartRate,
+                upSlope: upSlope,
+                peakTime: peakTime,
+                width50: width50,
+                width75: width75,
+                beats: beats,
+                clarity: clarity,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String source,
+                required String slot,
+                required DateTime start,
+                required double heartRate,
+                required double upSlope,
+                required double peakTime,
+                required double width50,
+                required double width75,
+                required int beats,
+                required double clarity,
+                Value<int> rowid = const Value.absent(),
+              }) => PulseWindowsCompanion.insert(
+                source: source,
+                slot: slot,
+                start: start,
+                heartRate: heartRate,
+                upSlope: upSlope,
+                peakTime: peakTime,
+                width50: width50,
+                width75: width75,
+                beats: beats,
+                clarity: clarity,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PulseWindowsTable, PulseWindow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PulseWindowsTable,
+                    PulseWindow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PulseWindowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PulseWindowsTable,
+      PulseWindow,
+      $$PulseWindowsTableFilterComposer,
+      $$PulseWindowsTableOrderingComposer,
+      $$PulseWindowsTableAnnotationComposer,
+      $$PulseWindowsTableCreateCompanionBuilder,
+      $$PulseWindowsTableUpdateCompanionBuilder,
+      (
+        PulseWindow,
+        BaseReferences<_$AppDatabase, $PulseWindowsTable, PulseWindow>,
+      ),
+      PulseWindow,
       PrefetchHooks Function()
     >;
 typedef $$WellnessRecordsTableCreateCompanionBuilder =
@@ -85052,6 +85965,8 @@ class $AppDatabaseManager {
       $$ArchiveFilesTableTableManager(_db, _db.archiveFiles);
   $$DeviceDayValuesTableTableManager get deviceDayValues =>
       $$DeviceDayValuesTableTableManager(_db, _db.deviceDayValues);
+  $$PulseWindowsTableTableManager get pulseWindows =>
+      $$PulseWindowsTableTableManager(_db, _db.pulseWindows);
   $$WellnessRecordsTableTableManager get wellnessRecords =>
       $$WellnessRecordsTableTableManager(_db, _db.wellnessRecords);
   $$RenphoRecordsTableTableManager get renphoRecords =>
