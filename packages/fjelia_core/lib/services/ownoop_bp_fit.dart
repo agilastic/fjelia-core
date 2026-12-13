@@ -8,6 +8,9 @@ import 'dart:math' as math;
 
 import 'hilo/offline_bp.dart';
 
+/// How many checked cuff readings the strap's estimate needs to be drawn.
+const ownoopMinChecks = 3;
+
 /// How far a cuff reading may be from a strap window's middle to pair.
 const ownoopCuffPairWindow = Duration(minutes: 3);
 
@@ -73,7 +76,7 @@ OwnoopBpFit? ownoopBpFit({
   required List<BpReading> teacher,
   required List<BpReading> cuff,
   double minSpread = 3,
-  int minChecks = 3,
+  int minChecks = ownoopMinChecks,
 }) {
   OwnoopBpFit? best;
   for (final e in windowsBySlot.entries) {
@@ -129,4 +132,86 @@ double _spread(List<OfflineBpEstimate> estimates) {
     v += (s - mean) * (s - mean);
   }
   return math.sqrt(v / sys.length);
+}
+
+/// Where the strap's calibration stands, also before it can be fitted: what
+/// it has, and what is still needed.
+class OwnoopBpProgress {
+  const OwnoopBpProgress({
+    required this.teacherPairs,
+    required this.cuffPairs,
+    required this.checks,
+    required this.showable,
+  });
+
+  /// The bracelet's readings and the cuff readings that met a strap window
+  /// (best slot), and the cuff readings checked against an earlier fit.
+  final int teacherPairs, cuffPairs, checks;
+  final bool showable;
+
+  /// Bracelet pairs still missing for a fit.
+  int get teacherNeeded => teacherPairs >= offlineBpMinTeacher
+      ? 0
+      : offlineBpMinTeacher - teacherPairs;
+
+  /// Measurements with a cuff and the strap still needed: one sets the
+  /// level, the rounds of one at least half an hour later check it.
+  int get sessionsNeeded => cuffPairs == 0
+      ? 2
+      : checks >= ownoopMinChecks
+      ? 0
+      : 1;
+
+  /// Calibrated and checked, but the estimate does not vary like blood
+  /// pressure yet: more measurements on other days help.
+  bool get flat => teacherNeeded == 0 && sessionsNeeded == 0 && !showable;
+
+  bool get done => showable;
+}
+
+/// The fit ([ownoopBpFit]) and where the calibration stands.
+({OwnoopBpFit? fit, OwnoopBpProgress progress}) ownoopBpStatus({
+  required Map<String, List<BpRecording>> windowsBySlot,
+  required List<BpReading> teacher,
+  required List<BpReading> cuff,
+}) {
+  final fit = ownoopBpFit(
+    windowsBySlot: windowsBySlot,
+    teacher: teacher,
+    cuff: cuff,
+  );
+  if (fit != null) {
+    return (
+      fit: fit,
+      progress: OwnoopBpProgress(
+        teacherPairs: fit.teacherPairs,
+        cuffPairs: fit.cuffPairs,
+        checks: fit.checks.length,
+        showable: fit.showable,
+      ),
+    );
+  }
+  // No fit yet: the slot with the most pairs says what is missing.
+  var bestTeacher = 0, bestCuff = 0;
+  for (final windows in windowsBySlot.values) {
+    final t = offlineBpTeacherPairs(
+      windows,
+      teacher,
+      calibrations: [for (final c in cuff) c.at],
+    ).where((p) => p.$1.shape != null).length;
+    final c = ownoopCuffPairs(windows, cuff).length;
+    if (t > bestTeacher || (t == bestTeacher && c > bestCuff)) {
+      bestTeacher = t;
+      bestCuff = c;
+    }
+  }
+  return (
+    fit: null,
+    progress: OwnoopBpProgress(
+      teacherPairs: bestTeacher,
+      cuffPairs: bestCuff,
+      checks: 0,
+      showable: false,
+    ),
+  );
 }

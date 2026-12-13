@@ -86,4 +86,43 @@ void main() {
     ]);
     expect(pairs.map((p) => p.$1.id), ['w0']);
   });
+
+  test('progress says what is still needed, also before a fit', () {
+    // Nothing yet: two measurements and all eight bracelet pairs.
+    var p = ownoopBpStatus(
+      windowsBySlot: {'A': windows},
+      teacher: const [],
+      cuff: const [],
+    ).progress;
+    expect([p.teacherNeeded, p.sessionsNeeded, p.done], [8, 2, false]);
+
+    // Three bracelet pairs and one round of three cuff readings.
+    p = ownoopBpStatus(
+      windowsBySlot: {'A': windows},
+      teacher: teacher.take(3).toList(),
+      cuff: cuff.take(3).toList(),
+    ).progress;
+    expect(p.teacherNeeded, 5);
+    expect(p.cuffPairs, 3);
+    expect(p.sessionsNeeded, 1, reason: 'a later round checks the level');
+
+    // Everything: calibrated, checked and drawn.
+    final s = ownoopBpStatus(
+      windowsBySlot: {'A': windows},
+      teacher: teacher,
+      cuff: cuff,
+    );
+    expect(s.fit, isNotNull);
+    expect([s.progress.sessionsNeeded, s.progress.done], [0, true]);
+  });
+
+  test('a calibrated strap that sees no change is flat, not done', () {
+    final flat = [for (var i = 0; i < 60; i++) window(i, flat: true)];
+    final p = ownoopBpStatus(
+      windowsBySlot: {'A': flat},
+      teacher: teacher,
+      cuff: cuff,
+    ).progress;
+    expect([p.flat, p.done], [true, false]);
+  });
 }
