@@ -8,6 +8,8 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
+  fjelia_core:
+    path: ../fjelia_core
   flutter:
     sdk: flutter
   gal: ^3.0.1

@@ -100,7 +100,7 @@ class OpenMeteoClient extends GlobalWeatherClient {
     if (result.points.isEmpty) {
       throw Exception('Open-Meteo returned no hourly weather data.');
     }
-    final point = _closestPoint(result.points, at);
+    final point = closestWeatherPoint(result.points, at)!;
     return WeatherSnapshotData(
       cacheKey: _cacheKey(point.time, latitude, longitude),
       source: _forecastUrl,
@@ -119,20 +119,6 @@ class OpenMeteoClient extends GlobalWeatherClient {
     final hour = DateTime(time.year, time.month, time.day, time.hour);
     return '$_forecastUrl:${lat.toStringAsFixed(2)}:'
         '${lng.toStringAsFixed(2)}:${hour.toIso8601String()}';
-  }
-
-  OpenMeteoPoint _closestPoint(List<OpenMeteoPoint> points, DateTime at) {
-    final target = at.toLocal();
-    var best = points.first;
-    var bestDiff = best.time.difference(target).abs();
-    for (final p in points.skip(1)) {
-      final diff = p.time.difference(target).abs();
-      if (diff < bestDiff) {
-        best = p;
-        bestDiff = diff;
-      }
-    }
-    return best;
   }
 
   @override
@@ -269,4 +255,22 @@ abstract class GlobalWeatherClient {
     required DateTime end,
     double? elevation,
   });
+}
+
+/// The forecast or observation hour nearest to [at]; null without any. One
+/// choice for every weather source (Open-Meteo, Bright Sky, WeatherAPI,
+/// Pirate Weather).
+OpenMeteoPoint? closestWeatherPoint(List<OpenMeteoPoint> points, DateTime at) {
+  if (points.isEmpty) return null;
+  final target = at.toLocal();
+  var best = points.first;
+  var bestDiff = best.time.difference(target).abs();
+  for (final p in points.skip(1)) {
+    final diff = p.time.difference(target).abs();
+    if (diff < bestDiff) {
+      best = p;
+      bestDiff = diff;
+    }
+  }
+  return best;
 }

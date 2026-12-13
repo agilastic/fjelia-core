@@ -3,4 +3,5 @@ library;
 
 export 'image_actions.dart';
 export 'image_viewer.dart';
+export 'sport_icon.dart';
 export 'strength_demo.dart';
