@@ -123,6 +123,34 @@ void main() {
       teacher: teacher,
       cuff: cuff,
     ).progress;
-    expect([p.flat, p.done], [true, false]);
+    expect(p.done, isFalse);
+    expect(p.flat || p.notBetter, isTrue);
+  });
+
+  test('an estimate no closer to the cuff than its mean is not drawn', () {
+    // The cuff moves against what the bracelet teaches: the estimate goes
+    // the wrong way, and the cuff's own mean is closer.
+    final against = [
+      for (final i in [1, 3, 5, 25, 37, 49, 57])
+        BpReading(middle(i), BpValue(240 - pressure(i) + 5, 82)),
+    ];
+    final s = ownoopBpStatus(
+      windowsBySlot: {'A': windows},
+      teacher: teacher,
+      cuff: against,
+    );
+    expect(s.progress.score, isNotNull);
+    expect(s.progress.notBetter, isTrue);
+    expect(s.progress.done, isFalse);
+    expect(s.fit?.showable, isFalse);
+  });
+
+  test('a good fit says how far it was off, beside the cuff mean', () {
+    final p = ownoopBpStatus(
+      windowsBySlot: {'A': windows},
+      teacher: teacher,
+      cuff: cuff,
+    ).progress;
+    expect(p.score!.estimate.systolic, lessThan(p.score!.baseline.systolic));
   });
 }

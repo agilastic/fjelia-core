@@ -31,10 +31,15 @@ class OwnoopBpFit {
 
   /// Each cuff reading against the estimate from before it alone.
   final List<OfflineBpCheck> checks;
+
+  /// How far the checks were off: the estimate's mean absolute error and
+  /// that of the cuff's earlier mean alone; null without checks.
+  OfflineBpScore? get score => OfflineBpScore.of(checks);
   final int teacherPairs, cuffPairs;
 
-  /// Whether it may be drawn: the estimates vary like blood pressure and
-  /// enough cuff readings checked them.
+  /// Whether it may be drawn: the estimates vary like blood pressure, enough
+  /// cuff readings checked them, and the checks were closer to the cuff
+  /// than its earlier mean alone (systolic).
   final bool showable;
 }
 
@@ -110,7 +115,10 @@ OwnoopBpFit? ownoopBpFit({
       checks: checks,
       teacherPairs: model.teacherPairs,
       cuffPairs: model.cuffPairs,
-      showable: checks.length >= minChecks && _spread(estimates) >= minSpread,
+      showable:
+          checks.length >= minChecks &&
+          _spread(estimates) >= minSpread &&
+          _beatsBaseline(checks),
     );
     if (best == null ||
         fit.teacherPairs > best.teacherPairs ||
@@ -120,6 +128,12 @@ OwnoopBpFit? ownoopBpFit({
     }
   }
   return best;
+}
+
+/// Whether the checks were closer to the cuff than its earlier mean alone.
+bool _beatsBaseline(List<OfflineBpCheck> checks) {
+  final s = OfflineBpScore.of(checks);
+  return s != null && s.estimate.systolic < s.baseline.systolic;
 }
 
 /// The standard deviation of the systolic estimates.
@@ -142,7 +156,15 @@ class OwnoopBpProgress {
     required this.cuffPairs,
     required this.checks,
     required this.showable,
+    this.score,
   });
+
+  /// How far the checks were off, the estimate's and the cuff mean's.
+  final OfflineBpScore? score;
+
+  /// Checked, but not closer to the cuff than its earlier mean alone.
+  bool get notBetter =>
+      score != null && score!.estimate.systolic >= score!.baseline.systolic;
 
   /// The bracelet's readings and the cuff readings that met a strap window
   /// (best slot), and the cuff readings checked against an earlier fit.
@@ -164,7 +186,8 @@ class OwnoopBpProgress {
 
   /// Calibrated and checked, but the estimate does not vary like blood
   /// pressure yet: more measurements on other days help.
-  bool get flat => teacherNeeded == 0 && sessionsNeeded == 0 && !showable;
+  bool get flat =>
+      teacherNeeded == 0 && sessionsNeeded == 0 && !showable && !notBetter;
 
   bool get done => showable;
 }
@@ -188,6 +211,7 @@ class OwnoopBpProgress {
         cuffPairs: fit.cuffPairs,
         checks: fit.checks.length,
         showable: fit.showable,
+        score: fit.score,
       ),
     );
   }
