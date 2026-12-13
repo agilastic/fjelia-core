@@ -70,8 +70,8 @@ class EcgAnalysis {
     final r = heartRate;
     final lines = [
       '[ECG:Key,Quality:$quality,Analysed:${analysedSeconds.round()}s,'
-          'TrainingViewOnly${r == null ? '' : ',HR:${r.hrMean}bpm,RMSSD:${_na(r.rmssd, 'ms')}'}]',
-      '[ECG:Summary,Device:${_clean(device)},Source:${_clean(source)},'
+          'TrainingViewOnly${r == null ? '' : ',HR:${r.hrMean}bpm,RMSSD:${ecgNa(r.rmssd, 'ms')}'}]',
+      '[ECG:Summary,Device:${ecgClean(device)},Source:${ecgClean(source)},'
           'Recorded:${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)},'
           'Situation:${linkedToWorkout ? 'linked to a workout (may be during or after exercise)' : 'not linked to a workout'},'
           'Duration:${durationSeconds.round()}s,'
@@ -83,8 +83,8 @@ class EcgAnalysis {
     if (!usable || r == null) return lines;
     lines.add(
       '[ECG:Training,HRmean:${r.hrMean}bpm,HRmin5beat:${r.hrMin}bpm,'
-      'HRmax5beat:${r.hrMax}bpm,RMSSD:${_na(r.rmssd, 'ms')},'
-      'SDNN:${_na(r.sdnn, 'ms')},pNN50:${_na(r.pnn50, '%')}]',
+      'HRmax5beat:${r.hrMax}bpm,RMSSD:${ecgNa(r.rmssd, 'ms')},'
+      'SDNN:${ecgNa(r.sdnn, 'ms')},pNN50:${ecgNa(r.pnn50, '%')}]',
     );
     if (blocks.length > 1) {
       lines.add('[ECG:Timeline,Blocks:${blocks.length}]');
@@ -266,11 +266,6 @@ class EcgHeartRate {
   final double? sdnn, rmssd, pnn50;
 }
 
-String _na(num? v, String unit) =>
-    v == null ? 'na' : '${v is double ? v.toStringAsFixed(1) : v}$unit';
-
-String _clean(String s) => s.replaceAll(RegExp(r'[,:\[\]]'), ' ').trim();
-
 const _windowSeconds = 10.0;
 
 class _Segment {
@@ -450,7 +445,7 @@ void _compareShapes(List<_Beat> beats, double medianRr, double hz) {
   for (final b in beats) {
     final c = cut(b);
     if (c != null) {
-      b.corr = _correlation(
+      b.corr = ecgCorrelation(
         c.sublist(qrsFrom, qrsTo + 1),
         template.sublist(qrsFrom, qrsTo + 1),
       );
@@ -638,7 +633,7 @@ void _rateWindow(
 ) {
   final s = w.segment;
   final raw = s.raw.sublist(w.from, w.to);
-  if (_std(raw) < 15) {
+  if (ecgStd(raw) < 15) {
     w.problem = 'no contact';
     return;
   }
@@ -713,7 +708,7 @@ void _rateWindow(
   for (var i = 0; i < beats.length; i++) {
     var top = -1.0;
     for (var j = 0; j < beats.length; j++) {
-      if (i != j) top = math.max(top, _correlation(beats[i], beats[j]));
+      if (i != j) top = math.max(top, ecgCorrelation(beats[i], beats[j]));
     }
     best.add(top);
   }
@@ -963,7 +958,7 @@ EcgHeartRate _heartRate(List<_Beat> beats) {
     hrMean: (60000 / mean).round(),
     hrMin: (60000 / hi).round(),
     hrMax: (60000 / lo).round(),
-    sdnn: hrv ? _std(nn) : null,
+    sdnn: hrv ? ecgStd(nn) : null,
     rmssd: hrv
         ? math.sqrt(
             nnDiffs.fold<double>(0, (a, d) => a + d * d) / nnDiffs.length,
@@ -982,29 +977,6 @@ List<double>? _medianBeat(List<List<double>> beats) {
     for (var i = 0; i < length; i++)
       (median([for (final b in beats) b[i]]) ?? 0),
   ];
-}
-
-double _correlation(List<double> a, List<double> b) {
-  final n = math.min(a.length, b.length);
-  if (n < 3) return 0;
-  final ma = a.take(n).reduce((x, y) => x + y) / n,
-      mb = b.take(n).reduce((x, y) => x + y) / n;
-  var num = 0.0, da = 0.0, db = 0.0;
-  for (var i = 0; i < n; i++) {
-    num += (a[i] - ma) * (b[i] - mb);
-    da += (a[i] - ma) * (a[i] - ma);
-    db += (b[i] - mb) * (b[i] - mb);
-  }
-  return da == 0 || db == 0 ? 0 : num / math.sqrt(da * db);
-}
-
-double _std(List<double> values) {
-  if (values.length < 2) return 0;
-  final mean = values.reduce((a, b) => a + b) / values.length;
-  return math.sqrt(
-    values.fold<double>(0, (a, v) => a + (v - mean) * (v - mean)) /
-        (values.length - 1),
-  );
 }
 
 /// Heart rate and quality per 5-minute block, at most 12 so the coach's
