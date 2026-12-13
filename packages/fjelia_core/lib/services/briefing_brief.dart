@@ -395,7 +395,35 @@ bool briefingIsUsable(String text, {required String languageCode}) {
   if (RegExp(r'\d+[.,]?\d*').allMatches(t).length > 6) return false;
   if (looksWrongLanguage(t, languageCode)) return false;
   if (briefingRepeats(t)) return false;
+  if (briefingLacksCapitals(t, languageCode: languageCode)) return false;
   return true;
+}
+
+/// Whether a briefing is written without capital letters: most sentences
+/// start in lower case, or, in German, hardly a letter is upper case (its
+/// nouns are). Small on-device models sometimes answer like that.
+bool briefingLacksCapitals(String text, {required String languageCode}) {
+  bool cased(String c) => c.toUpperCase() != c.toLowerCase();
+  bool upper(String c) => cased(c) && c == c.toUpperCase();
+  var starts = 0, lowerStarts = 0;
+  for (final sentence in text.split(RegExp(r'(?<=[.!?…])\s+'))) {
+    final first = RegExp(r'\p{L}', unicode: true).firstMatch(sentence)?[0];
+    if (first == null || !cased(first)) continue;
+    starts++;
+    if (!upper(first)) lowerStarts++;
+  }
+  if (starts > 0 && lowerStarts * 2 > starts) return true;
+  if (languageCode == 'de') {
+    final letters = [
+      for (final m in RegExp(r'\p{L}', unicode: true).allMatches(text))
+        if (cased(m[0]!)) m[0]!,
+    ];
+    if (letters.length >= 60 &&
+        letters.where(upper).length < letters.length * .03) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Whether a briefing says the same thing twice: a sentence whose content
