@@ -228,7 +228,7 @@ Future<void> _aerobicFor(AppDatabase db, List<String> ids) async {
                 ..addColumns([a.activityId, a.metricsJson])
                 ..where(a.activityId.isIn(part)))
               .get())
-        (r.read(a.activityId)!, r.read(a.metricsJson)),
+        (r.read(a.activityId)!, r.readWithConverter<String?, String>(a.metricsJson)),
     ];
     for (final (id, e) in await Isolate.run(
       () => [

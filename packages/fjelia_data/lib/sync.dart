@@ -974,6 +974,75 @@ extension SyncStore on AppDatabase {
     }
   }
 
+  /// The sync ids of the records kept by row id, for a backup: restored
+  /// with [keepSyncRowIds], a record keeps the id the other devices know it
+  /// by, so a restore brings no second copy there.
+  Future<List<Map<String, Object?>>> syncRowIdsForBackup() async => [
+    for (final r in await customSelect(
+      'SELECT record_table, row_id, sync_id FROM sync_row_ids',
+    ).get())
+      r.data,
+  ];
+
+  /// Gives the restored records their sync ids from the backup ([saved],
+  /// from [syncRowIdsForBackup]) in place of the new ones the restore made,
+  /// in the log too; a deletion the restore logged under a kept id goes, as
+  /// that record is back. Records the backup has no id for keep theirs.
+  Future<void> keepSyncRowIds(List<Map<String, Object?>> saved) =>
+      transaction(() async {
+        if (saved.isEmpty) return;
+        await customStatement(
+          'CREATE TEMP TABLE IF NOT EXISTS kept_row_ids '
+          '(record_table TEXT, row_id INTEGER, sync_id TEXT, '
+          'PRIMARY KEY (record_table, row_id))',
+        );
+        await customStatement('DELETE FROM kept_row_ids');
+        for (var i = 0; i < saved.length; i += 300) {
+          final part = saved.skip(i).take(300).toList();
+          await customStatement(
+            'INSERT OR REPLACE INTO kept_row_ids VALUES '
+            '${List.filled(part.length, '(?, ?, ?)').join(', ')}',
+            [
+              for (final r in part) ...[
+                r['record_table'],
+                r['row_id'],
+                r['sync_id'],
+              ],
+            ],
+          );
+        }
+        // Only records that are here and have another id now.
+        await customStatement(
+          'DELETE FROM kept_row_ids WHERE NOT EXISTS (SELECT 1 FROM '
+          'sync_row_ids r WHERE r.record_table = kept_row_ids.record_table '
+          'AND r.row_id = kept_row_ids.row_id '
+          'AND r.sync_id != kept_row_ids.sync_id)',
+        );
+        await customStatement(
+          'DELETE FROM sync_changes WHERE (record_table, record_key) IN '
+          '(SELECT record_table, json_array(sync_id) FROM kept_row_ids)',
+        );
+        await customStatement(
+          'UPDATE sync_changes SET record_key = (SELECT json_array(k.sync_id) '
+          'FROM kept_row_ids k JOIN sync_row_ids r ON '
+          'r.record_table = k.record_table AND r.row_id = k.row_id '
+          'WHERE r.record_table = sync_changes.record_table '
+          'AND json_array(r.sync_id) = sync_changes.record_key) '
+          'WHERE EXISTS (SELECT 1 FROM kept_row_ids k JOIN sync_row_ids r ON '
+          'r.record_table = k.record_table AND r.row_id = k.row_id '
+          'WHERE r.record_table = sync_changes.record_table '
+          'AND json_array(r.sync_id) = sync_changes.record_key)',
+        );
+        await customStatement(
+          'UPDATE sync_row_ids SET sync_id = (SELECT k.sync_id FROM '
+          'kept_row_ids k WHERE k.record_table = sync_row_ids.record_table '
+          'AND k.row_id = sync_row_ids.row_id) WHERE EXISTS (SELECT 1 FROM '
+          'kept_row_ids k WHERE k.record_table = sync_row_ids.record_table '
+          'AND k.row_id = sync_row_ids.row_id)',
+        );
+        await customStatement('DELETE FROM kept_row_ids');
+      });
+
   /// Removes synced records without logging it: every one, or with
   /// [origin] only those that came from that device. A computer does the
   /// latter when a phone starts a new log, which resends what it has but

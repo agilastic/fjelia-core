@@ -1,0 +1,84 @@
+/// An activity's samples and route as stored: packed, about a sixth of the
+/// JSON they are read as. A list of objects (one per second) is kept by
+/// field (each field's values in a row), then gzip and base64; anything
+/// else is gzip and base64 alone. Reading gives JSON with the same values
+/// and fields back. Pure computation.
+library;
+
+import 'dart:convert';
+import 'dart:io' show gzip;
+
+/// Kept by field.
+const _byField = 'fj1:';
+
+/// Kept as written.
+const _plain = 'fj0:';
+
+/// Whether [stored] is packed (else it is JSON as written before).
+bool isPackedSeries(String stored) =>
+    stored.startsWith(_byField) || stored.startsWith(_plain);
+
+/// [json] packed for storing; packed or blank text stays as it is.
+String packSeries(String json) {
+  // Blank text stays blank: opening the database turns it into nothing.
+  if (isPackedSeries(json) || json.trim().isEmpty) return json;
+  String zip(String s) => base64.encode(gzip.encode(utf8.encode(s)));
+  Object? value;
+  try {
+    value = jsonDecode(json);
+  } on FormatException {
+    return '$_plain${zip(json)}';
+  }
+  if (value is! List || value.isEmpty || value.any((e) => e is! Map)) {
+    return '$_plain${zip(json)}';
+  }
+  final keys = <String>[];
+  final index = <String, int>{};
+  for (final row in value.cast<Map>()) {
+    for (final k in row.keys) {
+      if (index[k as String] == null) {
+        index[k] = keys.length;
+        keys.add(k);
+      }
+    }
+  }
+  final columns = [
+    for (var i = 0; i < keys.length; i++)
+      List<Object?>.filled(value.length, null),
+  ];
+  // A field a row lacks is null in its column; a null a row has is noted,
+  // so that reading gives the same rows back.
+  final nulls = <List<int>>[];
+  for (var r = 0; r < value.length; r++) {
+    final row = value[r] as Map;
+    for (final MapEntry(:key, value: v) in row.entries) {
+      final k = index[key as String]!;
+      columns[k][r] = v;
+      if (v == null) nulls.add([k, r]);
+    }
+  }
+  return '$_byField${zip(jsonEncode({'n': value.length, 'k': keys, 'c': columns, 'z': nulls}))}';
+}
+
+/// [stored] as the JSON it was packed from; JSON stored before packing as
+/// it is.
+String unpackSeries(String stored) {
+  if (!isPackedSeries(stored)) return stored;
+  final text = utf8.decode(gzip.decode(base64.decode(stored.substring(4))));
+  if (stored.startsWith(_plain)) return text;
+  final m = jsonDecode(text) as Map<String, dynamic>;
+  final n = m['n'] as int;
+  final keys = (m['k'] as List).cast<String>();
+  final columns = (m['c'] as List).cast<List>();
+  final nulls = {
+    for (final p in (m['z'] as List).cast<List>()) (p[0] as int, p[1] as int),
+  };
+  return jsonEncode([
+    for (var r = 0; r < n; r++)
+      {
+        for (var k = 0; k < keys.length; k++)
+          if (columns[k][r] != null || nulls.contains((k, r)))
+            keys[k]: columns[k][r],
+      },
+  ]);
+}

@@ -148,7 +148,7 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
               .get();
       final batch = [
         for (final s in samples)
-          (s.read(a.activityId)!, s.read(a.metricsJson) ?? ''),
+          (s.read(a.activityId)!, s.readWithConverter<String?, String>(a.metricsJson) ?? ''),
       ];
       final results = await _effortsApart(batch, targets);
       for (final (id, efforts) in results) {

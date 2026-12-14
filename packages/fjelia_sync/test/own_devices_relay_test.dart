@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
@@ -61,7 +63,15 @@ void main() {
   test('a recording too large for an envelope goes without its samples; a '
       'change the Mac holds already is not taken again', () async {
     await phone.run();
-    await _activity(phone.db, 'long', metrics: 'x' * (900 * 1024));
+    // Samples that do not pack small (they are stored packed).
+    final noise = math.Random(1);
+    await _activity(
+      phone.db,
+      'long',
+      metrics: base64.encode([
+        for (var i = 0; i < 1200 * 1024; i++) noise.nextInt(256),
+      ]),
+    );
     await phone.run();
     await mac.run();
     final row = (await mac.db.getActivityById('long'))!;

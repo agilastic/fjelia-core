@@ -275,7 +275,7 @@ Future<List<(String, DateTime, Map<int, double>)>> rideCurvesSince(
                 ..addColumns([a.activityId, a.metricsJson])
                 ..where(a.activityId.isIn(ids)))
               .get())
-        (r.read(a.activityId)!, r.read(a.metricsJson) ?? ''),
+        (r.read(a.activityId)!, r.readWithConverter<String?, String>(a.metricsJson) ?? ''),
     ];
     for (final (id, curve) in await Isolate.run(
       () => [for (final (id, json) in batch) (id, meanMaxPower(json))],

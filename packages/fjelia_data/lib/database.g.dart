@@ -9885,28 +9885,24 @@ class $ActivityRecordsTable extends ActivityRecords
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _gpxJsonMeta = const VerificationMeta(
-    'gpxJson',
-  );
   @override
-  late final GeneratedColumn<String> gpxJson = GeneratedColumn<String>(
-    'gpx_json',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _metricsJsonMeta = const VerificationMeta(
-    'metricsJson',
-  );
+  late final GeneratedColumnWithTypeConverter<String?, String> gpxJson =
+      GeneratedColumn<String>(
+        'gpx_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<String?>($ActivityRecordsTable.$convertergpxJsonn);
   @override
-  late final GeneratedColumn<String> metricsJson = GeneratedColumn<String>(
-    'metrics_json',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
+  late final GeneratedColumnWithTypeConverter<String?, String> metricsJson =
+      GeneratedColumn<String>(
+        'metrics_json',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<String?>($ActivityRecordsTable.$convertermetricsJsonn);
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -10230,21 +10226,6 @@ class $ActivityRecordsTable extends ActivityRecords
         ),
       );
     }
-    if (data.containsKey('gpx_json')) {
-      context.handle(
-        _gpxJsonMeta,
-        gpxJson.isAcceptableOrUnknown(data['gpx_json']!, _gpxJsonMeta),
-      );
-    }
-    if (data.containsKey('metrics_json')) {
-      context.handle(
-        _metricsJsonMeta,
-        metricsJson.isAcceptableOrUnknown(
-          data['metrics_json']!,
-          _metricsJsonMeta,
-        ),
-      );
-    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -10444,13 +10425,17 @@ class $ActivityRecordsTable extends ActivityRecords
         DriftSqlType.string,
         data['${effectivePrefix}hr_zones_json'],
       ),
-      gpxJson: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}gpx_json'],
+      gpxJson: $ActivityRecordsTable.$convertergpxJsonn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}gpx_json'],
+        ),
       ),
-      metricsJson: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}metrics_json'],
+      metricsJson: $ActivityRecordsTable.$convertermetricsJsonn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}metrics_json'],
+        ),
       ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -10523,6 +10508,14 @@ class $ActivityRecordsTable extends ActivityRecords
   $ActivityRecordsTable createAlias(String alias) {
     return $ActivityRecordsTable(attachedDatabase, alias);
   }
+
+  static TypeConverter<String, String> $convertergpxJson = const PackedSeries();
+  static TypeConverter<String?, String?> $convertergpxJsonn =
+      NullAwareTypeConverter.wrap($convertergpxJson);
+  static TypeConverter<String, String> $convertermetricsJson =
+      const PackedSeries();
+  static TypeConverter<String?, String?> $convertermetricsJsonn =
+      NullAwareTypeConverter.wrap($convertermetricsJson);
 }
 
 class ActivityRecord extends ActivityRecordBase
@@ -10540,6 +10533,9 @@ class ActivityRecord extends ActivityRecordBase
   final double? avgWatts;
   final double? totalElevation;
   final String? hrZonesJson;
+
+  /// The route and the samples, stored packed ([PackedSeries]); read and
+  /// written as JSON.
   final String? gpxJson;
   final String? metricsJson;
   final String? source;
@@ -10628,10 +10624,14 @@ class ActivityRecord extends ActivityRecordBase
       map['hr_zones_json'] = Variable<String>(hrZonesJson);
     }
     if (!nullToAbsent || gpxJson != null) {
-      map['gpx_json'] = Variable<String>(gpxJson);
+      map['gpx_json'] = Variable<String>(
+        $ActivityRecordsTable.$convertergpxJsonn.toSql(gpxJson),
+      );
     }
     if (!nullToAbsent || metricsJson != null) {
-      map['metrics_json'] = Variable<String>(metricsJson);
+      map['metrics_json'] = Variable<String>(
+        $ActivityRecordsTable.$convertermetricsJsonn.toSql(metricsJson),
+      );
     }
     if (!nullToAbsent || source != null) {
       map['source'] = Variable<String>(source);
@@ -11452,10 +11452,14 @@ class ActivityRecordsCompanion extends UpdateCompanion<ActivityRecord> {
       map['hr_zones_json'] = Variable<String>(hrZonesJson.value);
     }
     if (gpxJson.present) {
-      map['gpx_json'] = Variable<String>(gpxJson.value);
+      map['gpx_json'] = Variable<String>(
+        $ActivityRecordsTable.$convertergpxJsonn.toSql(gpxJson.value),
+      );
     }
     if (metricsJson.present) {
-      map['metrics_json'] = Variable<String>(metricsJson.value);
+      map['metrics_json'] = Variable<String>(
+        $ActivityRecordsTable.$convertermetricsJsonn.toSql(metricsJson.value),
+      );
     }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
@@ -62657,15 +62661,17 @@ class $$ActivityRecordsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get gpxJson => $composableBuilder(
-    column: $table.gpxJson,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnWithTypeConverterFilters<String?, String, String> get gpxJson =>
+      $composableBuilder(
+        column: $table.gpxJson,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
-  ColumnFilters<String> get metricsJson => $composableBuilder(
-    column: $table.metricsJson,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnWithTypeConverterFilters<String?, String, String> get metricsJson =>
+      $composableBuilder(
+        column: $table.metricsJson,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 
   ColumnFilters<String> get source => $composableBuilder(
     column: $table.source,
@@ -62977,13 +62983,14 @@ class $$ActivityRecordsTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get gpxJson =>
+  GeneratedColumnWithTypeConverter<String?, String> get gpxJson =>
       $composableBuilder(column: $table.gpxJson, builder: (column) => column);
 
-  GeneratedColumn<String> get metricsJson => $composableBuilder(
-    column: $table.metricsJson,
-    builder: (column) => column,
-  );
+  GeneratedColumnWithTypeConverter<String?, String> get metricsJson =>
+      $composableBuilder(
+        column: $table.metricsJson,
+        builder: (column) => column,
+      );
 
   GeneratedColumn<String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);

@@ -11,6 +11,7 @@ import 'package:fjelia_core/models/record_views.dart';
 import 'package:fjelia_core/services/activity_kind.dart' show activityKind;
 import 'package:fjelia_core/services/bp_hourly.dart'
     show bpHourlyMeans, isBpReference;
+import 'series_pack.dart' show packSeries, unpackSeries;
 import 'package:fjelia_core/services/data_providers.dart'
     show bpKindOfType, bpSourceOfType, canonicalProviderKey, providerDerives;
 import 'package:fjelia_core/services/source_priority.dart'
@@ -43,6 +44,16 @@ class HeartRateSamples extends Table {
 /// Lets fjelia_core read this row through [BpMeasurementView].
 abstract class BpMeasurementBase extends DataClass
     implements BpMeasurementView {}
+
+/// An activity's route or samples: JSON in the app, packed in the database
+/// (series_pack.dart, about a sixth of the size).
+class PackedSeries extends TypeConverter<String, String> {
+  const PackedSeries();
+  @override
+  String fromSql(String fromDb) => unpackSeries(fromDb);
+  @override
+  String toSql(String value) => packSeries(value);
+}
 
 @DataClassName('BpMeasurement', extending: BpMeasurementBase)
 class BpMeasurements extends Table {
@@ -349,8 +360,11 @@ class ActivityRecords extends Table {
   RealColumn get avgWatts => real().nullable()();
   RealColumn get totalElevation => real().nullable()();
   TextColumn get hrZonesJson => text().nullable()();
-  TextColumn get gpxJson => text().nullable()();
-  TextColumn get metricsJson => text().nullable()();
+
+  /// The route and the samples, stored packed ([PackedSeries]); read and
+  /// written as JSON.
+  TextColumn get gpxJson => text().nullable().map(const PackedSeries())();
+  TextColumn get metricsJson => text().nullable().map(const PackedSeries())();
   TextColumn get source => text().nullable()();
   TextColumn get plannedWorkoutName => text().nullable()();
   IntColumn get plannedDurationSeconds => integer().nullable()();
@@ -1931,7 +1945,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 90;
+  int get schemaVersion => 91;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -3445,6 +3459,38 @@ class AppDatabase extends _$AppDatabase {
 
   // ── Migrations ───────────────────────────────────────────────────────────
 
+  /// Packs routes and samples stored as JSON: those before version 91, and
+  /// those of a restored older backup. The other devices pack their own:
+  /// the sync triggers stay quiet.
+  Future<void> packActivitySeries() async {
+    final logged =
+        await customSelect(
+          "SELECT 1 FROM sqlite_master WHERE name = 'sync_state'",
+        ).getSingleOrNull() !=
+        null;
+    if (logged) await customStatement('UPDATE sync_state SET applying = 1');
+    try {
+      for (final column in const ['metrics_json', 'gpx_json']) {
+        while (true) {
+          final rows = await customSelect(
+            'SELECT id, $column AS v FROM activity_records '
+            "WHERE $column IS NOT NULL AND trim($column) != '' "
+            "AND $column NOT LIKE 'fj_:%' LIMIT 50",
+          ).get();
+          if (rows.isEmpty) break;
+          for (final r in rows) {
+            await customStatement(
+              'UPDATE activity_records SET $column = ? WHERE id = ?',
+              [packSeries(r.read<String>('v')), r.read<int>('id')],
+            );
+          }
+        }
+      }
+    } finally {
+      if (logged) await customStatement('UPDATE sync_state SET applying = 0');
+    }
+  }
+
   /// Older versions stored empty text in the JSON columns of activities
   /// without a route or samples. Empty text is not JSON, so it becomes NULL.
   Future<void> _clearBlankActivityJson() async {
@@ -4379,6 +4425,7 @@ class AppDatabase extends _$AppDatabase {
       }
       // A night's lowest blood oxygen.
       // A pulse window's variability.
+      if (from < 91) await packActivitySeries();
       if (from < 90) {
         final have = await customSelect(
           "SELECT 1 FROM pragma_table_info('bp_measurements') "
