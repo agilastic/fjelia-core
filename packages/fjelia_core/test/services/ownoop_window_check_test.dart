@@ -85,4 +85,16 @@ void main() {
       OwnoopWindowCheck.go,
     );
   });
+
+  test('the figures behind the answer go to the log', () {
+    String? said;
+    ownoopWindowCheck(
+      [...minutes(30, second), second(10, activity: 1)],
+      now: now,
+      explain: (d) => said = d,
+    );
+    expect(said, contains('walk/run 1'));
+    expect(said, contains('worn 60'));
+    expect(said, contains('limit -5.03'));
+  });
 }

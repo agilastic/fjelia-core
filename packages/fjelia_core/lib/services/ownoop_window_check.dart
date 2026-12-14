@@ -36,9 +36,11 @@ const ownoopCheckFresh = Duration(minutes: 5);
 /// walking or running, or the median noise ([ownoop5Noise]) is above the
 /// quiet floor of all [frames] plus [ownoopNoiseMargin], as for the blood
 /// pressure's windows.
+/// [explain] gets the figures behind the answer, for the log.
 OwnoopWindowCheck ownoopWindowCheck(
   Iterable<List<int>> frames, {
   required DateTime now,
+  void Function(String)? explain,
 }) {
   final seconds = <int, List<int>>{};
   for (final b in frames) {
@@ -62,17 +64,24 @@ OwnoopWindowCheck ownoopWindowCheck(
     final skin = ownoopU16(b, 73);
     if (hr >= 20 && hr <= 250 && skin >= 2500 && skin <= 4200) worn++;
   }
-  if (worn * 2 < recent.length) return OwnoopWindowCheck.notWorn;
-  if (recent.any((b) => b[63] == 1 || b[63] == 2)) {
-    return OwnoopWindowCheck.moving;
-  }
+  final walking = recent.where((b) => b[63] == 1 || b[63] == 2).length;
   final all = [for (final b in seconds.values) ?ownoop5Noise(b)]..sort();
   final recentNoise = [for (final b in recent) ?ownoop5Noise(b)]..sort();
+  double? cap, noise;
   if (all.isNotEmpty && recentNoise.isNotEmpty) {
-    final cap = all[(all.length - 1) ~/ 10] + ownoopNoiseMargin;
-    if (recentNoise[recentNoise.length ~/ 2] > cap) {
-      return OwnoopWindowCheck.moving;
-    }
+    cap = all[(all.length - 1) ~/ 10] + ownoopNoiseMargin;
+    noise = recentNoise[recentNoise.length ~/ 2];
+  }
+  explain?.call(
+    '${recent.length} s of ${seconds.length}, worn $worn, walk/run $walking, '
+    'noise ${noise?.toStringAsFixed(2) ?? '–'} (limit '
+    '${cap?.toStringAsFixed(2) ?? '–'}), '
+    '${nowSeconds - latest} s old',
+  );
+  if (worn * 2 < recent.length) return OwnoopWindowCheck.notWorn;
+  if (walking > 0) return OwnoopWindowCheck.moving;
+  if (noise != null && cap != null && noise > cap) {
+    return OwnoopWindowCheck.moving;
   }
   return OwnoopWindowCheck.go;
 }
