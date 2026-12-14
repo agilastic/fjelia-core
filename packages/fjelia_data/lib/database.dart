@@ -3290,6 +3290,22 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  /// Forgets cached weather observed before [before] that nothing needs: a
+  /// workout's heat context keeps its own, and weather within an hour of an
+  /// activity stays for its heat. Returns how many went.
+  Future<int> forgetWeatherSnapshots({required DateTime before}) =>
+      customUpdate(
+        'DELETE FROM weather_snapshot_records WHERE observed_at < ? '
+        'AND cache_key NOT IN (SELECT weather_cache_key FROM '
+        'heat_workout_contexts WHERE weather_cache_key IS NOT NULL) '
+        'AND NOT EXISTS (SELECT 1 FROM activity_records a WHERE '
+        'weather_snapshot_records.observed_at BETWEEN a.start_date - 3600 '
+        'AND a.start_date + a.duration_seconds + 3600)',
+        variables: [Variable.withInt(before.millisecondsSinceEpoch ~/ 1000)],
+        updates: {weatherSnapshotRecords},
+        updateKind: UpdateKind.delete,
+      );
+
   Future<WeatherSnapshotRecord?> getWeatherSnapshotByKey(String cacheKey) {
     return (select(weatherSnapshotRecords)
           ..where((t) => t.cacheKey.equals(cacheKey))
