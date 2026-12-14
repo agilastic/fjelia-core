@@ -9,7 +9,7 @@ import 'dart:typed_data';
 
 import 'hilo/hilo_raw.dart';
 import 'hilo/offline_bp.dart';
-import 'hilo/pulse_shape.dart';
+import 'hilo/pulse_template.dart';
 import 'ownoop_device_family.dart';
 import 'ownoop_framing.dart';
 import 'ownoop_protocol.dart';
@@ -107,7 +107,8 @@ List<BpRecording> ownoopBpRecordings(
         }
       }
       if (reference.length < 24 || !quiet(frames)) continue;
-      final shape = pulseShapeOf(samples, 25), pulse = pulseOf(samples, 25);
+      // Finer than the 25 Hz it was sampled at ([pulseTemplateOf]).
+      final shape = pulseTemplateOf(samples, 25), pulse = pulseOf(samples, 25);
       final ref = median(reference);
       if (shape == null ||
           pulse == null ||
