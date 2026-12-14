@@ -2150,10 +2150,20 @@ class AppDatabase extends _$AppDatabase {
     if (own.isNotEmpty) await deriveWellnessDay(entry.date.value);
   }
 
-  Future<List<WellnessRecord>> getWellnessRange(int days) {
-    final since = DateTime.now().subtract(Duration(days: days));
+  /// The [days] days up to now, or up to the end of [until]'s day.
+  Future<List<WellnessRecord>> getWellnessRange(int days, {DateTime? until}) {
+    final end = until == null
+        ? null
+        : DateTime(until.year, until.month, until.day + 1);
+    final since = (until ?? DateTime.now()).subtract(Duration(days: days));
     return (select(wellnessRecords)
-          ..where((t) => t.date.isBiggerOrEqualValue(since))
+          ..where(
+            (t) =>
+                t.date.isBiggerOrEqualValue(since) &
+                (end == null
+                    ? const Constant(true)
+                    : t.date.isSmallerThanValue(end)),
+          )
           ..orderBy([(t) => OrderingTerm(expression: t.date)]))
         .get();
   }
@@ -2952,10 +2962,17 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
-  Future<List<BpMeasurement>> getRecentBp(int days) async {
-    final since = DateTime.now().subtract(Duration(days: days));
+  /// The [days] days up to now, or up to [until].
+  Future<List<BpMeasurement>> getRecentBp(int days, {DateTime? until}) async {
+    final since = (until ?? DateTime.now()).subtract(Duration(days: days));
     return (select(bpMeasurements)
-          ..where((t) => t.measuredAt.isBiggerOrEqualValue(since))
+          ..where(
+            (t) =>
+                t.measuredAt.isBiggerOrEqualValue(since) &
+                (until == null
+                    ? const Constant(true)
+                    : t.measuredAt.isSmallerOrEqualValue(until)),
+          )
           ..orderBy([(t) => OrderingTerm(expression: t.measuredAt)]))
         .get()
         .then(_validBpRows);
@@ -3044,10 +3061,17 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  Future<List<RenphoRecord>> getRenphoRange(int days) {
-    final since = DateTime.now().subtract(Duration(days: days));
+  /// The [days] days up to now, or up to [until].
+  Future<List<RenphoRecord>> getRenphoRange(int days, {DateTime? until}) {
+    final since = (until ?? DateTime.now()).subtract(Duration(days: days));
     return (select(renphoRecords)
-          ..where((t) => t.measuredAt.isBiggerOrEqualValue(since))
+          ..where(
+            (t) =>
+                t.measuredAt.isBiggerOrEqualValue(since) &
+                (until == null
+                    ? const Constant(true)
+                    : t.measuredAt.isSmallerOrEqualValue(until)),
+          )
           ..orderBy([(t) => OrderingTerm(expression: t.measuredAt)]))
         .get();
   }
