@@ -148,6 +148,18 @@ class $BpMeasurementsTable extends BpMeasurements
     requiredDuringInsert: false,
     defaultValue: const Constant('measured'),
   );
+  static const VerificationMeta _sampleCountMeta = const VerificationMeta(
+    'sampleCount',
+  );
+  @override
+  late final GeneratedColumn<int> sampleCount = GeneratedColumn<int>(
+    'sample_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -162,6 +174,7 @@ class $BpMeasurementsTable extends BpMeasurements
     isWakeUpTime,
     source,
     kind,
+    sampleCount,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -261,6 +274,15 @@ class $BpMeasurementsTable extends BpMeasurements
         kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
       );
     }
+    if (data.containsKey('sample_count')) {
+      context.handle(
+        _sampleCountMeta,
+        sampleCount.isAcceptableOrUnknown(
+          data['sample_count']!,
+          _sampleCountMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -318,6 +340,10 @@ class $BpMeasurementsTable extends BpMeasurements
         DriftSqlType.string,
         data['${effectivePrefix}kind'],
       )!,
+      sampleCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sample_count'],
+      )!,
     );
   }
 
@@ -347,6 +373,10 @@ class BpMeasurement extends BpMeasurementBase
   /// `measured` by a device, or `derived` by Fjelia (the offline estimate
   /// from the bracelet's pulse wave).
   final String kind;
+
+  /// How many readings this row stands for: 1 as measured; an hour's mean
+  /// of older readings counts all of them, its weight in a later mean.
+  final int sampleCount;
   BpMeasurement({
     required this.id,
     required this.measuredAt,
@@ -360,6 +390,7 @@ class BpMeasurement extends BpMeasurementBase
     this.isWakeUpTime,
     this.source,
     required this.kind,
+    required this.sampleCount,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -384,6 +415,7 @@ class BpMeasurement extends BpMeasurementBase
       map['source'] = Variable<String>(source);
     }
     map['kind'] = Variable<String>(kind);
+    map['sample_count'] = Variable<int>(sampleCount);
     return map;
   }
 
@@ -409,6 +441,7 @@ class BpMeasurement extends BpMeasurementBase
           ? const Value.absent()
           : Value(source),
       kind: Value(kind),
+      sampleCount: Value(sampleCount),
     );
   }
 
@@ -430,6 +463,7 @@ class BpMeasurement extends BpMeasurementBase
       isWakeUpTime: serializer.fromJson<bool?>(json['isWakeUpTime']),
       source: serializer.fromJson<String?>(json['source']),
       kind: serializer.fromJson<String>(json['kind']),
+      sampleCount: serializer.fromJson<int>(json['sampleCount']),
     );
   }
   @override
@@ -448,6 +482,7 @@ class BpMeasurement extends BpMeasurementBase
       'isWakeUpTime': serializer.toJson<bool?>(isWakeUpTime),
       'source': serializer.toJson<String?>(source),
       'kind': serializer.toJson<String>(kind),
+      'sampleCount': serializer.toJson<int>(sampleCount),
     };
   }
 
@@ -464,6 +499,7 @@ class BpMeasurement extends BpMeasurementBase
     Value<bool?> isWakeUpTime = const Value.absent(),
     Value<String?> source = const Value.absent(),
     String? kind,
+    int? sampleCount,
   }) => BpMeasurement(
     id: id ?? this.id,
     measuredAt: measuredAt ?? this.measuredAt,
@@ -477,6 +513,7 @@ class BpMeasurement extends BpMeasurementBase
     isWakeUpTime: isWakeUpTime.present ? isWakeUpTime.value : this.isWakeUpTime,
     source: source.present ? source.value : this.source,
     kind: kind ?? this.kind,
+    sampleCount: sampleCount ?? this.sampleCount,
   );
   BpMeasurement copyWithCompanion(BpMeasurementsCompanion data) {
     return BpMeasurement(
@@ -500,6 +537,9 @@ class BpMeasurement extends BpMeasurementBase
           : this.isWakeUpTime,
       source: data.source.present ? data.source.value : this.source,
       kind: data.kind.present ? data.kind.value : this.kind,
+      sampleCount: data.sampleCount.present
+          ? data.sampleCount.value
+          : this.sampleCount,
     );
   }
 
@@ -517,7 +557,8 @@ class BpMeasurement extends BpMeasurementBase
           ..write('isBedTime: $isBedTime, ')
           ..write('isWakeUpTime: $isWakeUpTime, ')
           ..write('source: $source, ')
-          ..write('kind: $kind')
+          ..write('kind: $kind, ')
+          ..write('sampleCount: $sampleCount')
           ..write(')'))
         .toString();
   }
@@ -536,6 +577,7 @@ class BpMeasurement extends BpMeasurementBase
     isWakeUpTime,
     source,
     kind,
+    sampleCount,
   );
   @override
   bool operator ==(Object other) =>
@@ -552,7 +594,8 @@ class BpMeasurement extends BpMeasurementBase
           other.isBedTime == this.isBedTime &&
           other.isWakeUpTime == this.isWakeUpTime &&
           other.source == this.source &&
-          other.kind == this.kind);
+          other.kind == this.kind &&
+          other.sampleCount == this.sampleCount);
 }
 
 class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
@@ -568,6 +611,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
   final Value<bool?> isWakeUpTime;
   final Value<String?> source;
   final Value<String> kind;
+  final Value<int> sampleCount;
   const BpMeasurementsCompanion({
     this.id = const Value.absent(),
     this.measuredAt = const Value.absent(),
@@ -581,6 +625,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     this.isWakeUpTime = const Value.absent(),
     this.source = const Value.absent(),
     this.kind = const Value.absent(),
+    this.sampleCount = const Value.absent(),
   });
   BpMeasurementsCompanion.insert({
     this.id = const Value.absent(),
@@ -595,6 +640,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     this.isWakeUpTime = const Value.absent(),
     this.source = const Value.absent(),
     this.kind = const Value.absent(),
+    this.sampleCount = const Value.absent(),
   }) : measuredAt = Value(measuredAt),
        systolic = Value(systolic),
        diastolic = Value(diastolic),
@@ -612,6 +658,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     Expression<bool>? isWakeUpTime,
     Expression<String>? source,
     Expression<String>? kind,
+    Expression<int>? sampleCount,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -626,6 +673,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
       if (isWakeUpTime != null) 'is_wake_up_time': isWakeUpTime,
       if (source != null) 'source': source,
       if (kind != null) 'kind': kind,
+      if (sampleCount != null) 'sample_count': sampleCount,
     });
   }
 
@@ -642,6 +690,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     Value<bool?>? isWakeUpTime,
     Value<String?>? source,
     Value<String>? kind,
+    Value<int>? sampleCount,
   }) {
     return BpMeasurementsCompanion(
       id: id ?? this.id,
@@ -656,6 +705,7 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
       isWakeUpTime: isWakeUpTime ?? this.isWakeUpTime,
       source: source ?? this.source,
       kind: kind ?? this.kind,
+      sampleCount: sampleCount ?? this.sampleCount,
     );
   }
 
@@ -698,6 +748,9 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
     if (kind.present) {
       map['kind'] = Variable<String>(kind.value);
     }
+    if (sampleCount.present) {
+      map['sample_count'] = Variable<int>(sampleCount.value);
+    }
     return map;
   }
 
@@ -715,7 +768,8 @@ class BpMeasurementsCompanion extends UpdateCompanion<BpMeasurement> {
           ..write('isBedTime: $isBedTime, ')
           ..write('isWakeUpTime: $isWakeUpTime, ')
           ..write('source: $source, ')
-          ..write('kind: $kind')
+          ..write('kind: $kind, ')
+          ..write('sampleCount: $sampleCount')
           ..write(')'))
         .toString();
   }
@@ -57708,6 +57762,7 @@ typedef $$BpMeasurementsTableCreateCompanionBuilder =
       Value<bool?> isWakeUpTime,
       Value<String?> source,
       Value<String> kind,
+      Value<int> sampleCount,
     });
 typedef $$BpMeasurementsTableUpdateCompanionBuilder =
     BpMeasurementsCompanion Function({
@@ -57723,6 +57778,7 @@ typedef $$BpMeasurementsTableUpdateCompanionBuilder =
       Value<bool?> isWakeUpTime,
       Value<String?> source,
       Value<String> kind,
+      Value<int> sampleCount,
     });
 
 class $$BpMeasurementsTableFilterComposer
@@ -57791,6 +57847,11 @@ class $$BpMeasurementsTableFilterComposer
 
   ColumnFilters<String> get kind => $composableBuilder(
     column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sampleCount => $composableBuilder(
+    column: $table.sampleCount,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -57863,6 +57924,11 @@ class $$BpMeasurementsTableOrderingComposer
     column: $table.kind,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get sampleCount => $composableBuilder(
+    column: $table.sampleCount,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BpMeasurementsTableAnnotationComposer
@@ -57917,6 +57983,11 @@ class $$BpMeasurementsTableAnnotationComposer
 
   GeneratedColumn<String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get sampleCount => $composableBuilder(
+    column: $table.sampleCount,
+    builder: (column) => column,
+  );
 }
 
 class $$BpMeasurementsTableTableManager
@@ -57964,6 +58035,7 @@ class $$BpMeasurementsTableTableManager
                 Value<bool?> isWakeUpTime = const Value.absent(),
                 Value<String?> source = const Value.absent(),
                 Value<String> kind = const Value.absent(),
+                Value<int> sampleCount = const Value.absent(),
               }) => BpMeasurementsCompanion(
                 id: id,
                 measuredAt: measuredAt,
@@ -57977,6 +58049,7 @@ class $$BpMeasurementsTableTableManager
                 isWakeUpTime: isWakeUpTime,
                 source: source,
                 kind: kind,
+                sampleCount: sampleCount,
               ),
           createCompanionCallback:
               ({
@@ -57992,6 +58065,7 @@ class $$BpMeasurementsTableTableManager
                 Value<bool?> isWakeUpTime = const Value.absent(),
                 Value<String?> source = const Value.absent(),
                 Value<String> kind = const Value.absent(),
+                Value<int> sampleCount = const Value.absent(),
               }) => BpMeasurementsCompanion.insert(
                 id: id,
                 measuredAt: measuredAt,
@@ -58005,6 +58079,7 @@ class $$BpMeasurementsTableTableManager
                 isWakeUpTime: isWakeUpTime,
                 source: source,
                 kind: kind,
+                sampleCount: sampleCount,
               ),
           withReferenceMapper: (p0) => p0
               .map(

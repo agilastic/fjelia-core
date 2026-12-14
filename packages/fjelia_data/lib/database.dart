@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 
@@ -8,6 +9,8 @@ import 'package:fjelia_core/models/memory_card.dart';
 import 'package:fjelia_core/models/plan_views.dart';
 import 'package:fjelia_core/models/record_views.dart';
 import 'package:fjelia_core/services/activity_kind.dart' show activityKind;
+import 'package:fjelia_core/services/bp_hourly.dart'
+    show bpHourlyMeans, isBpReference;
 import 'package:fjelia_core/services/data_providers.dart'
     show bpKindOfType, bpSourceOfType, canonicalProviderKey, providerDerives;
 import 'package:fjelia_core/services/source_priority.dart'
@@ -61,6 +64,10 @@ class BpMeasurements extends Table {
   /// `measured` by a device, or `derived` by Fjelia (the offline estimate
   /// from the bracelet's pulse wave).
   TextColumn get kind => text().withDefault(const Constant('measured'))();
+
+  /// How many readings this row stands for: 1 as measured; an hour's mean
+  /// of older readings counts all of them, its weight in a later mean.
+  IntColumn get sampleCount => integer().withDefault(const Constant(1))();
 }
 
 class DailyBpSummaries extends Table {
@@ -1924,7 +1931,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 89;
+  int get schemaVersion => 90;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -3007,8 +3014,29 @@ class AppDatabase extends _$AppDatabase {
     final seen = {
       for (final r in stored) key(r.measuredAt, r.systolic, r.diastolic),
     };
+    // An hour already merged to its mean ([mergeBpHours]) takes no single
+    // reading of it again: a late copy would count twice.
+    String hour(DateTime t, String? source) {
+      final l = t.toLocal();
+      return '$source/${l.year}/${l.month}/${l.day}/${l.hour}';
+    }
+
+    final h0 = first.toLocal(), h1 = last.toLocal();
+    final merged = {
+      for (final r in await getBpInRange(
+        DateTime(h0.year, h0.month, h0.day, h0.hour),
+        DateTime(h1.year, h1.month, h1.day, h1.hour + 1),
+      ))
+        if (r.sampleCount > 1) hour(r.measuredAt, r.source),
+    };
     final fresh = <BpMeasurementsCompanion>[];
     for (final m in measurements) {
+      final type = m.measurementType.present ? m.measurementType.value : 'POD';
+      final source = m.source.present ? m.source.value : bpSourceOfType(type);
+      if (!isBpReference(type) &&
+          merged.contains(hour(m.measuredAt.value, source))) {
+        continue;
+      }
       if (seen.add(
         key(m.measuredAt.value, m.systolic.value, m.diastolic.value),
       )) {
@@ -3017,6 +3045,60 @@ class AppDatabase extends _$AppDatabase {
     }
     return fresh;
   }
+
+  /// Readings older than [before] kept as one weighted mean per device and
+  /// hour ([bpHourlyMeans]); reference readings stay as measured. The rows
+  /// go and the means come in one transaction, and both reach the paired
+  /// devices with the next sync. Returns how many rows went.
+  Future<int> mergeBpHours({required DateTime before}) => transaction(() async {
+    final rows = await (select(
+      bpMeasurements,
+    )..where((t) => t.measuredAt.isSmallerThanValue(before))).get();
+    final means = bpHourlyMeans([
+      for (final r in rows)
+        (
+          id: r.id,
+          measuredAt: r.measuredAt,
+          systolic: r.systolic,
+          diastolic: r.diastolic,
+          heartRate: r.heartRate,
+          type: r.measurementType,
+          source: r.source,
+          kind: r.kind,
+          dayNightTag: r.dayNightTag,
+          isBedTime: r.isBedTime,
+          isWakeUpTime: r.isWakeUpTime,
+          timezone: r.timezone,
+          count: r.sampleCount,
+        ),
+    ]);
+    if (means.isEmpty) return 0;
+    final gone = [for (final m in means) ...m.replaces];
+    for (var i = 0; i < gone.length; i += 500) {
+      final chunk = gone.sublist(i, math.min(i + 500, gone.length));
+      await (delete(bpMeasurements)..where((t) => t.id.isIn(chunk))).go();
+    }
+    await batch(
+      (b) => b.insertAll(bpMeasurements, [
+        for (final m in means)
+          BpMeasurementsCompanion.insert(
+            measuredAt: m.measuredAt,
+            timezone: Value(m.timezone),
+            systolic: m.systolic,
+            diastolic: m.diastolic,
+            heartRate: m.heartRate,
+            measurementType: Value(m.type),
+            dayNightTag: Value(m.dayNightTag),
+            isBedTime: Value(m.isBedTime),
+            isWakeUpTime: Value(m.isWakeUpTime),
+            source: Value(m.source),
+            kind: Value(m.kind),
+            sampleCount: Value(m.count),
+          ),
+      ]),
+    );
+    return gone.length - means.length;
+  });
 
   /// Stores the measurements that are not stored yet and returns how many
   /// were added.
@@ -4281,6 +4363,18 @@ class AppDatabase extends _$AppDatabase {
       }
       // A night's lowest blood oxygen.
       // A pulse window's variability.
+      if (from < 90) {
+        final have = await customSelect(
+          "SELECT 1 FROM pragma_table_info('bp_measurements') "
+          "WHERE name = 'sample_count'",
+        ).get();
+        if (have.isEmpty) {
+          await customStatement(
+            'ALTER TABLE bp_measurements '
+            'ADD COLUMN sample_count INTEGER NOT NULL DEFAULT 1',
+          );
+        }
+      }
       if (from < 89 && from >= 87) {
         final have = await customSelect(
           "SELECT 1 FROM pragma_table_info('pulse_windows') "
