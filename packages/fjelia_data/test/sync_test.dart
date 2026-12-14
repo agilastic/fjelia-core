@@ -63,6 +63,18 @@ void main() {
     );
   });
 
+  test('a computer holds synced data once something came to it', () async {
+    await phone.installSync();
+    await desktop.installSync();
+    expect(await desktop.holdsSyncedData(), isFalse);
+    // Its own records are not something sent to it.
+    await desktop.into(desktop.activityRecords).insert(activity('own', 'Own'));
+    expect(await desktop.holdsSyncedData(), isFalse);
+    await phone.into(phone.activityRecords).insert(activity('run', 'Run'));
+    await sync();
+    expect(await desktop.holdsSyncedData(), isTrue);
+  });
+
   test('every key names real columns', () async {
     for (final t in syncTables) {
       final columns = {

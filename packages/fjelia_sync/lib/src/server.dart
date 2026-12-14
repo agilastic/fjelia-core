@@ -168,6 +168,8 @@ class SyncServer {
             'epoch': peer.peerLogEpoch,
             'seq': peer.receivedSeq,
             'schema': _dataOf(peer).schemaVersion,
+            // Empty: the sender keeps its deletions.
+            'holds': await _dataOf(peer).holdsSyncedData(),
           });
         case ('POST', changesPath):
           await _receive(request, peer);

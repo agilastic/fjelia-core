@@ -302,14 +302,19 @@ class SyncClient {
       final scopes = await db.syncScopesOf(
         await db.syncPeer(peer.deviceId) ?? peer,
       );
-      // A computer that has nothing from this phone yet (newly paired, no
-      // relay either) has nothing to delete: the deletions stay home.
+      // A computer that has nothing yet (newly paired, empty) has nothing
+      // to delete: the deletions stay home.
       // Deletions after the last record sent still go: the receiver's
       // cursor cannot pass them otherwise.
       var fresh =
           from == 0 &&
           cursor['epoch'] == null &&
-          (own == null || await db.relayCursor(own) == 0);
+          switch (cursor['holds']) {
+            // The computer says whether it holds anything sent to it.
+            final bool holds => !holds,
+            // An older one: nothing through the relay either.
+            _ => own == null || await db.relayCursor(own) == 0,
+          };
       var total = await db.syncPendingCount(
         from,
         categories: scopes,
@@ -356,6 +361,9 @@ class SyncClient {
         onPage?.call(sent);
         onProgress?.call(sent, total);
       }
+      // How far this log went there: its deletions can go once every
+      // device has them.
+      await db.setSyncPeerSent(peer.deviceId, epoch, from);
       syncDebugLog('exchange pushed sent=$sent');
       // FjeliaPro for the computer. One that does not know the path yet
       // (an older version) is not a failed sync.

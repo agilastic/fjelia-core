@@ -149,6 +149,24 @@ void main() {
     )..where((t) => t.activityId.equals('d2'))).go();
     expect(await phone.push(desktop), 1);
     expect(await desktopRuns(), 3);
+    // The computer has every deletion now: the log forgets them.
+    Future<int> deletions() async =>
+        (await phoneDb
+                .customSelect(
+                  "SELECT COUNT(*) AS n FROM sync_changes WHERE op = 'delete'",
+                )
+                .getSingle())
+            .read<int>('n');
+    expect(await deletions(), 3);
+    expect(await phoneDb.forgetDeliveredDeletions(), 3);
+    expect(await deletions(), 0);
+    // A deletion it has not got yet stays.
+    await (phoneDb.delete(
+      phoneDb.activityRecords,
+    )..where((t) => t.activityId.equals('d3'))).go();
+    expect(await phoneDb.forgetDeliveredDeletions(), 0);
+    expect(await phone.push(desktop), 1);
+    expect(await desktopRuns(), 2);
   });
 
   test('a device without the code\'s certificate is refused', () async {

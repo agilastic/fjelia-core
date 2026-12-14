@@ -94,6 +94,8 @@ const _addedColumns = [
   ('sync_peers', 'last_synced_ms', 'INTEGER'),
   ('sync_peers', 'pro_pass', 'TEXT'),
   ('sync_peers', 'person_id', 'TEXT'),
+  ('sync_peers', 'sent_epoch', 'TEXT'),
+  ('sync_peers', 'sent_seq', 'INTEGER'),
 ];
 
 /// Whose device a peer is: the athlete's own, or (on a coach's computer)
@@ -385,6 +387,53 @@ extension SyncStore on AppDatabase {
         'WHERE device_id = ?',
         [epoch, seq, deviceId],
       );
+
+  /// Records that this log, in [epoch], went to the peer up to [seq]: what
+  /// [forgetDeliveredDeletions] waits for.
+  Future<void> setSyncPeerSent(String deviceId, String epoch, int seq) =>
+      customStatement(
+        'UPDATE sync_peers SET sent_epoch = ?, sent_seq = ? '
+        'WHERE device_id = ?',
+        [epoch, seq, deviceId],
+      );
+
+  /// Forgets the deletions in the log that every device this one sends to
+  /// has: each paired device nearby and each person through the relay.
+  /// One not heard of for [quiet] does not hold them back: should it come
+  /// back, deletions from before then are missing there. Returns how many
+  /// went.
+  Future<int> forgetDeliveredDeletions({
+    Duration quiet = const Duration(days: 90),
+    DateTime? now,
+  }) async {
+    final epoch = await syncLogEpoch();
+    final since = (now ?? DateTime.now())
+        .subtract(quiet)
+        .millisecondsSinceEpoch;
+    final reached = [
+      for (final r in await customSelect(
+        'SELECT sent_epoch, sent_seq FROM sync_peers '
+        'WHERE COALESCE(last_synced_ms, paired_at_ms) >= ?',
+        variables: [Variable.withInt(since)],
+      ).get())
+        r.readNullable<String>('sent_epoch') == epoch
+            ? r.readNullable<int>('sent_seq') ?? 0
+            : 0,
+      for (final r in await customSelect(
+        'SELECT epoch, seq FROM sync_relay_cursors WHERE sent_ms >= ?',
+        variables: [Variable.withInt(since)],
+      ).get())
+        r.readNullable<String>('epoch') == epoch ? r.read<int>('seq') : 0,
+    ];
+    if (reached.isEmpty) return 0;
+    final upTo = reached.reduce((a, b) => a < b ? a : b);
+    if (upTo <= 0) return 0;
+    return customUpdate(
+      "DELETE FROM sync_changes WHERE op = 'delete' AND seq <= ?",
+      variables: [Variable.withInt(upTo)],
+      updateKind: UpdateKind.delete,
+    );
+  }
 
   Future<void> setSyncPeerAddress(String deviceId, String address) =>
       customStatement('UPDATE sync_peers SET address = ? WHERE device_id = ?', [
@@ -973,6 +1022,14 @@ extension SyncStore on AppDatabase {
       rethrow;
     }
   }
+
+  /// Whether this database holds anything another device sent, nearby or
+  /// through the relay: an empty one is told no deletions.
+  Future<bool> holdsSyncedData() async =>
+      await customSelect(
+        'SELECT 1 FROM sync_changes WHERE origin_device IS NOT NULL LIMIT 1',
+      ).getSingleOrNull() !=
+      null;
 
   /// The sync ids of the records kept by row id, for a backup: restored
   /// with [keepSyncRowIds], a record keeps the id the other devices know it
