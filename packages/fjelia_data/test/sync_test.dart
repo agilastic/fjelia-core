@@ -75,6 +75,28 @@ void main() {
     expect(await desktop.holdsSyncedData(), isTrue);
   });
 
+  test('a file mostly empty after deletions is compacted', () async {
+    await phone.installSync();
+    for (var i = 0; i < 400; i++) {
+      await phone
+          .into(phone.activityRecords)
+          .insert(
+            activity(
+              'a$i',
+              'x' * 2000,
+            ).copyWith(hrZonesJson: Value('z' * 4000)),
+          );
+    }
+    // Little empty: left as it is.
+    expect(await phone.compactIfWasteful(atLeast: 0), 0);
+    await phone.delete(phone.activityRecords).go();
+    await phone.customStatement('DELETE FROM sync_changes');
+    expect(await phone.compactIfWasteful(atLeast: 1 << 30), 0);
+    expect(await phone.compactIfWasteful(atLeast: 0), greaterThan(0));
+    final free = await phone.customSelect('PRAGMA freelist_count').getSingle();
+    expect(free.data.values.first, 0);
+  });
+
   test('every key names real columns', () async {
     for (final t in syncTables) {
       final columns = {

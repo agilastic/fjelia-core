@@ -1023,6 +1023,26 @@ extension SyncStore on AppDatabase {
     }
   }
 
+  /// Gives the space of deleted rows back to the disk (VACUUM) when more
+  /// than a quarter of the file and at least [atLeast] bytes of it are
+  /// empty, as after a first sync or a big merge. Returns the bytes freed.
+  Future<int> compactIfWasteful({int atLeast = 20 << 20}) async {
+    final pages =
+        (await customSelect('PRAGMA page_count').getSingle()).data.values.first
+            as int;
+    final free =
+        (await customSelect(
+              'PRAGMA freelist_count',
+            ).getSingle()).data.values.first
+            as int;
+    final size =
+        (await customSelect('PRAGMA page_size').getSingle()).data.values.first
+            as int;
+    if (free * size < atLeast || free * 4 < pages) return 0;
+    await customStatement('VACUUM');
+    return free * size;
+  }
+
   /// Whether this database holds anything another device sent, nearby or
   /// through the relay: an empty one is told no deletions.
   Future<bool> holdsSyncedData() async =>
