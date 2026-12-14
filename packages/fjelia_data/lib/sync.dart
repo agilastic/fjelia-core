@@ -406,11 +406,15 @@ extension SyncStore on AppDatabase {
 
   /// How many changes after [afterSeq] a peer would get, as for
   /// [syncChangesSince].
+  ///
+  /// [withDeletes] false leaves deletions out: a device that has nothing
+  /// from this one yet has nothing to delete.
   Future<int> syncPendingCount(
     int afterSeq, {
     Set<SyncCategory> categories = const {...SyncCategory.values},
     String? exceptOrigin,
     Set<String> exceptOrigins = const {},
+    bool withDeletes = true,
   }) async {
     final tables = [
       for (final t in syncTables)
@@ -421,6 +425,7 @@ extension SyncStore on AppDatabase {
     return (await customSelect(
       'SELECT COUNT(*) AS n FROM sync_changes WHERE seq > ? '
       'AND record_table IN (${tables.join(', ')})'
+      "${withDeletes ? '' : " AND op != 'delete'"}"
       '${except.isEmpty ? '' : ' AND (origin_device IS NULL OR origin_device NOT IN (${List.filled(except.length, '?').join(', ')}))'}',
       variables: [
         Variable.withInt(afterSeq),
@@ -808,6 +813,7 @@ extension SyncStore on AppDatabase {
     bool onRequest = false,
     String? exceptOrigin,
     Set<String> exceptOrigins = const {},
+    bool withDeletes = true,
   }) => transaction(() async {
     final except = {?exceptOrigin, ...exceptOrigins}.toList();
     final tables = [
@@ -819,6 +825,7 @@ extension SyncStore on AppDatabase {
     final rows = await customSelect(
       'SELECT * FROM sync_changes WHERE seq > ? '
       'AND record_table IN (${tables.join(', ')}) '
+      "${withDeletes ? '' : "AND op != 'delete' "}"
       '${except.isEmpty ? '' : 'AND (origin_device IS NULL OR origin_device NOT IN (${List.filled(except.length, '?').join(', ')})) '}'
       'ORDER BY seq LIMIT ?',
       variables: [

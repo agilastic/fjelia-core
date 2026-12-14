@@ -130,6 +130,27 @@ void main() {
     expect((received.last.done, received.last.total), (1, 1));
   });
 
+  test('a newly paired computer gets no deletions, a known one does', () async {
+    for (var i = 0; i < 5; i++) {
+      await run('d$i');
+    }
+    // Two deleted before the computer was paired: nothing to delete there.
+    await (phoneDb.delete(
+      phoneDb.activityRecords,
+    )..where((t) => t.activityId.isIn(['d0', 'd1']))).go();
+    await run('d5');
+    final desktop = await phone.pair(await offer());
+    // d0's and d1's deletions came before d5: left out.
+    expect(await phone.push(desktop), 4);
+    expect(await desktopRuns(), 4);
+    // Deleted now: the computer has it, so the deletion goes.
+    await (phoneDb.delete(
+      phoneDb.activityRecords,
+    )..where((t) => t.activityId.equals('d2'))).go();
+    expect(await phone.push(desktop), 1);
+    expect(await desktopRuns(), 3);
+  });
+
   test('a device without the code\'s certificate is refused', () async {
     final code = await offer();
     final forged = PairingOffer(

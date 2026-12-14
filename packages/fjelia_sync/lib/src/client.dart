@@ -302,11 +302,20 @@ class SyncClient {
       final scopes = await db.syncScopesOf(
         await db.syncPeer(peer.deviceId) ?? peer,
       );
-      final total = await db.syncPendingCount(
+      // A computer that has nothing from this phone yet (newly paired, no
+      // relay either) has nothing to delete: the deletions stay home.
+      // Deletions after the last record sent still go: the receiver's
+      // cursor cannot pass them otherwise.
+      var fresh =
+          from == 0 &&
+          cursor['epoch'] == null &&
+          (own == null || await db.relayCursor(own) == 0);
+      var total = await db.syncPendingCount(
         from,
         categories: scopes,
         exceptOrigin: peer.deviceId,
         exceptOrigins: _theirs(peer),
+        withDeletes: !fresh,
       );
       onProgress?.call(0, total);
       syncDebugLog('exchange push total=$total scopes=$scopes');
@@ -317,7 +326,18 @@ class SyncClient {
           categories: scopes,
           exceptOrigin: peer.deviceId,
           exceptOrigins: _theirs(peer),
+          withDeletes: !fresh,
         );
+        if (page.isEmpty && fresh) {
+          fresh = false;
+          total += await db.syncPendingCount(
+            from,
+            categories: scopes,
+            exceptOrigin: peer.deviceId,
+            exceptOrigins: _theirs(peer),
+          );
+          continue;
+        }
         if (page.isEmpty) break;
         await _send(client, 'POST', base.replace(path: changesPath), {
           'schema': db.schemaVersion,
