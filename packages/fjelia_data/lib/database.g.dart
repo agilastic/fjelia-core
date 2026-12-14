@@ -2986,6 +2986,17 @@ class $HrvNightSourcesTable extends HrvNightSources
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _spo2MinMeta = const VerificationMeta(
+    'spo2Min',
+  );
+  @override
+  late final GeneratedColumn<double> spo2Min = GeneratedColumn<double>(
+    'spo2_min',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _kindMeta = const VerificationMeta('kind');
   @override
   late final GeneratedColumn<String> kind = GeneratedColumn<String>(
@@ -3019,6 +3030,7 @@ class $HrvNightSourcesTable extends HrvNightSources
     stressLevel,
     skinTempDelta,
     skinTempC,
+    spo2Min,
     kind,
     updatedAt,
   ];
@@ -3107,6 +3119,12 @@ class $HrvNightSourcesTable extends HrvNightSources
         skinTempC.isAcceptableOrUnknown(data['skin_temp_c']!, _skinTempCMeta),
       );
     }
+    if (data.containsKey('spo2_min')) {
+      context.handle(
+        _spo2MinMeta,
+        spo2Min.isAcceptableOrUnknown(data['spo2_min']!, _spo2MinMeta),
+      );
+    }
     if (data.containsKey('kind')) {
       context.handle(
         _kindMeta,
@@ -3170,6 +3188,10 @@ class $HrvNightSourcesTable extends HrvNightSources
         DriftSqlType.double,
         data['${effectivePrefix}skin_temp_c'],
       ),
+      spo2Min: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}spo2_min'],
+      ),
       kind: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}kind'],
@@ -3211,6 +3233,10 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
   /// The night's own skin temperature (°C), the baseline of later nights.
   final double? skinTempC;
 
+  /// The night's lowest blood oxygen (%): the strap's lowest spot
+  /// measurement, beside [spo2], its night's mean.
+  final double? spo2Min;
+
   /// `measured` by the device itself, or `derived` by Fjelia from its raw
   /// signal (the H10's ECG, the strap's pulse).
   final String kind;
@@ -3226,6 +3252,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     this.stressLevel,
     this.skinTempDelta,
     this.skinTempC,
+    this.spo2Min,
     required this.kind,
     required this.updatedAt,
   });
@@ -3258,6 +3285,9 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     if (!nullToAbsent || skinTempC != null) {
       map['skin_temp_c'] = Variable<double>(skinTempC);
     }
+    if (!nullToAbsent || spo2Min != null) {
+      map['spo2_min'] = Variable<double>(spo2Min);
+    }
     map['kind'] = Variable<String>(kind);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -3289,6 +3319,9 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       skinTempC: skinTempC == null && nullToAbsent
           ? const Value.absent()
           : Value(skinTempC),
+      spo2Min: spo2Min == null && nullToAbsent
+          ? const Value.absent()
+          : Value(spo2Min),
       kind: Value(kind),
       updatedAt: Value(updatedAt),
     );
@@ -3310,6 +3343,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       stressLevel: serializer.fromJson<double?>(json['stressLevel']),
       skinTempDelta: serializer.fromJson<double?>(json['skinTempDelta']),
       skinTempC: serializer.fromJson<double?>(json['skinTempC']),
+      spo2Min: serializer.fromJson<double?>(json['spo2Min']),
       kind: serializer.fromJson<String>(json['kind']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -3328,6 +3362,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
       'stressLevel': serializer.toJson<double?>(stressLevel),
       'skinTempDelta': serializer.toJson<double?>(skinTempDelta),
       'skinTempC': serializer.toJson<double?>(skinTempC),
+      'spo2Min': serializer.toJson<double?>(spo2Min),
       'kind': serializer.toJson<String>(kind),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -3344,6 +3379,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     Value<double?> stressLevel = const Value.absent(),
     Value<double?> skinTempDelta = const Value.absent(),
     Value<double?> skinTempC = const Value.absent(),
+    Value<double?> spo2Min = const Value.absent(),
     String? kind,
     DateTime? updatedAt,
   }) => HrvNightSource(
@@ -3361,6 +3397,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
         ? skinTempDelta.value
         : this.skinTempDelta,
     skinTempC: skinTempC.present ? skinTempC.value : this.skinTempC,
+    spo2Min: spo2Min.present ? spo2Min.value : this.spo2Min,
     kind: kind ?? this.kind,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -3382,6 +3419,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           ? data.skinTempDelta.value
           : this.skinTempDelta,
       skinTempC: data.skinTempC.present ? data.skinTempC.value : this.skinTempC,
+      spo2Min: data.spo2Min.present ? data.spo2Min.value : this.spo2Min,
       kind: data.kind.present ? data.kind.value : this.kind,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -3400,6 +3438,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           ..write('stressLevel: $stressLevel, ')
           ..write('skinTempDelta: $skinTempDelta, ')
           ..write('skinTempC: $skinTempC, ')
+          ..write('spo2Min: $spo2Min, ')
           ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3418,6 +3457,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
     stressLevel,
     skinTempDelta,
     skinTempC,
+    spo2Min,
     kind,
     updatedAt,
   );
@@ -3435,6 +3475,7 @@ class HrvNightSource extends DataClass implements Insertable<HrvNightSource> {
           other.stressLevel == this.stressLevel &&
           other.skinTempDelta == this.skinTempDelta &&
           other.skinTempC == this.skinTempC &&
+          other.spo2Min == this.spo2Min &&
           other.kind == this.kind &&
           other.updatedAt == this.updatedAt);
 }
@@ -3450,6 +3491,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
   final Value<double?> stressLevel;
   final Value<double?> skinTempDelta;
   final Value<double?> skinTempC;
+  final Value<double?> spo2Min;
   final Value<String> kind;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -3464,6 +3506,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.stressLevel = const Value.absent(),
     this.skinTempDelta = const Value.absent(),
     this.skinTempC = const Value.absent(),
+    this.spo2Min = const Value.absent(),
     this.kind = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3479,6 +3522,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     this.stressLevel = const Value.absent(),
     this.skinTempDelta = const Value.absent(),
     this.skinTempC = const Value.absent(),
+    this.spo2Min = const Value.absent(),
     this.kind = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -3496,6 +3540,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     Expression<double>? stressLevel,
     Expression<double>? skinTempDelta,
     Expression<double>? skinTempC,
+    Expression<double>? spo2Min,
     Expression<String>? kind,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -3511,6 +3556,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       if (stressLevel != null) 'stress_level': stressLevel,
       if (skinTempDelta != null) 'skin_temp_delta': skinTempDelta,
       if (skinTempC != null) 'skin_temp_c': skinTempC,
+      if (spo2Min != null) 'spo2_min': spo2Min,
       if (kind != null) 'kind': kind,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3528,6 +3574,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     Value<double?>? stressLevel,
     Value<double?>? skinTempDelta,
     Value<double?>? skinTempC,
+    Value<double?>? spo2Min,
     Value<String>? kind,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -3543,6 +3590,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
       stressLevel: stressLevel ?? this.stressLevel,
       skinTempDelta: skinTempDelta ?? this.skinTempDelta,
       skinTempC: skinTempC ?? this.skinTempC,
+      spo2Min: spo2Min ?? this.spo2Min,
       kind: kind ?? this.kind,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -3582,6 +3630,9 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
     if (skinTempC.present) {
       map['skin_temp_c'] = Variable<double>(skinTempC.value);
     }
+    if (spo2Min.present) {
+      map['spo2_min'] = Variable<double>(spo2Min.value);
+    }
     if (kind.present) {
       map['kind'] = Variable<String>(kind.value);
     }
@@ -3607,6 +3658,7 @@ class HrvNightSourcesCompanion extends UpdateCompanion<HrvNightSource> {
           ..write('stressLevel: $stressLevel, ')
           ..write('skinTempDelta: $skinTempDelta, ')
           ..write('skinTempC: $skinTempC, ')
+          ..write('spo2Min: $spo2Min, ')
           ..write('kind: $kind, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -59078,6 +59130,7 @@ typedef $$HrvNightSourcesTableCreateCompanionBuilder =
       Value<double?> stressLevel,
       Value<double?> skinTempDelta,
       Value<double?> skinTempC,
+      Value<double?> spo2Min,
       Value<String> kind,
       required DateTime updatedAt,
       Value<int> rowid,
@@ -59094,6 +59147,7 @@ typedef $$HrvNightSourcesTableUpdateCompanionBuilder =
       Value<double?> stressLevel,
       Value<double?> skinTempDelta,
       Value<double?> skinTempC,
+      Value<double?> spo2Min,
       Value<String> kind,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -59155,6 +59209,11 @@ class $$HrvNightSourcesTableFilterComposer
 
   ColumnFilters<double> get skinTempC => $composableBuilder(
     column: $table.skinTempC,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get spo2Min => $composableBuilder(
+    column: $table.spo2Min,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -59228,6 +59287,11 @@ class $$HrvNightSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get spo2Min => $composableBuilder(
+    column: $table.spo2Min,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get kind => $composableBuilder(
     column: $table.kind,
     builder: (column) => ColumnOrderings(column),
@@ -59284,6 +59348,9 @@ class $$HrvNightSourcesTableAnnotationComposer
   GeneratedColumn<double> get skinTempC =>
       $composableBuilder(column: $table.skinTempC, builder: (column) => column);
 
+  GeneratedColumn<double> get spo2Min =>
+      $composableBuilder(column: $table.spo2Min, builder: (column) => column);
+
   GeneratedColumn<String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
 
@@ -59338,6 +59405,7 @@ class $$HrvNightSourcesTableTableManager
                 Value<double?> stressLevel = const Value.absent(),
                 Value<double?> skinTempDelta = const Value.absent(),
                 Value<double?> skinTempC = const Value.absent(),
+                Value<double?> spo2Min = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -59352,6 +59420,7 @@ class $$HrvNightSourcesTableTableManager
                 stressLevel: stressLevel,
                 skinTempDelta: skinTempDelta,
                 skinTempC: skinTempC,
+                spo2Min: spo2Min,
                 kind: kind,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -59368,6 +59437,7 @@ class $$HrvNightSourcesTableTableManager
                 Value<double?> stressLevel = const Value.absent(),
                 Value<double?> skinTempDelta = const Value.absent(),
                 Value<double?> skinTempC = const Value.absent(),
+                Value<double?> spo2Min = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -59382,6 +59452,7 @@ class $$HrvNightSourcesTableTableManager
                 stressLevel: stressLevel,
                 skinTempDelta: skinTempDelta,
                 skinTempC: skinTempC,
+                spo2Min: spo2Min,
                 kind: kind,
                 updatedAt: updatedAt,
                 rowid: rowid,

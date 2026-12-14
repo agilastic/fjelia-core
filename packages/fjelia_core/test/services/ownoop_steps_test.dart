@@ -54,11 +54,13 @@ void main() {
     d.setUint32(7, 1797000000, Endian.little);
     inner[14] = 60;
     d.setUint16(49, 18404, Endian.little);
+    inner[74] = 96;
     final frame = ownoopFrame(inner, family: DeviceFamily.ownoop5);
     final record = OwnoopPacket.decode(
       frame,
       DeviceFamily.ownoop5,
     ).sensor(now: DateTime.utc(2026, 12, 13))!;
     expect(record.stepCounter, 18404);
+    expect(record.spo2Raw, 96);
   });
 }

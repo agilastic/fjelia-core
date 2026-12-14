@@ -37,6 +37,7 @@ class OwnoopSensorRecord {
     this.respirationRaw,
     this.sleepState,
     this.stepCounter,
+    this.spo2Raw,
   });
   final DateTime timestamp;
 
@@ -44,6 +45,12 @@ class OwnoopSensorRecord {
   /// 65536 and starts again at 0 when the strap restarts. Field map:
   /// OpenStrap/protocol gen5_records.dart.
   final int? stepCounter;
+
+  /// An Ownoop 5's own blood-oxygen byte (frame byte 82): set only in sleep,
+  /// in bursts of a spot measurement; 80–100 reads as a percentage, other
+  /// values (bit 7 set, small codes) are a status, not a reading. 0 when
+  /// none; null for other records. Field map: OpenStrap/protocol.
+  final int? spo2Raw;
   final int? heartRate;
 
   /// Beat-to-beat intervals in milliseconds. An Ownoop 5 counts them in
@@ -128,7 +135,7 @@ class OwnoopPacket {
     DateTime? clockAt,
   }) {
     int tsAt, hrAt, rrAt, rrFirst;
-    int? gravityAt, tempAt, redAt, irAt, respAt, sleepAt, stepAt;
+    int? gravityAt, tempAt, redAt, irAt, respAt, sleepAt, stepAt, spo2At;
     var maxRr = 4;
     if (type == 40) {
       tsAt = header + 2;
@@ -144,6 +151,7 @@ class OwnoopPacket {
       tempAt = 73;
       sleepAt = 81;
       stepAt = 57;
+      spo2At = 82;
     } else if (type == 47 &&
         family == DeviceFamily.ownoop4 &&
         [5, 7, 9, 12, 24].contains(sequence)) {
@@ -201,6 +209,7 @@ class OwnoopPacket {
       infraredRaw: raw(irAt),
       respirationRaw: raw(respAt),
       stepCounter: raw(stepAt),
+      spo2Raw: spo2At != null && end > spo2At ? bytes[spo2At] : null,
       sleepState: sleepAt != null && end > sleepAt
           ? (bytes[sleepAt] >> 4) & 3
           : null,

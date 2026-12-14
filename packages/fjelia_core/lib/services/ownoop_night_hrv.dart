@@ -17,6 +17,7 @@ import 'ownoop_protocol.dart';
 /// [skinTempDelta]: that against the median of up to
 /// [ownoopSkinBaselineNights] nights before, once there are
 /// [ownoopSkinBaselineMin]; null before.
+/// [spo2], [spo2Min]: the strap's own blood oxygen ([ownoopNightSpo2]).
 typedef OwnoopNight = ({
   DateTime start,
   DateTime end,
@@ -25,6 +26,8 @@ typedef OwnoopNight = ({
   double? restingHr,
   double? skinTempC,
   double? skinTempDelta,
+  double? spo2,
+  double? spo2Min,
 });
 
 /// The span the resting heart rate is the lowest mean over.
@@ -123,6 +126,7 @@ List<OwnoopNight> ownoopNights(
           if (r.skinTemperatureRaw case final t?)
             if (t >= 2500 && t <= 4200) t / 100,
     ]);
+    final spo2 = ownoopNightSpo2(inside);
     final before = skins.length > ownoopSkinBaselineNights
         ? skins.sublist(skins.length - ownoopSkinBaselineNights)
         : skins;
@@ -136,10 +140,52 @@ List<OwnoopNight> ownoopNights(
       skinTempDelta: skin == null || before.length < ownoopSkinBaselineMin
           ? null
           : skin - _median(before)!,
+      spo2: spo2?.mean,
+      spo2Min: spo2?.min,
     ));
     if (skin != null) skins.add(skin);
   }
   return nights;
+}
+
+/// Seconds between two readings that make them two spot measurements.
+const ownoopSpo2BurstGap = Duration(minutes: 2);
+
+/// A night needs this many spot measurements for a blood oxygen.
+const ownoopSpo2MinBursts = 3;
+
+/// The strap's own blood oxygen over [records] (an Ownoop 5's, measured in
+/// sleep in bursts of seconds a spot measurement): each burst's median of
+/// its readings of 80–100 % (other values are a status), then [mean] the
+/// geometric mean of the bursts and [min] the lowest. Null with fewer than
+/// [ownoopSpo2MinBursts] bursts.
+({double mean, double min, int bursts})? ownoopNightSpo2(
+  Iterable<OwnoopSensorRecord> records,
+) {
+  final readings = [
+    for (final r in records)
+      if (r.spo2Raw case final v? when v >= 80 && v <= 100) (r.timestamp, v),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  final medians = <double>[];
+  var burst = <double>[];
+  DateTime? last;
+  for (final (t, v) in readings) {
+    if (last != null && t.difference(last) > ownoopSpo2BurstGap) {
+      medians.add(_median(burst)!);
+      burst = [];
+    }
+    burst.add(v.toDouble());
+    last = t;
+  }
+  if (burst.isNotEmpty) medians.add(_median(burst)!);
+  if (medians.length < ownoopSpo2MinBursts) return null;
+  final logMean =
+      medians.map(math.log).reduce((a, b) => a + b) / medians.length;
+  return (
+    mean: math.exp(logMean),
+    min: medians.reduce(math.min),
+    bursts: medians.length,
+  );
 }
 
 /// The lowest mean heart rate over [ownoopRestingWindow] of consecutive

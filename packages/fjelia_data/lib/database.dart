@@ -124,6 +124,10 @@ class HrvNightSources extends Table {
   /// The night's own skin temperature (°C), the baseline of later nights.
   RealColumn get skinTempC => real().nullable()();
 
+  /// The night's lowest blood oxygen (%): the strap's lowest spot
+  /// measurement, beside [spo2], its night's mean.
+  RealColumn get spo2Min => real().nullable()();
+
   /// `measured` by the device itself, or `derived` by Fjelia from its raw
   /// signal (the H10's ECG, the strap's pulse).
   TextColumn get kind => text().withDefault(const Constant('measured'))();
@@ -1916,7 +1920,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 87;
+  int get schemaVersion => 88;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -4246,6 +4250,18 @@ class AppDatabase extends _$AppDatabase {
       // The pulse shape of each window of optical raw data.
       if (from < 87) {
         await m.createTable(pulseWindows);
+      }
+      // A night's lowest blood oxygen.
+      if (from < 88) {
+        final have = await customSelect(
+          "SELECT 1 FROM pragma_table_info('hrv_night_sources') "
+          "WHERE name = 'spo2_min'",
+        ).get();
+        if (have.isEmpty) {
+          await customStatement(
+            'ALTER TABLE hrv_night_sources ADD COLUMN spo2_min REAL',
+          );
+        }
       }
     },
   );

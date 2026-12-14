@@ -77,7 +77,7 @@ extension SummaryMetricPersistence on AppDatabase {
 
   /// What one device reports for a night, by metric column
   /// (`hrv_last_night`, `resting_heart_rate`, `spo2`, `respiration_rate`,
-  /// `stress_level`, `skin_temp_delta`). Only the metrics given are written;
+  /// `stress_level`, `skin_temp_delta`, `skin_temp_c`, `spo2_min`). Only the metrics given are written;
   /// the rest of the device's row stays, and no other device's row is touched.
   Future<void> saveDeviceNight(
     DateTime date,
@@ -97,6 +97,7 @@ extension SummaryMetricPersistence on AppDatabase {
         stressLevel: Value.absentIfNull(v('stress_level')),
         skinTempDelta: Value.absentIfNull(v('skin_temp_delta')),
         skinTempC: Value.absentIfNull(v('skin_temp_c')),
+        spo2Min: Value.absentIfNull(v('spo2_min')),
         coverage: Value.absentIfNull(coverage),
         kind: Value(providerDerives(source) ? 'derived' : 'measured'),
         updatedAt: DateTime.now(),
