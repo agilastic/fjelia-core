@@ -127,14 +127,74 @@ Future<List<ActivityItem>> readActivityItems(
   ];
 }
 
+/// When an activity took place, for the list's filter.
+enum ActivityPeriod { all, week, month, quarter, thisYear, lastYear }
+
+/// How long an activity took, for the list's filter.
+enum ActivityLength { all, short, hour, long, veryLong }
+
+/// What the activity list keeps besides the sport: a [query] in the name or
+/// the sport (any case), a [period] up to [today] and a [length].
+class ActivityListFilter {
+  const ActivityListFilter({
+    this.query = '',
+    this.period = ActivityPeriod.all,
+    this.length = ActivityLength.all,
+  });
+  final String query;
+  final ActivityPeriod period;
+  final ActivityLength length;
+
+  bool get isEmpty =>
+      query.trim().isEmpty &&
+      period == ActivityPeriod.all &&
+      length == ActivityLength.all;
+
+  bool matches(ActivityItem a, DateTime today) {
+    final q = query.trim().toLowerCase();
+    if (q.isNotEmpty &&
+        !a.name.toLowerCase().contains(q) &&
+        !a.sport.toLowerCase().replaceAll('_', ' ').contains(q)) {
+      return false;
+    }
+    final day = DateTime(today.year, today.month, today.day + 1);
+    final inPeriod = switch (period) {
+      ActivityPeriod.all => true,
+      ActivityPeriod.week => a.start.isAfter(
+        day.subtract(const Duration(days: 7)),
+      ),
+      ActivityPeriod.month => a.start.isAfter(
+        day.subtract(const Duration(days: 30)),
+      ),
+      ActivityPeriod.quarter => a.start.isAfter(
+        day.subtract(const Duration(days: 90)),
+      ),
+      ActivityPeriod.thisYear => a.start.year == today.year,
+      ActivityPeriod.lastYear => a.start.year == today.year - 1,
+    };
+    if (!inPeriod) return false;
+    final minutes = a.duration.inMinutes;
+    return switch (length) {
+      ActivityLength.all => true,
+      ActivityLength.short => minutes < 30,
+      ActivityLength.hour => minutes >= 30 && minutes < 60,
+      ActivityLength.long => minutes >= 60 && minutes < 120,
+      ActivityLength.veryLong => minutes >= 120,
+    };
+  }
+}
+
 Future<ActivityListView> loadActivityList(
   AppDatabase db, {
   SportFilter filter = SportFilter.all,
+  ActivityListFilter also = const ActivityListFilter(),
+  DateTime? today,
 }) async {
   final all = await readActivityItems(db);
+  final now = today ?? DateTime.now();
   final months = <DateTime, List<ActivityItem>>{};
   for (final a in all) {
-    if (!filter.matches(a.kind)) continue;
+    if (!filter.matches(a.kind) || !also.matches(a, now)) continue;
     (months[DateTime(a.start.year, a.start.month)] ??= []).add(a);
   }
   return ActivityListView(
