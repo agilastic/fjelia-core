@@ -8,6 +8,8 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
+  archive: ^4.5.2
+  crypto: ^3.0.7
   http: ^1.6.0
   drift: ^2.35.2
   fjelia_core:
