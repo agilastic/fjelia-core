@@ -5,7 +5,10 @@ import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_core/utils/days.dart';
 
+import 'package:fjelia_core/services/training_load.dart' show trainingLoadScale;
+
 import 'activities.dart';
+import 'day_scores.dart';
 import 'training_load.dart';
 
 /// Calendar days from [from] to [to]; local days are 23 or 25 hours long
@@ -126,6 +129,26 @@ class GoalView {
   final int? targetSeconds;
 }
 
+/// The phone's three rings at the top of Status: last night's sleep score,
+/// the energy left and the day's load against its scale.
+class DayStatus {
+  const DayStatus({
+    this.sleep,
+    this.energy,
+    required this.load,
+    required this.loadScale,
+  });
+
+  /// 0–100; null without a night.
+  final double? sleep;
+
+  /// 0–100; null before the night's values are in.
+  final double? energy;
+
+  /// The day's load (TRIMP) and where its ring is full.
+  final double load, loadScale;
+}
+
 /// Everything the Today screen shows.
 class TodayView {
   const TodayView({
@@ -137,7 +160,11 @@ class TodayView {
     required this.form,
     this.readiness,
     this.nextGoal,
+    this.status,
   });
+
+  /// Sleep, energy and load as the phone's Status shows them.
+  final DayStatus? status;
 
   /// How many days of [form] Today shows.
   static const formDays = 90;
@@ -235,8 +262,21 @@ Future<TodayView> loadToday(
             ..limit(1))
           .getSingleOrNull();
 
+  // The phone's Status rings, from the same calculation. The age only
+  // splits the load into zones, which the rings do not show.
+  final scores = await loadDayScores(db, date, age: 30, today: date);
+  final summary = TrainingLoadSummary.of(history);
+  final night = await db.getHrvForDate(date);
+  final status = DayStatus(
+    sleep: scores.sleep?.score.toDouble(),
+    energy: night?.computedEnergie,
+    load: scores.strain.score,
+    loadScale: trainingLoadScale(scores.strain.score, summary.optimalHigh),
+  );
+
   return TodayView(
     date: date,
+    status: status,
     readiness: _readiness(
       await (db.select(db.dailyReadinessRecords)
             ..where(
@@ -249,7 +289,7 @@ Future<TodayView> loadToday(
             ..limit(1))
           .getSingleOrNull(),
     ),
-    load: TrainingLoadSummary.of(history),
+    load: summary,
     form: history.points.length > TodayView.formDays
         ? history.points.sublist(history.points.length - TodayView.formDays)
         : history.points,

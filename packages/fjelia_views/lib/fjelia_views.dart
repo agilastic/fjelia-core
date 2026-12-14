@@ -25,6 +25,7 @@ export 'src/analysis.dart';
 export 'src/athlete_report.dart';
 export 'src/athlete_snapshot.dart';
 export 'src/calendar.dart';
+export 'src/day_scores.dart';
 export 'src/command_center.dart';
 export 'src/diary.dart';
 export 'src/ecg.dart';
