@@ -25,8 +25,13 @@ class PeerPaired extends SyncEvent {
 }
 
 class ChangesReceived extends SyncEvent {
-  const ChangesReceived(super.peer, this.count);
+  const ChangesReceived(super.peer, this.count, {this.done, this.total});
   final int count;
+
+  /// How many of the run's changes have come with this page, and how many
+  /// the sender has in all; null from a sender that does not say (an older
+  /// version).
+  final int? done, total;
 }
 
 class PeerUnpaired extends SyncEvent {
@@ -337,7 +342,14 @@ class SyncServer {
       changes.isEmpty ? from : changes.last.seq,
     );
     await db.setSyncPeerSynced(peer.deviceId, DateTime.now());
-    _events.add(ChangesReceived(peer, changes.length));
+    _events.add(
+      ChangesReceived(
+        peer,
+        changes.length,
+        done: body['done'] as int?,
+        total: body['total'] as int?,
+      ),
+    );
     await writeJson(request.response, 200, {
       'seq': changes.isEmpty ? from : changes.last.seq,
     });

@@ -119,6 +119,15 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(events.first, isA<PeerPaired>());
     expect(events.whereType<ChangesReceived>().map((e) => e.count).sum, 8);
+    // Each page says how far of how many, for the receiver's progress.
+    final received = events.whereType<ChangesReceived>().toList();
+    final first = [
+      for (final e in received)
+        if (e.total == 7) e.done!,
+    ];
+    expect(first.first, lessThan(7));
+    expect(first.last, 7);
+    expect((received.last.done, received.last.total), (1, 1));
   });
 
   test('a device without the code\'s certificate is refused', () async {

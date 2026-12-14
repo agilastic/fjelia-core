@@ -324,6 +324,9 @@ class SyncClient {
           'epoch': epoch,
           'from': from,
           'changes': [for (final c in page) c.toJson()],
+          // For the receiver's progress: how far, of how many.
+          'done': sent + page.length,
+          'total': total,
         }, headers);
         from = page.last.seq;
         // This person's own computer has it now: should the network go,
@@ -494,8 +497,9 @@ class SyncClient {
       syncDebugLog(
         'reconcile START peer=${peer.deviceId} count=$count checksum=$checksum',
       );
-      final uri = Uri.parse('https://${peer.address}$reconcilePath')
-          .replace(queryParameters: {'count': '$count', 'checksum': checksum});
+      final uri = Uri.parse(
+        'https://${peer.address}$reconcilePath',
+      ).replace(queryParameters: {'count': '$count', 'checksum': checksum});
       final response = await _send(client, 'GET', uri, null, {
         deviceHeader: identity.deviceId,
         HttpHeaders.authorizationHeader: 'Bearer $secret',
