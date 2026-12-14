@@ -6887,6 +6887,17 @@ class $PulseWindowsTable extends PulseWindows
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _prvRmssdMeta = const VerificationMeta(
+    'prvRmssd',
+  );
+  @override
+  late final GeneratedColumn<double> prvRmssd = GeneratedColumn<double>(
+    'prv_rmssd',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     source,
@@ -6899,6 +6910,7 @@ class $PulseWindowsTable extends PulseWindows
     width75,
     beats,
     clarity,
+    prvRmssd,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6992,6 +7004,12 @@ class $PulseWindowsTable extends PulseWindows
     } else if (isInserting) {
       context.missing(_clarityMeta);
     }
+    if (data.containsKey('prv_rmssd')) {
+      context.handle(
+        _prvRmssdMeta,
+        prvRmssd.isAcceptableOrUnknown(data['prv_rmssd']!, _prvRmssdMeta),
+      );
+    }
     return context;
   }
 
@@ -7041,6 +7059,10 @@ class $PulseWindowsTable extends PulseWindows
         DriftSqlType.double,
         data['${effectivePrefix}clarity'],
       )!,
+      prvRmssd: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}prv_rmssd'],
+      ),
     );
   }
 
@@ -7063,6 +7085,10 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
   final double width75;
   final int beats;
   final double clarity;
+
+  /// The pulse's variability in the window: the RMSSD (ms) of its beat
+  /// intervals; null with too few clean ones.
+  final double? prvRmssd;
   const PulseWindow({
     required this.source,
     required this.slot,
@@ -7074,6 +7100,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
     required this.width75,
     required this.beats,
     required this.clarity,
+    this.prvRmssd,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7088,6 +7115,9 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
     map['width75'] = Variable<double>(width75);
     map['beats'] = Variable<int>(beats);
     map['clarity'] = Variable<double>(clarity);
+    if (!nullToAbsent || prvRmssd != null) {
+      map['prv_rmssd'] = Variable<double>(prvRmssd);
+    }
     return map;
   }
 
@@ -7103,6 +7133,9 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
       width75: Value(width75),
       beats: Value(beats),
       clarity: Value(clarity),
+      prvRmssd: prvRmssd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(prvRmssd),
     );
   }
 
@@ -7122,6 +7155,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
       width75: serializer.fromJson<double>(json['width75']),
       beats: serializer.fromJson<int>(json['beats']),
       clarity: serializer.fromJson<double>(json['clarity']),
+      prvRmssd: serializer.fromJson<double?>(json['prvRmssd']),
     );
   }
   @override
@@ -7138,6 +7172,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
       'width75': serializer.toJson<double>(width75),
       'beats': serializer.toJson<int>(beats),
       'clarity': serializer.toJson<double>(clarity),
+      'prvRmssd': serializer.toJson<double?>(prvRmssd),
     };
   }
 
@@ -7152,6 +7187,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
     double? width75,
     int? beats,
     double? clarity,
+    Value<double?> prvRmssd = const Value.absent(),
   }) => PulseWindow(
     source: source ?? this.source,
     slot: slot ?? this.slot,
@@ -7163,6 +7199,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
     width75: width75 ?? this.width75,
     beats: beats ?? this.beats,
     clarity: clarity ?? this.clarity,
+    prvRmssd: prvRmssd.present ? prvRmssd.value : this.prvRmssd,
   );
   PulseWindow copyWithCompanion(PulseWindowsCompanion data) {
     return PulseWindow(
@@ -7176,6 +7213,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
       width75: data.width75.present ? data.width75.value : this.width75,
       beats: data.beats.present ? data.beats.value : this.beats,
       clarity: data.clarity.present ? data.clarity.value : this.clarity,
+      prvRmssd: data.prvRmssd.present ? data.prvRmssd.value : this.prvRmssd,
     );
   }
 
@@ -7191,7 +7229,8 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
           ..write('width50: $width50, ')
           ..write('width75: $width75, ')
           ..write('beats: $beats, ')
-          ..write('clarity: $clarity')
+          ..write('clarity: $clarity, ')
+          ..write('prvRmssd: $prvRmssd')
           ..write(')'))
         .toString();
   }
@@ -7208,6 +7247,7 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
     width75,
     beats,
     clarity,
+    prvRmssd,
   );
   @override
   bool operator ==(Object other) =>
@@ -7222,7 +7262,8 @@ class PulseWindow extends DataClass implements Insertable<PulseWindow> {
           other.width50 == this.width50 &&
           other.width75 == this.width75 &&
           other.beats == this.beats &&
-          other.clarity == this.clarity);
+          other.clarity == this.clarity &&
+          other.prvRmssd == this.prvRmssd);
 }
 
 class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
@@ -7236,6 +7277,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
   final Value<double> width75;
   final Value<int> beats;
   final Value<double> clarity;
+  final Value<double?> prvRmssd;
   final Value<int> rowid;
   const PulseWindowsCompanion({
     this.source = const Value.absent(),
@@ -7248,6 +7290,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
     this.width75 = const Value.absent(),
     this.beats = const Value.absent(),
     this.clarity = const Value.absent(),
+    this.prvRmssd = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PulseWindowsCompanion.insert({
@@ -7261,6 +7304,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
     required double width75,
     required int beats,
     required double clarity,
+    this.prvRmssd = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : source = Value(source),
        slot = Value(slot),
@@ -7283,6 +7327,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
     Expression<double>? width75,
     Expression<int>? beats,
     Expression<double>? clarity,
+    Expression<double>? prvRmssd,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7296,6 +7341,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
       if (width75 != null) 'width75': width75,
       if (beats != null) 'beats': beats,
       if (clarity != null) 'clarity': clarity,
+      if (prvRmssd != null) 'prv_rmssd': prvRmssd,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7311,6 +7357,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
     Value<double>? width75,
     Value<int>? beats,
     Value<double>? clarity,
+    Value<double?>? prvRmssd,
     Value<int>? rowid,
   }) {
     return PulseWindowsCompanion(
@@ -7324,6 +7371,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
       width75: width75 ?? this.width75,
       beats: beats ?? this.beats,
       clarity: clarity ?? this.clarity,
+      prvRmssd: prvRmssd ?? this.prvRmssd,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7361,6 +7409,9 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
     if (clarity.present) {
       map['clarity'] = Variable<double>(clarity.value);
     }
+    if (prvRmssd.present) {
+      map['prv_rmssd'] = Variable<double>(prvRmssd.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7380,6 +7431,7 @@ class PulseWindowsCompanion extends UpdateCompanion<PulseWindow> {
           ..write('width75: $width75, ')
           ..write('beats: $beats, ')
           ..write('clarity: $clarity, ')
+          ..write('prvRmssd: $prvRmssd, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -61075,6 +61127,7 @@ typedef $$PulseWindowsTableCreateCompanionBuilder =
       required double width75,
       required int beats,
       required double clarity,
+      Value<double?> prvRmssd,
       Value<int> rowid,
     });
 typedef $$PulseWindowsTableUpdateCompanionBuilder =
@@ -61089,6 +61142,7 @@ typedef $$PulseWindowsTableUpdateCompanionBuilder =
       Value<double> width75,
       Value<int> beats,
       Value<double> clarity,
+      Value<double?> prvRmssd,
       Value<int> rowid,
     });
 
@@ -61148,6 +61202,11 @@ class $$PulseWindowsTableFilterComposer
 
   ColumnFilters<double> get clarity => $composableBuilder(
     column: $table.clarity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get prvRmssd => $composableBuilder(
+    column: $table.prvRmssd,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -61210,6 +61269,11 @@ class $$PulseWindowsTableOrderingComposer
     column: $table.clarity,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get prvRmssd => $composableBuilder(
+    column: $table.prvRmssd,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PulseWindowsTableAnnotationComposer
@@ -61250,6 +61314,9 @@ class $$PulseWindowsTableAnnotationComposer
 
   GeneratedColumn<double> get clarity =>
       $composableBuilder(column: $table.clarity, builder: (column) => column);
+
+  GeneratedColumn<double> get prvRmssd =>
+      $composableBuilder(column: $table.prvRmssd, builder: (column) => column);
 }
 
 class $$PulseWindowsTableTableManager
@@ -61293,6 +61360,7 @@ class $$PulseWindowsTableTableManager
                 Value<double> width75 = const Value.absent(),
                 Value<int> beats = const Value.absent(),
                 Value<double> clarity = const Value.absent(),
+                Value<double?> prvRmssd = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PulseWindowsCompanion(
                 source: source,
@@ -61305,6 +61373,7 @@ class $$PulseWindowsTableTableManager
                 width75: width75,
                 beats: beats,
                 clarity: clarity,
+                prvRmssd: prvRmssd,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -61319,6 +61388,7 @@ class $$PulseWindowsTableTableManager
                 required double width75,
                 required int beats,
                 required double clarity,
+                Value<double?> prvRmssd = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PulseWindowsCompanion.insert(
                 source: source,
@@ -61331,6 +61401,7 @@ class $$PulseWindowsTableTableManager
                 width75: width75,
                 beats: beats,
                 clarity: clarity,
+                prvRmssd: prvRmssd,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -38,6 +38,8 @@ class OwnoopSensorRecord {
     this.sleepState,
     this.stepCounter,
     this.spo2Raw,
+    this.motion,
+    this.activityClass,
   });
   final DateTime timestamp;
 
@@ -51,6 +53,15 @@ class OwnoopSensorRecord {
   /// values (bit 7 set, small codes) are a status, not a reading. 0 when
   /// none; null for other records. Field map: OpenStrap/protocol.
   final int? spo2Raw;
+
+  /// An Ownoop 5's movement this second: the largest change of acceleration
+  /// between its samples, in g (frame bytes 41–44, f32); null when not
+  /// finite. Field map: OpenStrap/protocol.
+  final double? motion;
+
+  /// An Ownoop 5's own class of the second (frame byte 63): 0 none yet,
+  /// 1 walking, 2 running; other values are no class.
+  final int? activityClass;
   final int? heartRate;
 
   /// Beat-to-beat intervals in milliseconds. An Ownoop 5 counts them in
@@ -136,6 +147,7 @@ class OwnoopPacket {
   }) {
     int tsAt, hrAt, rrAt, rrFirst;
     int? gravityAt, tempAt, redAt, irAt, respAt, sleepAt, stepAt, spo2At;
+    int? motionAt, classAt;
     var maxRr = 4;
     if (type == 40) {
       tsAt = header + 2;
@@ -152,6 +164,8 @@ class OwnoopPacket {
       sleepAt = 81;
       stepAt = 57;
       spo2At = 82;
+      motionAt = 41;
+      classAt = 63;
     } else if (type == 47 &&
         family == DeviceFamily.ownoop4 &&
         [5, 7, 9, 12, 24].contains(sequence)) {
@@ -210,6 +224,15 @@ class OwnoopPacket {
       respirationRaw: raw(respAt),
       stepCounter: raw(stepAt),
       spo2Raw: spo2At != null && end > spo2At ? bytes[spo2At] : null,
+      motion: motionAt != null && end >= motionAt + 4
+          ? () {
+              final v = ByteData.sublistView(
+                Uint8List.fromList(bytes.sublist(motionAt!, motionAt + 4)),
+              ).getFloat32(0, Endian.little);
+              return v.isFinite && v >= 0 && v <= 16 ? v : null;
+            }()
+          : null,
+      activityClass: classAt != null && end > classAt ? bytes[classAt] : null,
       sleepState: sleepAt != null && end > sleepAt
           ? (bytes[sleepAt] >> 4) & 3
           : null,

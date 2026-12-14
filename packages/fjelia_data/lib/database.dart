@@ -228,6 +228,10 @@ class PulseWindows extends Table {
   IntColumn get beats => integer()();
   RealColumn get clarity => real()();
 
+  /// The pulse's variability in the window: the RMSSD (ms) of its beat
+  /// intervals; null with too few clean ones.
+  RealColumn get prvRmssd => real().nullable()();
+
   @override
   Set<Column> get primaryKey => {source, slot, start};
 }
@@ -1920,7 +1924,7 @@ class AppDatabase extends _$AppDatabase {
       defaultSourcePriorities[group.name]!;
 
   @override
-  int get schemaVersion => 88;
+  int get schemaVersion => 89;
 
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
     if (samples.isEmpty) return;
@@ -4252,6 +4256,18 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(pulseWindows);
       }
       // A night's lowest blood oxygen.
+      // A pulse window's variability.
+      if (from < 89 && from >= 87) {
+        final have = await customSelect(
+          "SELECT 1 FROM pragma_table_info('pulse_windows') "
+          "WHERE name = 'prv_rmssd'",
+        ).get();
+        if (have.isEmpty) {
+          await customStatement(
+            'ALTER TABLE pulse_windows ADD COLUMN prv_rmssd REAL',
+          );
+        }
+      }
       if (from < 88) {
         final have = await customSelect(
           "SELECT 1 FROM pragma_table_info('hrv_night_sources') "

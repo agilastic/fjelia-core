@@ -25,7 +25,21 @@ const _minBeats = 6;
 /// The pulse shape of [samples] taken at [rateHz] (raw optical values: more
 /// blood, less light); null without six beats alike, or when the rise or the
 /// widths cannot be measured.
-PulseShape? pulseTemplateOf(List<int> samples, int rateHz) {
+PulseShape? pulseTemplateOf(List<int> samples, int rateHz) =>
+    pulseTemplateWithPrvOf(samples, rateHz)?.shape;
+
+/// Fewer successive beat differences than this give no RMSSD.
+const pulseTemplateMinPairs = 10;
+
+/// [pulseTemplateOf] with the pulse's variability: the RMSSD (ms) of the
+/// intervals between successive beats alike the template, each beat placed
+/// by its alignment (finer than the sampling); intervals more than a fifth
+/// off their median are left out. Null RMSSD with fewer than
+/// [pulseTemplateMinPairs] differences.
+({PulseShape shape, double? rmssd})? pulseTemplateWithPrvOf(
+  List<int> samples,
+  int rateHz,
+) {
   if (samples.length < rateHz * 6) return null;
   final factor = (pulseTemplateRateHz / rateHz).round();
   final fs = rateHz * factor;
@@ -37,13 +51,36 @@ PulseShape? pulseTemplateOf(List<int> samples, int rateHz) {
   final z = [for (var i = 0; i < x.length; i++) x[i] - slow[i]];
   final aligned = _woody(z, beats.feet, beats.lag);
   if (aligned == null) return null;
-  return _measure(
+  final shape = _measure(
     aligned.template,
     fs.toDouble(),
     heartRate: 60 * fs / beats.lag,
     beats: aligned.beats,
     clarity: beats.clarity,
   );
+  if (shape == null) return null;
+  // Successive beats both alike: their aligned starts one interval apart.
+  final intervals = <double?>[
+    for (var i = 0; i + 1 < aligned.starts.length; i++)
+      aligned.alike[i] && aligned.alike[i + 1]
+          ? (aligned.starts[i + 1] - aligned.starts[i]) * 1000 / fs
+          : null,
+  ];
+  final known = [for (final v in intervals) ?v]..sort();
+  double? rmssd;
+  if (known.length > pulseTemplateMinPairs) {
+    final median = known[known.length ~/ 2];
+    bool usable(double? v) => v != null && (v - median).abs() <= median * .2;
+    var sum = 0.0, pairs = 0;
+    for (var i = 0; i + 1 < intervals.length; i++) {
+      final a = intervals[i], b = intervals[i + 1];
+      if (!usable(a) || !usable(b)) continue;
+      sum += (b! - a!) * (b - a);
+      pairs++;
+    }
+    if (pairs >= pulseTemplateMinPairs) rmssd = math.sqrt(sum / pairs);
+  }
+  return (shape: shape, rmssd: rmssd);
 }
 
 /// [x] resampled by [factor] with a Lanczos window of [lobes] (band-limited
@@ -69,11 +106,8 @@ List<double> resampleLanczos(List<double> x, int factor, {int lobes = 4}) {
 /// scaled to 0–1, aligned on the template's rise (shifts up to a tenth of a
 /// period), three times; beats unlike the template (correlation ≤ 0.9) are
 /// left out of it. The template is the beats' first singular component.
-({List<double> template, int beats})? _woody(
-  List<double> z,
-  List<int> feet,
-  int lag,
-) {
+({List<double> template, int beats, List<int> starts, List<bool> alike})?
+_woody(List<double> z, List<int> feet, int lag) {
   final pre = (lag * .15).round(), length = lag;
   final starts = [for (final f in feet) f - pre];
   List<List<double>> cut() => [
@@ -109,7 +143,15 @@ List<double> resampleLanczos(List<double> x, int factor, {int lobes = 4}) {
     kept = alike.length;
     template = _firstComponent(alike);
   }
-  return (template: template, beats: kept);
+  // Which beats are like the final template, in the order of their starts
+  // (a start that cannot be cut counts as not alike).
+  final flags = [
+    for (final a in starts)
+      a >= 0 &&
+          a + length < z.length &&
+          _correlation(_scaled(z.sublist(a, a + length)), template) > .9,
+  ];
+  return (template: template, beats: kept, starts: starts, alike: flags);
 }
 
 /// The template's times: foot (the lowest point in its first 35 %), the

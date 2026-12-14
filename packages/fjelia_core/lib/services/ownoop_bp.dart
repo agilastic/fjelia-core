@@ -108,7 +108,8 @@ List<BpRecording> ownoopBpRecordings(
       }
       if (reference.length < 24 || !quiet(frames)) continue;
       // Finer than the 25 Hz it was sampled at ([pulseTemplateOf]).
-      final shape = pulseTemplateOf(samples, 25), pulse = pulseOf(samples, 25);
+      final template = pulseTemplateWithPrvOf(samples, 25);
+      final shape = template?.shape, pulse = pulseOf(samples, 25);
       final ref = median(reference);
       if (shape == null ||
           pulse == null ||
@@ -123,6 +124,7 @@ List<BpRecording> ownoopBpRecordings(
         start: start,
         night: false,
         shape: shape,
+        prv: template!.rmssd,
       );
       recordings.add(recording);
     }

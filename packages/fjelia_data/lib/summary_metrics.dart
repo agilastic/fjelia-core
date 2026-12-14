@@ -17,14 +17,21 @@ extension SummaryMetricPersistence on AppDatabase {
 
   /// The source of each night's HRV in [rows] (from the metrics' origins;
   /// the row's own source when none is recorded).
-  Future<Map<DateTime, String>> hrvSourcesOfNights(List<HrvRecord> rows) async {
+  Future<Map<DateTime, String>> hrvSourcesOfNights(List<HrvRecord> rows) =>
+      _sourcesOf(rows, 'hrv_last_night');
+
+  /// The source of each row's [metric] (an [HrvRecords] column).
+  Future<Map<DateTime, String>> _sourcesOf(
+    List<HrvRecord> rows,
+    String metric,
+  ) async {
     if (rows.isEmpty) return const {};
     final days = {for (final r in rows) AppDatabase._dayStart(r.date)};
     final origins =
         await (select(summaryMetricOrigins)..where(
               (t) =>
                   t.summaryTable.equals('hrv_records') &
-                  t.metric.equals('hrv_last_night') &
+                  t.metric.equals(metric) &
                   t.date.isIn(days),
             ))
             .get();
@@ -40,21 +47,44 @@ extension SummaryMetricPersistence on AppDatabase {
   /// as the newest night that has one; the others' HRV is left out. Devices
   /// measure HRV differently (a watch's optical value, an ECG, a bracelet's
   /// samples), so a night is only compared with nights of its own source.
-  Future<List<HrvRecord>> withSameHrvSource(List<HrvRecord> rows) async {
-    final sources = await hrvSourcesOfNights(rows);
+  Future<List<HrvRecord>> withSameHrvSource(List<HrvRecord> rows) =>
+      _withSameSource(
+        rows,
+        'hrv_last_night',
+        (r) => r.hrvLastNight,
+        (r) => r.copyWith(hrvLastNight: const Value(null)),
+      );
+
+  /// [rows] with the stress kept only where it came from the same source as
+  /// the newest day that has one: Garmin's (Firstbeat) and the strap's own
+  /// stress share a 0–100 scale but not its meaning.
+  Future<List<HrvRecord>> withSameStressSource(List<HrvRecord> rows) =>
+      _withSameSource(
+        rows,
+        'stress_level',
+        (r) => r.stressLevel,
+        (r) => r.copyWith(stressLevel: const Value(null)),
+      );
+
+  Future<List<HrvRecord>> _withSameSource(
+    List<HrvRecord> rows,
+    String metric,
+    Object? Function(HrvRecord) value,
+    HrvRecord Function(HrvRecord) without,
+  ) async {
+    final sources = await _sourcesOf(rows, metric);
     HrvRecord? newest;
     for (final r in rows) {
-      if (r.hrvLastNight == null) continue;
+      if (value(r) == null) continue;
       if (newest == null || r.date.isAfter(newest.date)) newest = r;
     }
     if (newest == null) return rows;
     final source = sources[AppDatabase._dayStart(newest.date)];
     return [
       for (final r in rows)
-        r.hrvLastNight == null ||
-                sources[AppDatabase._dayStart(r.date)] == source
+        value(r) == null || sources[AppDatabase._dayStart(r.date)] == source
             ? r
-            : r.copyWith(hrvLastNight: const Value(null)),
+            : without(r),
     ];
   }
 
