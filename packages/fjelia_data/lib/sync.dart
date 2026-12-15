@@ -11,6 +11,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/sync/sync_change.dart';
@@ -1021,6 +1022,101 @@ extension SyncStore on AppDatabase {
       dbg.fail(e, st);
       rethrow;
     }
+  }
+
+  /// Whether this database keeps a sync log.
+  Future<bool> hasSyncLog() async =>
+      await customSelect(
+        "SELECT 1 FROM sqlite_master WHERE name = 'sync_state'",
+      ).getSingleOrNull() !=
+      null;
+
+  /// Runs [body] with the log's triggers quiet: what it writes goes to no
+  /// other device. Upkeep every device does itself (thinning, merging)
+  /// sends no deletions.
+  Future<T> quietly<T>(Future<T> Function() body) async {
+    if (!await hasSyncLog()) return body();
+    await customStatement('UPDATE sync_state SET applying = 1');
+    try {
+      return await body();
+    } finally {
+      await customStatement('UPDATE sync_state SET applying = 0');
+    }
+  }
+
+  /// The sync ids of the rows [rowIds] of [table], by row id.
+  Future<Map<int, String>> syncIdsOf(String table, List<int> rowIds) async {
+    final out = <int, String>{};
+    if (!await hasSyncLog()) return out;
+    for (var i = 0; i < rowIds.length; i += 500) {
+      final part = rowIds.sublist(i, math.min(i + 500, rowIds.length));
+      for (final r in await customSelect(
+        'SELECT row_id, sync_id FROM sync_row_ids WHERE record_table = ? '
+        'AND row_id IN (${List.filled(part.length, '?').join(', ')})',
+        variables: [Variable(table), for (final id in part) Variable(id)],
+      ).get()) {
+        out[r.read<int>('row_id')] = r.read<String>('sync_id');
+      }
+    }
+    return out;
+  }
+
+  /// Removes the rows [rowIds] of [table] here only: no deletion is logged,
+  /// and their entries in the log go too, so they are not sent either.
+  /// Each device thins its own copy the same way.
+  Future<int> removeQuietly(String table, List<int> rowIds) =>
+      quietly(() async {
+        final t = syncTableNamed(table);
+        final ids = t != null && t.hasSyncId
+            ? await syncIdsOf(table, rowIds)
+            : const <int, String>{};
+        var removed = 0;
+        for (var i = 0; i < rowIds.length; i += 500) {
+          final part = rowIds.sublist(i, math.min(i + 500, rowIds.length));
+          final marks = List.filled(part.length, '?').join(', ');
+          final keys = [for (final id in part) ?ids[id]];
+          if (keys.isNotEmpty) {
+            await customStatement(
+              'DELETE FROM sync_changes WHERE record_table = ? AND record_key '
+              "IN (${List.filled(keys.length, 'json_array(?)').join(', ')})",
+              [table, ...keys],
+            );
+            await customStatement(
+              'DELETE FROM sync_row_ids WHERE record_table = ? '
+              'AND row_id IN ($marks)',
+              [table, ...part],
+            );
+          }
+          removed += await customUpdate(
+            'DELETE FROM "$table" WHERE ${t?.rowId ?? 'id'} IN ($marks)',
+            variables: [for (final id in part) Variable(id)],
+            updateKind: UpdateKind.delete,
+          );
+        }
+        return removed;
+      });
+
+  /// Gives row [rowId] of [table] the sync id [syncId] (the same on every
+  /// device that makes the record) and logs it, to go to the other devices.
+  Future<void> logRowAs(String table, int rowId, String syncId) async {
+    if (!await hasSyncLog()) return;
+    final t = syncTableNamed(table)!;
+    await customStatement(
+      'INSERT OR REPLACE INTO sync_row_ids (record_table, row_id, sync_id) '
+      'VALUES (?, ?, ?)',
+      [table, rowId, syncId],
+    );
+    await customStatement(
+      'DELETE FROM sync_changes WHERE record_table = ? '
+      'AND record_key = json_array(?)',
+      [table, syncId],
+    );
+    await customStatement(
+      'INSERT INTO sync_changes (record_table, record_key, op, category, '
+      'athlete_id, origin_device, changed_at_ms) VALUES (?, json_array(?), '
+      "'upsert', ?, (SELECT athlete_id FROM sync_state), NULL, $_nowMs)",
+      [table, syncId, t.category.name],
+    );
   }
 
   /// Gives the space of deleted rows back to the disk (VACUUM) when more

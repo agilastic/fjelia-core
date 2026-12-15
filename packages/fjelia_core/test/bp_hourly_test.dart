@@ -12,6 +12,7 @@ BpRow _r(
   String kind = 'measured',
   String? tag = 'DAY',
   int count = 1,
+  bool hourMean = false,
 }) => (
   id: id,
   measuredAt: at,
@@ -26,10 +27,11 @@ BpRow _r(
   isWakeUpTime: null,
   timezone: 'Europe/Berlin',
   count: count,
+  hourMean: hourMean,
 );
 
 void main() {
-  final h = DateTime(2026, 12, 1, 9);
+  final h = DateTime.utc(2026, 12, 1, 9);
   DateTime at(int minute) => h.add(Duration(minutes: minute));
 
   test('one weighted mean per device and hour', () {
@@ -53,7 +55,7 @@ void main() {
     expect(aktiia.diastolic, 75);
     expect(aktiia.heartRate, 58);
     // (0 + 20 + 3·40) / 5 = 28 minutes.
-    expect(aktiia.measuredAt, at(28));
+    expect(aktiia.measuredAt.isAtSameMomentAs(at(28)), isTrue);
     expect(aktiia.type, 'POD');
     final ownoop = means.firstWhere((m) => m.source == 'ownoop');
     expect((ownoop.systolic, ownoop.count, ownoop.kind), (145, 2, 'derived'));
@@ -77,5 +79,35 @@ void main() {
       _r(2, at(5), 120, 80, tag: 'DAY', count: 4),
     ]).single;
     expect((m.dayNightTag, m.type), ('DAY', 'POD'));
+  });
+
+  test('the same id for the same device and hour on every device', () {
+    final m = bpHourlyMeans([
+      _r(1, DateTime.utc(2026, 12, 1, 9, 5), 120, 80),
+      _r(2, DateTime.utc(2026, 12, 1, 9, 50), 124, 80),
+    ]).single;
+    expect(m.syncId, 'bp-hour:aktiia:measured:2026-12-01T09');
+    expect(
+      m.syncId,
+      bpHourSyncId('aktiia', 'measured', DateTime.utc(2026, 12, 1, 9, 59)),
+    );
+  });
+
+  test('an hour whose mean came from another device keeps it; its other '
+      'rows go', () {
+    final m = bpHourlyMeans([
+      _r(1, DateTime.utc(2026, 12, 1, 9, 5), 120, 80),
+      _r(2, DateTime.utc(2026, 12, 1, 9, 50), 124, 80),
+      _r(
+        3,
+        DateTime.utc(2026, 12, 1, 9, 28),
+        122,
+        80,
+        count: 2,
+        hourMean: true,
+      ),
+    ]).single;
+    expect((m.keep, m.count), (3, 2));
+    expect(m.replaces, [1, 2]);
   });
 }

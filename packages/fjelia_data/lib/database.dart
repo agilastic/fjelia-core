@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 
@@ -3061,13 +3060,19 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Readings older than [before] kept as one weighted mean per device and
-  /// hour ([bpHourlyMeans]); reference readings stay as measured. The rows
-  /// go and the means come in one transaction, and both reach the paired
-  /// devices with the next sync. Returns how many rows went.
+  /// hour ([bpHourlyMeans]); reference readings stay as measured. Each
+  /// device merges its own copy the same way: the readings go here only
+  /// (no deletion is sent), and the mean has the same sync id everywhere
+  /// ([bpHourSyncId]), so one device's mean and another's are one record.
+  /// Returns how many rows went.
   Future<int> mergeBpHours({required DateTime before}) => transaction(() async {
     final rows = await (select(
       bpMeasurements,
     )..where((t) => t.measuredAt.isSmallerThanValue(before))).get();
+    final ids = await syncIdsOf('bp_measurements', [
+      for (final r in rows)
+        if (r.sampleCount > 1) r.id,
+    ]);
     final means = bpHourlyMeans([
       for (final r in rows)
         (
@@ -3084,17 +3089,17 @@ class AppDatabase extends _$AppDatabase {
           isWakeUpTime: r.isWakeUpTime,
           timezone: r.timezone,
           count: r.sampleCount,
+          hourMean: ids[r.id]?.startsWith('bp-hour:') ?? false,
         ),
     ]);
     if (means.isEmpty) return 0;
     final gone = [for (final m in means) ...m.replaces];
-    for (var i = 0; i < gone.length; i += 500) {
-      final chunk = gone.sublist(i, math.min(i + 500, gone.length));
-      await (delete(bpMeasurements)..where((t) => t.id.isIn(chunk))).go();
-    }
-    await batch(
-      (b) => b.insertAll(bpMeasurements, [
-        for (final m in means)
+    await removeQuietly('bp_measurements', gone);
+    var made = 0;
+    await quietly(() async {
+      for (final m in means) {
+        if (m.keep != null) continue;
+        final id = await into(bpMeasurements).insert(
           BpMeasurementsCompanion.insert(
             measuredAt: m.measuredAt,
             timezone: Value(m.timezone),
@@ -3109,9 +3114,12 @@ class AppDatabase extends _$AppDatabase {
             kind: Value(m.kind),
             sampleCount: Value(m.count),
           ),
-      ]),
-    );
-    return gone.length - means.length;
+        );
+        await logRowAs('bp_measurements', id, m.syncId);
+        made++;
+      }
+    });
+    return gone.length - made;
   });
 
   /// Stores the measurements that are not stored yet and returns how many
