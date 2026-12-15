@@ -58,11 +58,7 @@ List<RouteTracePoint> activityRouteTrace(
   final origin = samples
       .firstWhere((s) => s.timestamp != null, orElse: () => samples.first)
       .timestamp;
-  final paced = switch (kind) {
-    ActivityKind.running || ActivityKind.walking || ActivityKind.hiking => 1000,
-    ActivityKind.swimming => 100,
-    _ => null,
-  };
+  final paced = pacedOver(kind);
   var j = 0;
   return [
     for (var i = 0; i < route.length; i++)

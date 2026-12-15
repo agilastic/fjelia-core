@@ -4,8 +4,13 @@ import 'package:drift/drift.dart';
 import 'package:fjelia_core/models/garmin_data.dart';
 import 'package:fjelia_core/services/activity_decoder.dart';
 import 'package:fjelia_core/services/activity_kind.dart';
+import 'package:fjelia_core/services/activity_metrics.dart'
+    show AerobicEfficiency, aerobicEfficiency;
+import 'package:fjelia_core/services/sample_series.dart' show SampleSeries;
 import 'package:fjelia_core/services/training_load.dart';
 import 'package:fjelia_data/database.dart';
+
+import '../coach/hr_zone_history.dart' show HrZoneHistory;
 
 /// The sport filter above an activity list.
 enum SportFilter {
@@ -232,9 +237,18 @@ class ActivityDetail {
     required this.series,
     this.note,
     this.description,
+    this.zoneFloors,
+    this.efficiency,
   });
 
   final ActivityItem item;
+
+  /// The heart-rate zones' floors (zones 1 to 5) that held on its day.
+  final List<int>? zoneFloors;
+
+  /// Its aerobic efficiency and decoupling; null when too short or without
+  /// heart rate.
+  final AerobicEfficiency? efficiency;
 
   /// The decoded activity: route, samples, planned steps.
   final GarminActivity activity;
@@ -286,6 +300,10 @@ Future<ActivityDetail?> loadActivityDetail(AppDatabase db, String id) async {
     series: activitySeries(item.kind, activity.samples, item.start),
     note: row.athleteNote,
     description: row.description,
+    zoneFloors: (await HrZoneHistory(
+      db,
+    ).book()).forActivity(row.type, row.startDate),
+    efficiency: aerobicEfficiency(SampleSeries.fromMetrics(row.metricsJson)),
   );
 }
 
@@ -342,6 +360,14 @@ List<double> _zones(String? summaryJson, Map<String, double> fromFile) {
 
 /// The graphs of [samples] for an activity of [kind] that started at
 /// [start].
+/// The distance [kind]'s pace is given over (metres: per km, per 100 m);
+/// null for a sport shown by speed.
+int? pacedOver(ActivityKind kind) => switch (kind) {
+  ActivityKind.running || ActivityKind.walking || ActivityKind.hiking => 1000,
+  ActivityKind.swimming => 100,
+  _ => null,
+};
+
 Map<ActivitySeries, List<(double, double)>> activitySeries(
   ActivityKind kind,
   List<ActivitySample> samples,
@@ -353,11 +379,7 @@ Map<ActivitySeries, List<(double, double)>> activitySeries(
   ];
   if (timed.length < 2) return const {};
   final step = (timed.length / ActivityDetail.maxSeriesPoints).ceil();
-  final paced = switch (kind) {
-    ActivityKind.running || ActivityKind.walking || ActivityKind.hiking => 1000,
-    ActivityKind.swimming => 100,
-    _ => null,
-  };
+  final paced = pacedOver(kind);
   final origin = timed.first.timestamp!;
   final series = <ActivitySeries, List<(double, double)>>{};
   void add(ActivitySeries key, double x, double? v) {

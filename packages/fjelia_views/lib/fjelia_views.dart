@@ -21,6 +21,7 @@ export 'package:fjelia_core/services/strength/strength_plan_edits.dart';
 
 export 'src/activities.dart';
 export 'src/activity_export.dart';
+export 'src/activity_insights.dart';
 export 'src/activity_route.dart';
 export 'src/routes_map.dart';
 export 'src/analysis.dart';
@@ -42,6 +43,7 @@ export 'src/messages.dart';
 export 'src/plan_edits.dart';
 export 'src/sport_zones.dart';
 export 'src/totals.dart';
+export 'src/training_calendar.dart';
 export 'src/wellness.dart';
 export 'src/year_progress.dart';
 export 'src/athlete_thresholds.dart';
