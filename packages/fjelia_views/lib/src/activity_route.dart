@@ -86,6 +86,7 @@ List<RouteTracePoint> activityRouteTrace(
         put(ActivitySeries.elevation, s.elevation);
         if (s.power case final w? when w > 0) put(ActivitySeries.power, w);
         if (s.cadence case final c? when c > 0) put(ActivitySeries.cadence, c);
+        put(ActivitySeries.temperature, s.temperature);
         return RouteTracePoint(
           lat: route[i].lat,
           lng: route[i].lng,

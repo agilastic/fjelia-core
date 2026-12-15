@@ -32,8 +32,8 @@ class EffortRow {
 }
 
 /// [a]'s effort minute by minute: a row each for heart rate, pace (or
-/// speed), cadence and power, where the samples have them; the mean of
-/// each minute from the start.
+/// speed), cadence and power, and the temperature it was done in, where the
+/// samples have them; the mean of each minute from the start.
 List<EffortRow> effortByMinute(GarminActivity a, ActivityKind kind) {
   final timed = [
     for (final s in a.samples)
@@ -50,7 +50,8 @@ List<EffortRow> effortByMinute(GarminActivity a, ActivityKind kind) {
       : null;
   final sums = <ActivitySeries, List<(double, int)>>{};
   void add(ActivitySeries key, int minute, double? v) {
-    if (v == null || !v.isFinite || v <= 0) return;
+    if (v == null || !v.isFinite) return;
+    if (v <= 0 && key != ActivitySeries.temperature) return;
     final row = sums[key] ??= List.filled(count, (0.0, 0));
     final (sum, n) = row[minute];
     row[minute] = (sum + v, n + 1);
@@ -64,6 +65,7 @@ List<EffortRow> effortByMinute(GarminActivity a, ActivityKind kind) {
     if (speedRow != null && (s.speed ?? 0) > .3) add(speedRow, m, s.speed);
     add(ActivitySeries.cadence, m, s.cadence);
     add(ActivitySeries.power, m, s.power);
+    add(ActivitySeries.temperature, m, s.temperature);
   }
   final out = <EffortRow>[];
   for (final key in [
@@ -71,6 +73,7 @@ List<EffortRow> effortByMinute(GarminActivity a, ActivityKind kind) {
     ?speedRow,
     ActivitySeries.cadence,
     ActivitySeries.power,
+    ActivitySeries.temperature,
   ]) {
     final row = sums[key];
     if (row == null) continue;

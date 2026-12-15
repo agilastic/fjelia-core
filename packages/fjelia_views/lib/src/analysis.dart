@@ -7,6 +7,7 @@ import 'package:fjelia_core/services/activity_kind.dart';
 import 'package:fjelia_core/services/activity_metrics.dart'
     show CriticalPower, fitCriticalPower;
 import 'package:fjelia_core/services/best_efforts.dart';
+import 'package:fjelia_core/services/load_balance.dart';
 import 'package:fjelia_core/services/training_form.dart';
 import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
@@ -66,6 +67,9 @@ class ZoneWeek {
   /// Share of zones 1 and 2, 0–1; null without heart rate.
   double? get easyShare =>
       total == 0 ? null : (seconds[0] + seconds[1]) / total;
+
+  /// Easy, moderate and hard, and how polarised; null under five minutes.
+  IntensityShares? get shares => intensityShares(seconds);
 }
 
 /// A threshold as measured or estimated on a day.
@@ -104,6 +108,7 @@ class AnalysisView {
     required this.records,
     required this.thresholds,
     this.activities = const [],
+    this.loadWeeks = const [],
   });
 
   final AnalysisRange range;
@@ -138,6 +143,10 @@ class AnalysisView {
   /// in [form] is made of.
   final List<ActivityItem> activities;
 
+  /// The weeks from [from] to [to], oldest first: their load, ramp rate,
+  /// monotony and strain.
+  final List<LoadWeek> loadWeeks;
+
   static const forecastDays = 45;
   static const zoneWeeksShown = 12;
 
@@ -151,6 +160,11 @@ class AnalysisView {
     return zoneWeeks.fold(0.0, (s, w) => s + w.seconds[0] + w.seconds[1]) /
         total;
   }
+
+  /// Easy, moderate and hard over [zoneWeeks], and how polarised.
+  IntensityShares? get shares => intensityShares([
+    for (var z = 0; z < 5; z++) zoneWeeks.fold(0.0, (s, w) => s + w.seconds[z]),
+  ]);
 }
 
 /// Analysis over [range], or over the athlete's own period from [from] to
@@ -216,6 +230,17 @@ Future<AnalysisView> loadAnalysis(
     custom: custom,
     form: form,
     forecast: forecast,
+    loadWeeks: [
+      for (final w in loadWeeks(
+        [
+          for (final p in history.points)
+            if (!p.date.isAfter(last)) p,
+        ],
+        from: first,
+        mondayFirst: mondayFirst,
+      ))
+        if (!w.start.isAfter(last)) w,
+    ],
     load: TrainingLoadSummary.of(history),
     powerCurve: await _powerCurve(db, today),
     zoneWeeks: await _zoneWeeks(db, today, mondayFirst),
@@ -275,7 +300,10 @@ Future<List<(String, DateTime, Map<int, double>)>> rideCurvesSince(
                 ..addColumns([a.activityId, a.metricsJson])
                 ..where(a.activityId.isIn(ids)))
               .get())
-        (r.read(a.activityId)!, r.readWithConverter<String?, String>(a.metricsJson) ?? ''),
+        (
+          r.read(a.activityId)!,
+          r.readWithConverter<String?, String>(a.metricsJson) ?? '',
+        ),
     ];
     for (final (id, curve) in await Isolate.run(
       () => [for (final (id, json) in batch) (id, meanMaxPower(json))],

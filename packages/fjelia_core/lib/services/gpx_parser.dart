@@ -69,14 +69,16 @@ GpxTrack? parseGpx(String xml) {
     final ele = double.tryParse(text(point, 'ele') ?? '');
     if (ele != null && ele.isFinite) elevations.add(ele);
     if (time == null) continue;
-    double? extension(List<String> names) {
+    double? extension(List<String> names, {bool negative = false}) {
       for (final e in named(
         point,
         'extensions',
       ).expand((x) => x.descendants.whereType<XmlElement>())) {
         if (!names.contains(e.name.local.toLowerCase())) continue;
         final value = double.tryParse(e.innerText.trim());
-        if (value != null && value.isFinite && value >= 0) return value;
+        if (value != null && value.isFinite && (negative || value >= 0)) {
+          return value;
+        }
       }
       return null;
     }
@@ -89,6 +91,8 @@ GpxTrack? parseGpx(String xml) {
       if (hr != null && hr > 0) 'hr': hr,
       'cad': ?extension(['cad', 'cadence']),
       'w': ?extension(['power', 'watts']),
+      // Garmin's TrackPointExtension: the air temperature, °C.
+      'tmp': ?extension(['atemp', 'temp'], negative: true),
     });
   }
   if (samples.length < 2) return null;

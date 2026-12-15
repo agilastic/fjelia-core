@@ -68,7 +68,7 @@ void main() {
     final csv = activityCsv(ride).trim().split('\n');
     expect(csv, hasLength(12));
     expect(csv.first, startsWith('time,seconds,distance_m,heart_rate'));
-    expect(csv[1], '2026-12-01T08:00:00.000Z,0,0,130,8,28.8,100,200,90');
+    expect(csv[1], '2026-12-01T08:00:00.000Z,0,0,130,8,28.8,100,200,90,');
   });
 
   test('a file name of the day and the name, safe on every disk', () {

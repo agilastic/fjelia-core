@@ -22,6 +22,7 @@ class ActivitySample {
     this.cadence,
     this.power,
     this.timestamp,
+    this.temperature,
   });
 
   /// Cumulative distance from the start.
@@ -34,6 +35,10 @@ class ActivitySample {
   final double? elevation;
   final double? cadence;
   final double? power;
+
+  /// °C as the watch or bike computer measured it ('tmp'). A wrist sensor
+  /// reads warmer than the air while worn.
+  final double? temperature;
 }
 
 class GarminActivity {

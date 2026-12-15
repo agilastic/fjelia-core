@@ -17,12 +17,14 @@ export 'package:fjelia_core/services/course/sun.dart';
 export 'package:fjelia_core/services/ecg_analysis.dart'
     show EcgAnalysis, EcgHeartRate, EcgBlock;
 export 'package:fjelia_core/services/lactate_test.dart';
+export 'package:fjelia_core/services/load_balance.dart';
 export 'package:fjelia_core/services/strength/strength_plan_edits.dart';
 
 export 'src/activities.dart';
 export 'src/activity_export.dart';
 export 'src/activity_insights.dart';
 export 'src/activity_route.dart';
+export 'src/activity_weather.dart';
 export 'src/routes_map.dart';
 export 'src/analysis.dart';
 export 'src/athlete_report.dart';

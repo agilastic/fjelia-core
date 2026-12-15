@@ -225,7 +225,17 @@ enum ActivityStat {
 }
 
 /// A measured value over an activity's time.
-enum ActivitySeries { heartRate, pace, speed, elevation, power, cadence }
+enum ActivitySeries {
+  heartRate,
+  pace,
+  speed,
+  elevation,
+  power,
+  cadence,
+
+  /// °C as the watch or bike computer measured it.
+  temperature,
+}
 
 /// What an activity's page shows.
 class ActivityDetail {
@@ -402,6 +412,7 @@ Map<ActivitySeries, List<(double, double)>> activitySeries(
     add(ActivitySeries.elevation, x, s.elevation);
     if (s.power case final w? when w > 0) add(ActivitySeries.power, x, w);
     if (s.cadence case final c? when c > 0) add(ActivitySeries.cadence, x, c);
+    add(ActivitySeries.temperature, x, s.temperature);
   }
   series.removeWhere((_, points) => points.length < 2);
   return {

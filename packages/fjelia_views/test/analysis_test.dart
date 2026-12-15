@@ -125,7 +125,20 @@ void main() {
     expect(week.total, 1800);
     expect(week.easyShare, closeTo(2 / 3, 0.001));
     expect(view.easyShare, closeTo(2 / 3, 0.001));
+    // 1200 s easy, 300 moderate, 300 hard: no less moderate than hard.
+    expect(week.shares!.moderate, closeTo(1 / 6, .001));
+    expect(view.shares!.distribution, IntensityDistribution.pyramidal);
     expect(view.thresholds.single.ftpWatts, 265);
+    // Every week of the six from the Monday before, the ride's with its
+    // load; this week's only to today.
+    expect(view.loadWeeks.first.start, DateTime(2026, 10, 12));
+    expect(view.loadWeeks.last.start, DateTime(2026, 11, 23));
+    expect(view.loadWeeks.last.days, 3);
+    final rideWeek = view.loadWeeks.firstWhere(
+      (w) => w.start == DateTime(2026, 11, 16),
+    );
+    expect(rideWeek.load, greaterThan(0));
+    expect(rideWeek.ramp, greaterThan(0));
 
     // All of it: from the first day with load.
     final all = await loadAnalysis(db, range: AnalysisRange.all, now: now);

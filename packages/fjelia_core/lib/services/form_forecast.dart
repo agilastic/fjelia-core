@@ -1,3 +1,4 @@
+import 'load_balance.dart' show RampState;
 import 'training_form.dart' show FormPoint;
 
 /// The training-load chart (CTL fitness, ATL fatigue, TSB form) as background
@@ -62,13 +63,7 @@ class FormForecast {
   }
 
   /// calm, building or aggressive: how fast fitness is being added.
-  String get rampState => ramp > 8
-      ? 'aggressive'
-      : ramp > 3
-      ? 'building'
-      : ramp < -3
-      ? 'losing'
-      : 'steady';
+  String get rampState => RampState.of(ramp).name;
 
   /// Whether fatigue has run far ahead of fitness.
   bool get overreaching => atl > ctl * 1.3 || tsb < -30;

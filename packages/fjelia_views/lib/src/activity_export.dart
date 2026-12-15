@@ -68,11 +68,15 @@ String activityGpx(GarminActivity a) {
     final hr = p.values[ActivitySeries.heartRate];
     final cad = p.values[ActivitySeries.cadence];
     final power = p.values[ActivitySeries.power];
-    if (hr != null || cad != null || power != null) {
+    final temp = p.values[ActivitySeries.temperature];
+    if (hr != null || cad != null || power != null || temp != null) {
       b.write('<extensions>');
       if (power != null) b.write('<power>${power.round()}</power>');
-      if (hr != null || cad != null) {
+      if (hr != null || cad != null || temp != null) {
         b.write('<gpxtpx:TrackPointExtension>');
+        if (temp != null) {
+          b.write('<gpxtpx:atemp>${_num(temp)}</gpxtpx:atemp>');
+        }
         if (hr != null) b.write('<gpxtpx:hr>${hr.round()}</gpxtpx:hr>');
         if (cad != null) b.write('<gpxtpx:cad>${cad.round()}</gpxtpx:cad>');
         b.write('</gpxtpx:TrackPointExtension>');
@@ -114,13 +118,13 @@ String activityKml(GarminActivity a) {
 
 /// [a]'s samples as CSV, one a row: time, seconds since the start,
 /// distance (m), heart rate, speed (m/s and km/h), elevation (m), power
-/// (W), cadence; empty where a sample has none.
+/// (W), cadence, temperature (°C); empty where a sample has none.
 String activityCsv(GarminActivity a) {
   final origin = _origin(a);
   String cell(double? v, [int digits = 1]) => v == null ? '' : _num(v, digits);
   final rows = [
     'time,seconds,distance_m,heart_rate,speed_ms,speed_kmh,elevation_m,'
-        'power_w,cadence',
+        'power_w,cadence,temperature_c',
     for (final s in a.samples)
       [
         s.timestamp?.toUtc().toIso8601String() ?? '',
@@ -134,6 +138,7 @@ String activityCsv(GarminActivity a) {
         cell(s.elevation),
         cell(s.power, 0),
         cell(s.cadence, 0),
+        cell(s.temperature),
       ].join(','),
   ];
   return '${rows.join('\n')}\n';

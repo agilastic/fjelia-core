@@ -72,6 +72,8 @@ FitActivityData? parseFitActivity(Uint8List bytes) {
       final elevation = record.getEnhancedAltitude() ?? record.getAltitude();
       final hr = record.getHeartRate();
       final power = record.getPower();
+      final cadence = record.getCadence();
+      final temperature = record.getTemperature();
       if (time != null) {
         samples.add({
           't': time.millisecondsSinceEpoch,
@@ -80,6 +82,11 @@ FitActivityData? parseFitActivity(Uint8List bytes) {
           if (elevation != null && elevation.isFinite) 'ele': elevation,
           if (hr != null && hr > 0) 'hr': hr,
           if (power != null && power >= 0) 'w': power,
+          // 255 is the FIT "invalid" value for the byte.
+          if (cadence != null && cadence > 0 && cadence < 255)
+            'cad': cadence + (record.getFractionalCadence() ?? 0),
+          if (temperature != null && temperature > -60 && temperature < 70)
+            'tmp': temperature,
         });
       }
       final rawLat = record.getPositionLat(), rawLng = record.getPositionLong();
@@ -151,6 +158,16 @@ FitActivityData? parseFitActivity(Uint8List bytes) {
         .map((s) => s.getSubSport())
         .whereType<int>()
         .toSet();
+    // A watch records strides a minute on foot; Fjelia keeps steps, as a
+    // foot pod and Garmin Connect show them.
+    if (sports.isNotEmpty &&
+        sports.every(
+          (s) => s == Sport.running || s == Sport.walking || s == Sport.hiking,
+        )) {
+      for (final sample in samples) {
+        if (sample['cad'] case final c?) sample['cad'] = c * 2;
+      }
+    }
     return FitActivityData(
       sport: sports.length == 1
           ? switch (sports.single) {

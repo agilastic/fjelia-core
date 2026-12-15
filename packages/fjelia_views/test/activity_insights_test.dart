@@ -55,6 +55,40 @@ void main() {
     );
   });
 
+  test('effort by minute: the temperature gets a row, frost included', () {
+    final a = activity('running');
+    final cold = GarminActivity(
+      id: 'c',
+      name: 'C',
+      type: 'running',
+      startTime: start,
+      duration: a.duration,
+      samples: [
+        for (final (i, s) in a.samples.indexed)
+          ActivitySample(
+            distanceMeters: s.distanceMeters,
+            timestamp: s.timestamp,
+            heartRate: s.heartRate,
+            temperature: -2.0 + i ~/ 60,
+          ),
+      ],
+    );
+    final row = effortByMinute(cold, ActivityKind.running).last;
+    expect(row.series, ActivitySeries.temperature);
+    expect(row.minutes.first, -2);
+    expect(row.minutes.last, 7);
+    expect(
+      activitySeries(
+        ActivityKind.running,
+        cold.samples,
+        start,
+      ).containsKey(ActivitySeries.temperature),
+      isTrue,
+    );
+    expect(activityCsv(cold).split('\n')[1].split(',').last, '-2');
+    expect(activityGpx(cold), isNot(contains('atemp')), reason: 'no route');
+  });
+
   test('heart rate spread: time per 5-beat band, in its zone', () {
     final bins = heartRateSpread(
       activity('running'),

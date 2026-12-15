@@ -60,6 +60,7 @@ GarminActivity decodeActivityRecord(ActivityView r) {
             elevation: (s['ele'] as num?)?.toDouble(),
             power: (s['w'] as num?)?.toDouble(),
             cadence: (s['cad'] as num?)?.toDouble(),
+            temperature: (s['tmp'] as num?)?.toDouble(),
           );
         }).toList();
 
