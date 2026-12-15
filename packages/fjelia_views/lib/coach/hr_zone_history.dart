@@ -100,6 +100,61 @@ abstract final class ZoneMethod {
   static const settings = 'settings';
 }
 
+/// The ways the athlete, or a test of theirs, sets zones: a device's zones
+/// do not override them unless the device's own zones changed.
+const athleteZoneMethods = {
+  ZoneMethod.manual,
+  ZoneMethod.resolved,
+  ZoneMethod.lt1,
+  ZoneMethod.lt2,
+  ZoneMethod.lt2Bike,
+};
+
+/// Whether a device's zones [floors] for [sport] become the zones now.
+/// Over zones the athlete or a test set, only when the device's zones are
+/// new: different from what the device reported the time before ([seen];
+/// null when not known, which is no change). Otherwise always; the same
+/// zones again change nothing in the history.
+bool takeDeviceZones(
+  HrZoneBook book,
+  String sport,
+  List<int> floors, {
+  List<int>? seen,
+}) {
+  final latest = book.latest(sport);
+  if (latest == null || !athleteZoneMethods.contains(latest.method)) {
+    return true;
+  }
+  return seen != null && seen.join(',') != floors.join(',');
+}
+
+/// The highest heart rate a sport reaches, from the maximum of each of its
+/// recent activities: their 95th percentile, so one spike of a sensor does
+/// not count; null with fewer than three.
+int? observedMaxHr(Iterable<double> activityMaxes) {
+  final v = [
+    for (final m in activityMaxes)
+      if (m >= 100 && m <= 230) m,
+  ]..sort();
+  if (v.length < 3) return null;
+  return v[((v.length - 1) * .95).round()].round();
+}
+
+/// What Auto-adjust takes as the maximum heart rate of running and of
+/// cycling: each sport's own, from its activities' maxima
+/// ([observedMaxHr]); a ride without enough of its own sits about 3 % under
+/// running, running without any takes [estimate].
+({int? running, int? cycling}) autoAdjustMaxHr({
+  required Iterable<double> runMaxes,
+  required Iterable<double> rideMaxes,
+  int? estimate,
+}) {
+  final run = observedMaxHr(runMaxes);
+  final ride =
+      observedMaxHr(rideMaxes) ?? (run == null ? null : (run * .97).round());
+  return (running: run ?? estimate, cycling: ride);
+}
+
 /// The athlete's heart-rate zones over time, per sport: what was in force on
 /// any day. Read-only; [HrZoneHistory] writes it.
 class HrZoneBook {
@@ -362,8 +417,9 @@ class HrZoneHistory {
       final before = zoneFloorsOf(last.floorsJson);
       final moved =
           before == null ||
-          [for (var i = 0; i < 5; i++) (before[i] - zones[i]).abs()]
-              .any((d) => d >= 3);
+          [
+            for (var i = 0; i < 5; i++) (before[i] - zones[i]).abs(),
+          ].any((d) => d >= 3);
       final old = DateTime.now().difference(last.effectiveFrom).inDays >= 30;
       if (!moved || !old) return false;
     }

@@ -26,17 +26,19 @@ class YearProgress {
   }
 }
 
-/// The last [years] years of [metric] in [sport], the current year last.
-/// Distance in km, time in hours, elevation in m.
+/// The last [years] years of [metric] in [sport] up to [now], or every year
+/// from [from]'s on, the latest last. Distance in km, time in hours,
+/// elevation in m.
 Future<List<YearProgress>> loadYearProgress(
   AppDatabase db, {
   ProgressMetric metric = ProgressMetric.distance,
   SportFilter sport = SportFilter.all,
   int years = 5,
   DateTime? now,
+  DateTime? from,
 }) async {
   final today = now ?? DateTime.now();
-  final first = today.year - years + 1;
+  final first = from?.year ?? today.year - years + 1;
   final a = db.activityRecords;
   final rows =
       await (db.select(a)..where(

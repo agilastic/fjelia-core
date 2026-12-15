@@ -34,29 +34,36 @@ enum AnalysisRange {
   final int days;
 }
 
-/// The best average power per duration, this year and last.
+/// The best average power per duration in a span and in the one before:
+/// this year and last ([loadPowerCurve]), or Analysis' period and the as
+/// long one before it.
 class PowerCurve {
   const PowerCurve({
-    required this.thisYear,
-    required this.lastYear,
+    required this.current,
+    required this.previous,
     this.weightKg,
   });
 
   /// Watts by duration in seconds ([powerCurveDurations]).
-  final Map<int, double> thisYear;
-  final Map<int, double> lastYear;
+  final Map<int, double> current;
+  final Map<int, double> previous;
 
   /// The latest weight, for watts per kilogram.
   final double? weightKg;
 
-  bool get isEmpty => thisYear.isEmpty && lastYear.isEmpty;
+  bool get isEmpty => current.isEmpty && previous.isEmpty;
 
-  /// Critical power and W′ of this year's and last year's curve.
-  CriticalPower? get thisYearCp => fitCriticalPower(thisYear);
-  CriticalPower? get lastYearCp => fitCriticalPower(lastYear);
+  /// Critical power and W′ of each curve.
+  CriticalPower? get currentCp => fitCriticalPower(current);
+  CriticalPower? get previousCp => fitCriticalPower(previous);
 }
 
-/// Time in heart-rate zones 1–5 in one week.
+/// What the zone time of Analysis is added up by: the smallest of these
+/// that gives at most [AnalysisView.zonePeriodsMax] bars over the period.
+enum ZoneUnit { week, month, quarter, year }
+
+/// Time in heart-rate zones 1–5 in one week (or month, quarter, year: see
+/// [AnalysisView.zoneUnit]).
 class ZoneWeek {
   const ZoneWeek(this.start, this.seconds);
   final DateTime start;
@@ -109,6 +116,7 @@ class AnalysisView {
     required this.thresholds,
     this.activities = const [],
     this.loadWeeks = const [],
+    this.zoneUnit = ZoneUnit.week,
   });
 
   final AnalysisRange range;
@@ -130,14 +138,30 @@ class AnalysisView {
   final TrainingLoadSummary load;
   final PowerCurve powerCurve;
 
-  /// The last [zoneWeeksShown] weeks, oldest first.
+  /// The zone time from [from] to [to] by [zoneUnit], oldest first.
   final List<ZoneWeek> zoneWeeks;
+  final ZoneUnit zoneUnit;
 
   /// Totals, best efforts and longest activities, for running and riding.
   final Map<StatsSport, SportStats> records;
 
-  /// Oldest first.
+  /// Every threshold change, oldest first (the chart's FTP line needs the
+  /// one in force before the period too).
   final List<ThresholdPoint> thresholds;
+
+  /// The thresholds of the period: the one in force at its start and the
+  /// changes in it.
+  List<ThresholdPoint> get thresholdsInPeriod {
+    final before = [
+      for (final t in thresholds)
+        if (t.date.isBefore(from)) t,
+    ];
+    return [
+      ?before.lastOrNull,
+      for (final t in thresholds)
+        if (!t.date.isBefore(from) && !t.date.isAfter(to)) t,
+    ];
+  }
 
   /// The activities from [from] to [to], newest first: what each day's load
   /// in [form] is made of.
@@ -148,12 +172,14 @@ class AnalysisView {
   final List<LoadWeek> loadWeeks;
 
   static const forecastDays = 45;
-  static const zoneWeeksShown = 12;
+
+  /// Six months by week.
+  static const zonePeriodsMax = 27;
 
   bool get isEmpty =>
       !load.hasHistory && records.values.every((s) => s.allTime.count == 0);
 
-  /// Share of easy time over [zoneWeeks], 0–1; null without heart rate.
+  /// Share of easy time over the period, 0–1; null without heart rate.
   double? get easyShare {
     final total = zoneWeeks.fold(0.0, (s, w) => s + w.total);
     if (total == 0) return null;
@@ -161,7 +187,7 @@ class AnalysisView {
         total;
   }
 
-  /// Easy, moderate and hard over [zoneWeeks], and how polarised.
+  /// Easy, moderate and hard over the period, and how polarised.
   IntensityShares? get shares => intensityShares([
     for (var z = 0; z < 5; z++) zoneWeeks.fold(0.0, (s, w) => s + w.seconds[z]),
   ]);
@@ -222,6 +248,7 @@ Future<AnalysisView> loadAnalysis(
           days: AnalysisView.forecastDays,
         );
 
+  final zones = await _zonePeriods(db, first, last, mondayFirst);
   return AnalysisView(
     range: range,
     today: today,
@@ -242,9 +269,10 @@ Future<AnalysisView> loadAnalysis(
         if (!w.start.isAfter(last)) w,
     ],
     load: TrainingLoadSummary.of(history),
-    powerCurve: await _powerCurve(db, today),
-    zoneWeeks: await _zoneWeeks(db, today, mondayFirst),
-    records: await loadSportStats(db, today),
+    powerCurve: await _periodPowerCurve(db, first, last),
+    zoneUnit: zones.unit,
+    zoneWeeks: zones.periods,
+    records: await loadSportStats(db, today, from: first, to: last),
     activities: [
       for (final a in await readActivityItems(db, since: first))
         if (!dayOf(a.start).isAfter(last)) a,
@@ -332,51 +360,91 @@ Future<PowerCurve> loadPowerCurve(AppDatabase db, {DateTime? now}) =>
 
 Future<PowerCurve> _powerCurve(AppDatabase db, DateTime today) async {
   final rides = await rideCurvesSince(db, DateTime(today.year - 1));
-  final scale =
-      await (db.select(db.renphoRecords)
-            ..where((t) => t.weight.isNotNull())
-            ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)])
-            ..limit(1))
-          .getSingleOrNull();
   return PowerCurve(
-    weightKg: scale?.weight,
-    thisYear: bestOf([
+    weightKg: await _weight(db),
+    current: bestOf([
       for (final (_, start, c) in rides)
         if (start.year == today.year) c,
     ]),
-    lastYear: bestOf([
+    previous: bestOf([
       for (final (_, start, c) in rides)
         if (start.year != today.year) c,
     ]),
   );
 }
 
-Future<List<ZoneWeek>> _zoneWeeks(
+Future<double?> _weight(AppDatabase db) async =>
+    (await (db.select(db.renphoRecords)
+              ..where((t) => t.weight.isNotNull())
+              ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)])
+              ..limit(1))
+            .getSingleOrNull())
+        ?.weight;
+
+/// The best ride power per duration from [first] to [last] (whole days),
+/// against the as long span just before.
+Future<PowerCurve> _periodPowerCurve(
   AppDatabase db,
-  DateTime today,
+  DateTime first,
+  DateTime last,
+) async {
+  final days = last.difference(first).inDays + 1;
+  final before = DateTime(first.year, first.month, first.day - days);
+  final end = DateTime(last.year, last.month, last.day + 1);
+  final rides = await rideCurvesSince(db, before);
+  return PowerCurve(
+    weightKg: await _weight(db),
+    current: bestOf([
+      for (final (_, start, c) in rides)
+        if (!start.isBefore(first) && start.isBefore(end)) c,
+    ]),
+    previous: bestOf([
+      for (final (_, start, c) in rides)
+        if (start.isBefore(first)) c,
+    ]),
+  );
+}
+
+/// The zone time from [first] to [last] by the smallest [ZoneUnit] that
+/// gives at most [AnalysisView.zonePeriodsMax] periods; each workout with
+/// the zones of its day.
+Future<({ZoneUnit unit, List<ZoneWeek> periods})> _zonePeriods(
+  AppDatabase db,
+  DateTime first,
+  DateTime last,
   bool mondayFirst,
 ) async {
-  final thisWeek = weekStartOf(today, mondayFirst: mondayFirst);
-  final first = DateTime(
-    thisWeek.year,
-    thisWeek.month,
-    thisWeek.day - 7 * (AnalysisView.zoneWeeksShown - 1),
-  );
-  final weeks = {
-    for (var i = 0; i < AnalysisView.zoneWeeksShown; i++)
-      DateTime(first.year, first.month, first.day + 7 * i): List<double>.filled(
-        5,
-        0,
-      ),
+  DateTime startOf(DateTime d, ZoneUnit u) => switch (u) {
+    ZoneUnit.week => weekStartOf(d, mondayFirst: mondayFirst),
+    ZoneUnit.month => DateTime(d.year, d.month),
+    ZoneUnit.quarter => DateTime(d.year, (d.month - 1) ~/ 3 * 3 + 1),
+    ZoneUnit.year => DateTime(d.year),
   };
+  DateTime next(DateTime d, ZoneUnit u) => switch (u) {
+    ZoneUnit.week => DateTime(d.year, d.month, d.day + 7),
+    ZoneUnit.month => DateTime(d.year, d.month + 1),
+    ZoneUnit.quarter => DateTime(d.year, d.month + 3),
+    ZoneUnit.year => DateTime(d.year + 1),
+  };
+  List<DateTime> starts(ZoneUnit u) => [
+    for (var d = startOf(first, u); !d.isAfter(last); d = next(d, u)) d,
+  ];
+  final unit = ZoneUnit.values.firstWhere(
+    (u) => starts(u).length <= AnalysisView.zonePeriodsMax,
+    orElse: () => ZoneUnit.year,
+  );
+  final periods = {for (final s in starts(unit)) s: List<double>.filled(5, 0)};
   final z = db.hrZoneSummaries;
+  final end = DateTime(last.year, last.month, last.day + 1);
   for (final r
       in await (db.select(z)..where(
-            (t) => t.startDate.isBiggerOrEqualValue(first) & t.duplicate.not(),
+            (t) =>
+                t.startDate.isBiggerOrEqualValue(startOf(first, unit)) &
+                t.startDate.isSmallerThanValue(end) &
+                t.duplicate.not(),
           ))
           .get()) {
-    final week = weekStartOf(r.startDate.toLocal(), mondayFirst: mondayFirst);
-    final into = weeks[week];
+    final into = periods[startOf(r.startDate.toLocal(), unit)];
     if (into == null) continue;
     try {
       final secs = (jsonDecode(r.zoneSecondsJson) as List).cast<num>();
@@ -387,5 +455,8 @@ Future<List<ZoneWeek>> _zoneWeeks(
       // A summary that does not read is left out.
     }
   }
-  return [for (final e in weeks.entries) ZoneWeek(e.key, e.value)];
+  return (
+    unit: unit,
+    periods: [for (final e in periods.entries) ZoneWeek(e.key, e.value)],
+  );
 }

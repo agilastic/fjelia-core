@@ -37,7 +37,9 @@ void main() {
     final view = await loadAnalysis(db, now: now);
     expect(view.isEmpty, isTrue);
     expect(view.forecast, isEmpty);
-    expect(view.zoneWeeks, hasLength(AnalysisView.zoneWeeksShown));
+    // Six months by week: the 27 weeks they touch.
+    expect(view.zoneUnit, ZoneUnit.week);
+    expect(view.zoneWeeks, hasLength(27));
     expect(view.easyShare, isNull);
     expect(view.powerCurve.isEmpty, isTrue);
   });
@@ -106,13 +108,14 @@ void main() {
       (p) => p.date == DateTime(2026, 11, 27),
     );
     expect(planned.load, 300);
-    expect(view.powerCurve.thisYear[1200], 250);
-    expect(view.powerCurve.lastYear[1200], 280);
-    expect(view.powerCurve.thisYear.containsKey(3600), isFalse);
-    // The phone's card asks for the curve alone: the same numbers.
+    // The six weeks' ride; nothing in the six weeks before.
+    expect(view.powerCurve.current[1200], 250);
+    expect(view.powerCurve.previous, isEmpty);
+    expect(view.powerCurve.current.containsKey(3600), isFalse);
+    // The phone's card: this year against last.
     final curve = await loadPowerCurve(db, now: now);
-    expect(curve.thisYear, view.powerCurve.thisYear);
-    expect(curve.lastYear, view.powerCurve.lastYear);
+    expect(curve.current[1200], 250);
+    expect(curve.previous[1200], 280);
     expect(
       [
         for (final d in [5, 180, 1200, 7200]) curveDurationLabel(d),
@@ -167,5 +170,96 @@ void main() {
     expect(on.to, DateTime(2026, 11, 25));
     expect(on.forecast, hasLength(AnalysisView.forecastDays));
     expect(view.records[StatsSport.ride]!.allTime.count, 3);
+  });
+
+  test('every view follows the period chosen: zones, power, records, '
+      'thresholds, totals, years and the training calendar', () async {
+    await ride('in', DateTime(2025, 6, 1, 8), 280);
+    await ride('before', DateTime(2025, 2, 1, 8), 300);
+    await ride('after', DateTime(2026, 11, 20, 8), 250);
+    for (final (id, day) in [
+      ('in', DateTime(2025, 6, 1, 8)),
+      ('after', DateTime(2026, 11, 20, 8)),
+    ]) {
+      await db
+          .into(db.hrZoneSummaries)
+          .insert(
+            HrZoneSummariesCompanion.insert(
+              activityId: id,
+              definitionId: 1,
+              algorithmVersion: 1,
+              sport: 'cycling',
+              startDate: day,
+              elapsedSeconds: 1800,
+              coveredSeconds: 1800,
+              zoneSecondsJson: '[600,600,300,200,100]',
+              computedAt: now,
+            ),
+          );
+    }
+    for (final (day, ftp) in [
+      (DateTime(2025, 1, 1), 250),
+      (DateTime(2025, 5, 1), 260),
+      (DateTime(2025, 9, 1), 270),
+    ]) {
+      await db
+          .into(db.thresholdRecords)
+          .insert(
+            ThresholdRecordsCompanion.insert(
+              date: day,
+              activityId: 'in',
+              source: 'eftp',
+              ftpWatts: Value(ftp),
+            ),
+          );
+    }
+    final from = DateTime(2025, 4, 1), to = DateTime(2025, 7, 31);
+    final v = await loadAnalysis(db, from: from, to: to, now: now);
+
+    // Zones: the 18 weeks the four months touch.
+    expect(v.zoneUnit, ZoneUnit.week);
+    expect(v.zoneWeeks, hasLength(18));
+    expect(v.zoneWeeks.first.start, DateTime(2025, 3, 31));
+    // A year by week would be too many bars: by month.
+    final year = await loadAnalysis(
+      db,
+      from: DateTime(2025),
+      to: DateTime(2025, 12, 31),
+      now: now,
+    );
+    expect(year.zoneUnit, ZoneUnit.month);
+    expect(year.zoneWeeks, hasLength(12));
+    expect(v.zoneWeeks.fold(0.0, (s, w) => s + w.total), 1800);
+    // Power: the period's ride against the as long span before it.
+    expect(v.powerCurve.current[1200], 280);
+    expect(v.powerCurve.previous[1200], 300);
+    // Records: the period's own best and totals, besides all time.
+    final rides = v.records[StatsSport.ride]!;
+    expect(rides.period!.count, 1);
+    expect(rides.allTime.count, 3);
+    // Thresholds: the one in force at the start and the change in it.
+    expect([for (final t in v.thresholdsInPeriod) t.ftpWatts], [250, 260]);
+    // Load: its weeks only.
+    expect(v.loadWeeks.first.start, DateTime(2025, 3, 31));
+    expect(v.loadWeeks.last.start, DateTime(2025, 7, 28));
+
+    // Totals, years and calendar take the period too.
+    final months = await loadTotals(
+      db,
+      by: TotalsBy.month,
+      from: from,
+      now: to,
+    );
+    expect(
+      [for (final m in months) m.start],
+      [for (var m = 7; m >= 3; m--) DateTime(2025, m)],
+    );
+    expect(months.fold(0, (s, m) => s + m.activities), 1);
+    final years = await loadYearProgress(db, from: from, now: to);
+    expect([for (final y in years) y.year], [2025]);
+    final calendar = await loadTrainingCalendar(db, from: from, today: to);
+    expect(calendar.days.first.day, DateTime(2025, 3, 31));
+    expect(calendar.days.last.day, DateTime(2025, 8, 3));
+    expect(calendar.activeDays, 1);
   });
 }

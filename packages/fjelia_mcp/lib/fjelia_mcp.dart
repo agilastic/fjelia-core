@@ -374,11 +374,12 @@ class FjeliaMcp {
       description:
           'Fitness, fatigue and form today and their 45-day forecast with '
           'the plan, best power by duration this year and last, easy share '
-          'of the last 12 weeks, running and riding records, and the '
+          'of the last six months, running and riding records, and the '
           'threshold history.',
       input: const {'properties': {}},
       run: (_) async {
         final a = await loadAnalysis(db);
+        final power = await loadPowerCurve(db);
         final end = a.forecast.isEmpty ? null : a.forecast.last;
         return {
           'fitness': a.load.ctl.round(),
@@ -392,11 +393,11 @@ class FjeliaMcp {
             },
           'powerCurveWatts': {
             'thisYear': {
-              for (final e in a.powerCurve.thisYear.entries)
+              for (final e in power.current.entries)
                 '${e.key}s': e.value.round(),
             },
             'lastYear': {
-              for (final e in a.powerCurve.lastYear.entries)
+              for (final e in power.previous.entries)
                 '${e.key}s': e.value.round(),
             },
           },

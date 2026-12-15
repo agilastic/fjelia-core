@@ -84,28 +84,42 @@ TrainingCalendar trainingCalendarOf(
   );
 }
 
-/// The last [weeks] whole weeks up to [today] (Monday first), for the
-/// sports [filter] keeps.
+/// The last [weeks] whole weeks up to [today] (Monday first), or every
+/// week from [from]'s on, for the sports [filter] keeps.
 Future<TrainingCalendar> loadTrainingCalendar(
   AppDatabase db, {
   DateTime? today,
+  DateTime? from,
   int weeks = 53,
   SportFilter filter = SportFilter.all,
 }) async {
   final now = dayOf(today ?? DateTime.now());
   final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
-  final from = DateTime(
+  if (from != null) {
+    final f = dayOf(from);
+    final first = DateTime(f.year, f.month, f.day - (f.weekday - 1));
+    weeks =
+        (DateTime.utc(monday.year, monday.month, monday.day)
+                        .difference(
+                          DateTime.utc(first.year, first.month, first.day),
+                        )
+                        .inDays ~/
+                    7 +
+                1)
+            .clamp(1, 1000);
+  }
+  final first = DateTime(
     monday.year,
     monday.month,
     monday.day - 7 * (weeks - 1),
   );
-  final to = DateTime(monday.year, monday.month, monday.day + 6);
+  final last = DateTime(monday.year, monday.month, monday.day + 6);
   return trainingCalendarOf(
     [
       for (final a in await readActivityItems(db))
         if (filter.matches(a.kind)) a,
     ],
-    from: from,
-    to: to,
+    from: first,
+    to: last,
   );
 }

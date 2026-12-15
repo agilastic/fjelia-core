@@ -22,12 +22,12 @@ void main() {
     final curve = await loadPowerCurve(db, now: DateTime(2026, 12, 1));
     expect(curve.weightKg, 71.2);
     final made = PowerCurve(
-      thisYear: {
+      current: {
         for (final t in [180, 300, 600, 1200]) t: 280 + 20000 / t,
       },
-      lastYear: const {},
+      previous: const {},
     );
-    expect(made.thisYearCp!.cp, closeTo(280, .01));
-    expect(made.lastYearCp, isNull);
+    expect(made.currentCp!.cp, closeTo(280, .01));
+    expect(made.previousCp, isNull);
   });
 }

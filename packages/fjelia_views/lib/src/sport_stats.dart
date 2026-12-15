@@ -9,7 +9,7 @@ import 'package:fjelia_data/database.dart';
 enum StatsSport { run, ride }
 
 /// One best effort: the fastest stretch of [meters] inside any activity,
-/// all time and this year, each with its day.
+/// all time, this year and in the period asked for, each with its day.
 class BestEffort {
   const BestEffort(
     this.label,
@@ -18,11 +18,13 @@ class BestEffort {
     this.allTimeDate,
     this.year,
     this.yearDate,
+    this.period,
+    this.periodDate,
   });
   final String label;
   final double meters;
-  final double? allTime, year;
-  final DateTime? allTimeDate, yearDate;
+  final double? allTime, year, period;
+  final DateTime? allTimeDate, yearDate, periodDate;
 }
 
 /// Totals over a span: activities, distance, moving time, elevation.
@@ -43,6 +45,7 @@ class SportStats {
     required this.year,
     required this.allTime,
     required this.efforts,
+    this.period,
     this.longest,
     this.longestDate,
     this.mostElevation,
@@ -53,6 +56,9 @@ class SportStats {
   /// The last 28 days divided by four.
   final StatsTotals last4PerWeek;
   final StatsTotals year, allTime;
+
+  /// The period asked for (from and to of [loadSportStats]); null without.
+  final StatsTotals? period;
   final List<BestEffort> efforts;
 
   /// The longest single activity (metres) and the most climbing in one.
@@ -70,11 +76,22 @@ StatsSport? statsSportOf(String type) => switch (activityKind(type)) {
 /// not change, so each is read once per app run.
 final _effortCache = <String, Map<double, double>>{};
 
-/// Works out the numbers for both sports from the stored activities.
+/// Works out the numbers for both sports from the stored activities; with
+/// [from] and [to], also for that period (both days included).
 Future<Map<StatsSport, SportStats>> loadSportStats(
   AppDatabase db,
-  DateTime now,
-) async {
+  DateTime now, {
+  DateTime? from,
+  DateTime? to,
+}) async {
+  bool inPeriod(DateTime d) {
+    if (from == null) return false;
+    final l = d.toLocal();
+    final day = DateTime(l.year, l.month, l.day);
+    return !day.isBefore(DateTime(from.year, from.month, from.day)) &&
+        (to == null || !day.isAfter(DateTime(to.year, to.month, to.day)));
+  }
+
   final a = db.activityRecords;
   final rows =
       await (db.selectOnly(a)..addColumns([
@@ -148,7 +165,10 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
               .get();
       final batch = [
         for (final s in samples)
-          (s.read(a.activityId)!, s.readWithConverter<String?, String>(a.metricsJson) ?? ''),
+          (
+            s.read(a.activityId)!,
+            s.readWithConverter<String?, String>(a.metricsJson) ?? '',
+          ),
       ];
       final results = await _effortsApart(batch, targets);
       for (final (id, efforts) in results) {
@@ -161,8 +181,8 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
     final efforts = [
       for (final (label, meters) in distances)
         () {
-          double? all, year;
-          DateTime? allDate, yearDate;
+          double? all, year, period;
+          DateTime? allDate, yearDate, periodDate;
           for (final id in dates.keys) {
             final t = _effortCache[id]?[meters];
             if (t == null) continue;
@@ -175,6 +195,10 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
               year = t;
               yearDate = date;
             }
+            if (inPeriod(date) && (period == null || t < period)) {
+              period = t;
+              periodDate = date;
+            }
           }
           return BestEffort(
             label,
@@ -183,6 +207,8 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
             allTimeDate: allDate,
             year: year,
             yearDate: yearDate,
+            period: period,
+            periodDate: periodDate,
           );
         }(),
     ];
@@ -191,6 +217,7 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
       last4PerWeek: totals((d) => !d.isBefore(last4), 4),
       year: totals((d) => !d.isBefore(yearStart)),
       allTime: totals((_) => true),
+      period: from == null ? null : totals(inPeriod),
       efforts: efforts,
       longest: longest,
       longestDate: longestDate,

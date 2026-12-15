@@ -44,9 +44,10 @@ DateTime _before(DateTime start, TotalsBy by) => switch (by) {
   TotalsBy.year => DateTime(start.year - 1),
 };
 
-/// The last [count] weeks, months or years of [sport], newest first, each
-/// with its totals; periods without training are there with zeros, so a
-/// row compares with the one below it.
+/// The last [count] weeks, months or years of [sport] up to [now], or
+/// every one from [from] on and the one before it, newest first, each with its totals; periods
+/// without training are there with zeros, so a row compares with the one
+/// below it.
 Future<List<PeriodTotals>> loadTotals(
   AppDatabase db, {
   TotalsBy by = TotalsBy.week,
@@ -54,12 +55,18 @@ Future<List<PeriodTotals>> loadTotals(
   int count = 12,
   bool mondayFirst = true,
   DateTime? now,
+  DateTime? from,
 }) async {
   final today = now ?? DateTime.now();
   var start = _startOf(today, by, mondayFirst);
   final starts = <DateTime>[start];
-  for (var i = 1; i < count; i++) {
-    starts.add(start = _before(start, by));
+  // From [from] on, every period of it and the one before, to compare the
+  // first with; else the last [count].
+  final first = from == null ? null : _startOf(from, by, mondayFirst);
+  for (var i = 1; first == null ? i < count : true; i++) {
+    final before = _before(start, by);
+    starts.add(start = before);
+    if (first != null && before.isBefore(first)) break;
   }
   final totals = {for (final s in starts) s: PeriodTotals(start: s)};
   final rows = await (db.select(
