@@ -20,6 +20,7 @@ export 'package:fjelia_core/services/lactate_test.dart';
 export 'package:fjelia_core/services/strength/strength_plan_edits.dart';
 
 export 'src/activities.dart';
+export 'src/activity_export.dart';
 export 'src/activity_route.dart';
 export 'src/routes_map.dart';
 export 'src/analysis.dart';
