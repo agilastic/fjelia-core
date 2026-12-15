@@ -1090,6 +1090,8 @@ extension SyncStore on AppDatabase {
           removed += await customUpdate(
             'DELETE FROM "$table" WHERE ${t?.rowId ?? 'id'} IN ($marks)',
             variables: [for (final id in part) Variable(id)],
+            // Open views of the table see it.
+            updates: {...allTables.where((x) => x.actualTableName == table)},
             updateKind: UpdateKind.delete,
           );
         }
