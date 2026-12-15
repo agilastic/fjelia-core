@@ -87,6 +87,7 @@ class ThresholdPoint {
     this.lt1Bpm,
     this.lt2Bpm,
     this.lt2PaceSec,
+    this.vo2PaceSec,
     this.ftpWatts,
   });
   final DateTime date;
@@ -95,8 +96,29 @@ class ThresholdPoint {
   final int? lt2Bpm;
 
   /// Seconds per km.
-  final int? lt2PaceSec;
+  final int? lt2PaceSec, vo2PaceSec;
   final int? ftpWatts;
+
+  /// The same values as [o]: no change.
+  bool sameAs(ThresholdPoint o) =>
+      lt1Bpm == o.lt1Bpm &&
+      lt2Bpm == o.lt2Bpm &&
+      lt2PaceSec == o.lt2PaceSec &&
+      vo2PaceSec == o.vo2PaceSec &&
+      ftpWatts == o.ftpWatts;
+}
+
+/// [points] (oldest first) without those that change nothing: the same
+/// values as the one before from the same source.
+List<ThresholdPoint> changesOnly(List<ThresholdPoint> points) {
+  final last = <String, ThresholdPoint>{};
+  final out = <ThresholdPoint>[];
+  for (final p in points) {
+    if (last[p.source]?.sameAs(p) ?? false) continue;
+    last[p.source] = p;
+    out.add(p);
+  }
+  return out;
 }
 
 /// Everything the Analysis screen shows.
@@ -277,7 +299,7 @@ Future<AnalysisView> loadAnalysis(
       for (final a in await readActivityItems(db, since: first))
         if (!dayOf(a.start).isAfter(last)) a,
     ],
-    thresholds: [
+    thresholds: changesOnly([
       for (final r in await (db.select(
         db.thresholdRecords,
       )..orderBy([(t) => OrderingTerm(expression: t.date)])).get())
@@ -287,9 +309,10 @@ Future<AnalysisView> loadAnalysis(
           lt1Bpm: r.lt1Bpm,
           lt2Bpm: r.lt2Bpm,
           lt2PaceSec: r.lt2PaceSec,
+          vo2PaceSec: r.vo2PaceSec,
           ftpWatts: r.ftpWatts,
         ),
-    ],
+    ]),
   );
 }
 

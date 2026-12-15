@@ -28,11 +28,16 @@ import 'package:fjelia_core/services/hr_zone_model.dart';
 ///   half the shorter one) count once: the one with more heart-rate time.
 /// - A summary keeps its zone definition; a later change to the zones does
 ///   not rewrite it. A new [algorithmVersion] recomputes all.
+/// - Samples that arrive after the summary (details fetched later, a
+///   restore) drop a summary that covered less than half of the workout
+///   (fjelia_data's trigger), and the next [update] counts them.
 class HrZoneSummaryService {
   HrZoneSummaryService(this._db);
   final AppDatabase _db;
 
-  static const algorithmVersion = 1;
+  /// 2: once more for every workout, as summaries made before a workout's
+  /// samples arrived had counted no heart rate (Mar/Jun 2026).
+  static const algorithmVersion = 2;
   static const maxGapSeconds = 15.0;
   static const minBpm = 30.0, maxBpm = 240.0;
 

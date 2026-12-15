@@ -3417,14 +3417,18 @@ class AppDatabase extends _$AppDatabase {
     DateTime? date,
   }) async {
     final at = date ?? DateTime.now();
-    await into(thresholdRecords).insert(
-      ThresholdRecordsCompanion(
-        date: Value(at),
-        activityId: Value('ftp_${at.millisecondsSinceEpoch ~/ 1000}'),
-        source: Value(source),
-        ftpWatts: Value(ftpWatts),
-      ),
+    final id = 'ftp_${at.millisecondsSinceEpoch ~/ 1000}';
+    final entry = ThresholdRecordsCompanion(
+      date: Value(at),
+      activityId: Value(id),
+      source: Value(source),
+      ftpWatts: Value(ftpWatts),
     );
+    // The same ride taken again replaces its snapshot, never a second row.
+    final again = await (update(
+      thresholdRecords,
+    )..where((t) => t.activityId.equals(id))).write(entry);
+    if (again == 0) await into(thresholdRecords).insert(entry);
   }
 
   Future<int> deleteThresholdRecord(int id) =>
@@ -3542,6 +3546,17 @@ class AppDatabase extends _$AppDatabase {
         await customStatement('CREATE INDEX IF NOT EXISTS $index');
       }
       await ensureHrvIdentity();
+      // Samples that arrive after an activity's zone time was worked out
+      // (details fetched later, a restore): a summary that covered less
+      // than half of it goes, and is worked out again with them.
+      await customStatement(
+        'CREATE TRIGGER IF NOT EXISTS trg_activity_samples_rezone '
+        'AFTER UPDATE OF metrics_json ON activity_records '
+        'WHEN NEW.metrics_json IS NOT OLD.metrics_json '
+        'BEGIN DELETE FROM hr_zone_summaries '
+        'WHERE activity_id = NEW.activity_id '
+        'AND covered_seconds < 0.5 * elapsed_seconds; END',
+      );
       // A deleted activity cannot come back through any import path; the
       // syncs skip it before downloading, this is the last guard.
       await customStatement(

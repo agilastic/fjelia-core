@@ -262,4 +262,31 @@ void main() {
     expect(calendar.days.last.day, DateTime(2025, 8, 3));
     expect(calendar.activeDays, 1);
   });
+
+  test('a ride taken as FTP twice is one row; the history shows changes '
+      'only', () async {
+    final day = DateTime(2026, 12, 6, 9);
+    for (var i = 0; i < 3; i++) {
+      await db.insertFtpSnapshot(250, 'ftp_mmp20', date: day);
+    }
+    await db.insertFtpSnapshot(241, 'ftp_mmp20', date: DateTime(2026, 12, 2));
+    expect(await db.select(db.thresholdRecords).get(), hasLength(2));
+    final points = changesOnly([
+      for (final (d, w) in [(1, 241), (2, 250), (3, 250), (4, 241)])
+        ThresholdPoint(
+          date: DateTime(2026, 12, d),
+          source: 'ftp_mmp20',
+          ftpWatts: w,
+        ),
+      ThresholdPoint(
+        date: DateTime(2026, 12, 4),
+        source: 'max5',
+        vo2PaceSec: 230,
+      ),
+    ]);
+    expect(
+      [for (final p in points) p.ftpWatts ?? p.vo2PaceSec],
+      [241, 250, 241, 230],
+    );
+  });
 }
