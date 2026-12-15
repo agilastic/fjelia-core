@@ -9,3 +9,30 @@ const mapUserAgentPackage = 'de.ebeling-hoppe.fjelia';
 
 /// The credit the tiles require, shown on every map (after a ©).
 const mapCredit = 'OpenStreetMap contributors';
+
+/// The maps a route can be shown on.
+enum MapStyle {
+  /// OpenStreetMap's own map.
+  street,
+
+  /// OpenTopoMap: contour lines and hill shading, for trails and climbs.
+  topo,
+}
+
+/// The tiles of [style].
+String mapStyleUrl(MapStyle style) => switch (style) {
+  MapStyle.street => mapTileUrl,
+  MapStyle.topo => 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+};
+
+/// The credit [style]'s tiles require (after a ©).
+String mapStyleCredit(MapStyle style) => switch (style) {
+  MapStyle.street => mapCredit,
+  MapStyle.topo => 'OpenStreetMap contributors, SRTM · OpenTopoMap (CC-BY-SA)',
+};
+
+/// The closest zoom [style] has tiles for.
+int mapStyleMaxZoom(MapStyle style) => switch (style) {
+  MapStyle.street => 19,
+  MapStyle.topo => 17,
+};
