@@ -20,12 +20,11 @@ Object? decodeStoredJson(String? json, {String? what}) {
   }
 }
 
-/// Rebuilds the in-memory activity (route, samples, zones, planned steps)
-/// from its database row.
-GarminActivity decodeActivityRecord(ActivityView r) {
-  final id = r.activityId;
-  final routeJson = decodeStoredJson(r.gpxJson, what: 'route of $id');
-  final route = routeJson is! List
+/// An activity's stored route ([ActivityView.gpxJson]) as points; none when
+/// it has none or cannot be read ([what] names it in the log).
+List<LatLng> decodeStoredRoute(String? json, {required String what}) {
+  final routeJson = decodeStoredJson(json, what: what);
+  return routeJson is! List
       ? <LatLng>[]
       : routeJson
             .cast<Map<String, dynamic>>()
@@ -36,6 +35,13 @@ GarminActivity decodeActivityRecord(ActivityView r) {
               ),
             )
             .toList();
+}
+
+/// Rebuilds the in-memory activity (route, samples, zones, planned steps)
+/// from its database row.
+GarminActivity decodeActivityRecord(ActivityView r) {
+  final id = r.activityId;
+  final route = decodeStoredRoute(r.gpxJson, what: 'route of $id');
 
   final samplesJson = decodeStoredJson(r.metricsJson, what: 'samples of $id');
   var lastDistance = 0.0;

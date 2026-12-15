@@ -21,6 +21,7 @@ export 'package:fjelia_core/services/strength/strength_plan_edits.dart';
 
 export 'src/activities.dart';
 export 'src/activity_route.dart';
+export 'src/routes_map.dart';
 export 'src/analysis.dart';
 export 'src/athlete_report.dart';
 export 'src/athlete_snapshot.dart';

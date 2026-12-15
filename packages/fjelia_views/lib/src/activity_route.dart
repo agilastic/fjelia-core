@@ -1,9 +1,8 @@
 // The route of an activity with its values on it: where on the way the
 // heart rate, pace or power were what they were. Pure computation.
-import 'dart:math' as math;
-
 import 'package:fjelia_core/models/garmin_data.dart';
 import 'package:fjelia_core/services/activity_kind.dart';
+import 'package:fjelia_core/utils/geo.dart' show greatCircleMeters;
 
 import 'activities.dart';
 
@@ -45,7 +44,15 @@ List<RouteTracePoint> activityRouteTrace(
   }
   final along = <double>[0];
   for (var i = 1; i < route.length; i++) {
-    along.add(along.last + _metres(route[i - 1], route[i]));
+    along.add(
+      along.last +
+          greatCircleMeters(
+            route[i - 1].lat,
+            route[i - 1].lng,
+            route[i].lat,
+            route[i].lng,
+          ),
+    );
   }
   final length = along.last;
   final origin = samples
@@ -109,16 +116,4 @@ int? traceIndexAt(List<RouteTracePoint> trace, double seconds) {
     }
   }
   return best;
-}
-
-double _metres(LatLng a, LatLng b) {
-  const r = 6371000.0;
-  double rad(double d) => d * math.pi / 180;
-  final dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
-  final h =
-      math.pow(math.sin(dLat / 2), 2) +
-      math.cos(rad(a.lat)) *
-          math.cos(rad(b.lat)) *
-          math.pow(math.sin(dLng / 2), 2);
-  return 2 * r * math.asin(math.min(1, math.sqrt(h)));
 }
