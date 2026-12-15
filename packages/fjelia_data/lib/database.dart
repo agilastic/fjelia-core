@@ -2940,23 +2940,6 @@ class AppDatabase extends _$AppDatabase {
         .then(_validBpRows);
   }
 
-  /// [getBpForDate], again whenever readings are stored or removed, from
-  /// whichever device: a cuff or bracelet synced over Bluetooth shows at
-  /// once.
-  Stream<List<BpMeasurement>> watchBpForDate(DateTime date) {
-    final start = _dayStart(date);
-    final end = start.add(const Duration(days: 1));
-    return (select(bpMeasurements)
-          ..where(
-            (t) =>
-                (t.measuredAt.isBiggerOrEqualValue(start) &
-                t.measuredAt.isSmallerThanValue(end)),
-          )
-          ..orderBy([(t) => OrderingTerm(expression: t.measuredAt)]))
-        .watch()
-        .map(_validBpRows);
-  }
-
   /// Local-calendar range, inclusive start and exclusive end.
   Future<List<BpMeasurement>> getBpInRange(DateTime start, DateTime end) async {
     return (select(bpMeasurements)
