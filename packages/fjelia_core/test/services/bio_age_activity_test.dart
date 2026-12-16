@@ -1,3 +1,4 @@
+import 'package:fjelia_core/models/garmin_data.dart';
 import 'package:fjelia_core/services/bio_age_activity.dart';
 import 'package:fjelia_core/services/bio_age_service.dart';
 import 'package:test/test.dart';
@@ -215,5 +216,56 @@ void main() {
     expect(withSteps.fitnessAge, baseline.fitnessAge);
     expect(withSteps.contributions['vo2max'], baseline.contributions['vo2max']);
     expect(withSteps.contributions, contains('activity'));
+  });
+
+  // 16 Dec 2026: a week of running, riding and hiking (359 minutes) counted
+  // as 112, from the watch's moderate minutes alone.
+  group('a week of training counts', () {
+    final today = DateTime(2026, 12, 16);
+    DateTime day(int d) => DateTime(2026, 12, d);
+
+    test('Garmin counts vigorous minutes twice', () {
+      final w = WellnessData.fromGarminJson({
+        'calendarDate': '2026-12-11',
+        'moderateIntensityMinutes': 4,
+        'vigorousIntensityMinutes': 60,
+      });
+      expect(w.intensityMinutes, 124);
+      expect(
+        WellnessData.fromGarminJson({'calendarDate': '2026-12-11'})
+            .intensityMinutes,
+        isNull,
+      );
+    });
+
+    test('endurance activities count, strength and yoga do not', () {
+      expect(bioAgeWorkoutMinutes('running', 54 * 60), 54);
+      expect(bioAgeWorkoutMinutes('indoor_cycling', 67 * 60), 67);
+      expect(bioAgeWorkoutMinutes('treadmill_running', 31 * 60), 31);
+      expect(bioAgeWorkoutMinutes('hiking', 42 * 60), 42);
+      expect(bioAgeWorkoutMinutes('strength_training', 49 * 60), isNull);
+      expect(bioAgeWorkoutMinutes('yoga', 30 * 60), isNull);
+      expect(bioAgeWorkoutMinutes('running', 0), isNull);
+    });
+
+    test('per day the larger of the watch and the activities, never both', () {
+      final a = BioAgeActivity.fromDays([
+        // 11 Dec: watch 4, a run and a ride 102: 102.
+        BioAgeActivityDay(date: day(11), reportedMinutes: 4, steps: 17984),
+        BioAgeActivityDay(date: day(11), workoutMinutes: 54),
+        BioAgeActivityDay(date: day(11), workoutMinutes: 48),
+        // 12 Dec: watch 0, a ride on the trainer 67: 67.
+        BioAgeActivityDay(date: day(12), reportedMinutes: 0),
+        BioAgeActivityDay(date: day(12), workoutMinutes: 67),
+        // 15 Dec: watch 120 for a 64-minute day: 120.
+        BioAgeActivityDay(date: day(15), reportedMinutes: 120),
+        BioAgeActivityDay(date: day(15), workoutMinutes: 64),
+        // 14 Dec: an activity alone makes the day known.
+        BioAgeActivityDay(date: day(14), workoutMinutes: 30),
+      ], today: today);
+      expect(a.reportedMinutes, 102 + 67 + 120 + 30);
+      expect(a.reportedDays, 4);
+      expect(a.stepEstimatedDays, 0, reason: '11 Dec has minutes');
+    });
   });
 }

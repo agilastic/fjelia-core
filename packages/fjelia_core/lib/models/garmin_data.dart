@@ -1,6 +1,13 @@
 import 'dart:convert';
 
 double? _toDouble(Object? v) => (v as num?)?.toDouble();
+
+/// Garmin's intensity minutes: moderate plus vigorous twice; null when it
+/// reported neither.
+double? _intensityMinutes(double? moderate, double? vigorous) =>
+    moderate == null && vigorous == null
+    ? null
+    : (moderate ?? 0) + 2 * (vigorous ?? 0);
 int? _toInt(Object? v) => (v as num?)?.toInt();
 
 class LatLng {
@@ -429,7 +436,12 @@ class WellnessData {
       bodyBatteryHighest: _toDouble(json['bodyBatteryHighestValue']),
       bodyBatteryLowest: _toDouble(json['bodyBatteryLowestValue']),
       floorsAscended: _toInt(json['floorsAscended']),
-      intensityMinutes: _toDouble(json['moderateIntensityMinutes']),
+      // As Garmin counts them: vigorous minutes twice (WHO). Moderate ones
+      // alone left out running and riding, nearly all vigorous.
+      intensityMinutes: _intensityMinutes(
+        _toDouble(json['moderateIntensityMinutes']),
+        _toDouble(json['vigorousIntensityMinutes']),
+      ),
       restingHeartRate: _toInt(json['restingHeartRate']),
       respirationRate: _toDouble(json['avgWakingRespirationValue']),
       fitnessAge: _toDouble(json['fitnessAge']),
