@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
+import 'package:fjelia_core/services/hilo/offline_bp.dart' show BpValue;
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_views/fjelia_views.dart';
 import 'package:test/test.dart';
@@ -66,6 +67,24 @@ void main() {
     expect(s.covariates[BpCovariate.hrv], -7);
     expect(s.covariates[BpCovariate.nightStress], 10);
     expect(s.covariates[BpCovariate.loadBefore], 0);
+  });
+
+  test('estimates given are held against the cuff instead of the stored '
+      'ones', () async {
+    final cuffAt = day.add(const Duration(hours: 9));
+    await bp(cuffAt, 130, 80, 'CUFF');
+    await bp(cuffAt.subtract(const Duration(minutes: 5)), 140, 90, 'OFFLINE');
+    final samples = await loadBpErrorSamples(
+      db,
+      now: day.add(const Duration(hours: 23)),
+      estimates: [
+        (
+          at: cuffAt.subtract(const Duration(minutes: 5)),
+          value: const BpValue(126, 77),
+        ),
+      ],
+    );
+    expect(samples.single.error.systolic, 4);
   });
 
   test('a day with nothing recorded has no deviation', () async {

@@ -98,10 +98,14 @@ Future<Map<DateTime, Map<String, double>>> loadBpDayCovariates(
 /// Each cuff reading of the last [days] days (the stored ones, and
 /// [extraCuffs]: those only the bracelet's research archive keeps) against
 /// the bracelet's nearest estimate within [bpPairWithin], with its day's
-/// circumstances.
+/// circumstances. [estimates], when given, are the estimates held against
+/// the cuff instead of the stored ones: the phone passes its estimates as
+/// worked out, before any correction, so a correction never learns from
+/// itself.
 Future<List<BpErrorSample>> loadBpErrorSamples(
   AppDatabase db, {
   List<({DateTime at, int systolic, int diastolic})> extraCuffs = const [],
+  List<({DateTime at, BpValue value})>? estimates,
   DateTime? now,
   int days = 400,
 }) async {
@@ -131,18 +135,24 @@ Future<List<BpErrorSample>> loadBpErrorSamples(
       value: BpValue(c.systolic.toDouble(), c.diastolic.toDouble()),
     ));
   }
-  final estimates = [
-    for (final r in rows)
-      if (bpEstimateTypes.contains(r.measurementType)) r,
-  ];
-  if (cuffs.isEmpty || estimates.isEmpty) return const [];
+  final held =
+      estimates ??
+      [
+        for (final r in rows)
+          if (bpEstimateTypes.contains(r.measurementType))
+            (
+              at: r.measuredAt,
+              value: BpValue(r.systolic.toDouble(), r.diastolic.toDouble()),
+            ),
+      ];
+  if (cuffs.isEmpty || held.isEmpty) return const [];
   final covariates = await loadBpDayCovariates(db, from: since, to: until);
   final samples = <BpErrorSample>[];
   for (final c in cuffs) {
-    BpMeasurement? best;
+    ({DateTime at, BpValue value})? best;
     Duration? gap;
-    for (final e in estimates) {
-      final d = e.measuredAt.difference(c.at).abs();
+    for (final e in held) {
+      final d = e.at.difference(c.at).abs();
       if (d <= bpEchoWithin || d > bpPairWithin) continue;
       if (gap == null || d < gap) {
         gap = d;
@@ -154,8 +164,8 @@ Future<List<BpErrorSample>> loadBpErrorSamples(
       BpErrorSample(
         at: c.at,
         error: BpValue(
-          c.value.systolic - best.systolic,
-          c.value.diastolic - best.diastolic,
+          c.value.systolic - best.value.systolic,
+          c.value.diastolic - best.value.diastolic,
         ),
         covariates: covariates[_day(c.at)] ?? const {},
       ),
