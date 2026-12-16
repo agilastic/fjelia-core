@@ -6,6 +6,8 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'course/course.dart' show CourseCheckpoint;
+
 /// The library's address.
 final raceLibraryBase = Uri.parse('https://races.fjelia.com');
 
@@ -14,14 +16,42 @@ final raceLibraryBase = Uri.parse('https://races.fjelia.com');
 typedef RaceLibraryFetch =
     Future<({int status, List<int> body})> Function(Uri url);
 
+/// Posts the JSON [body] to [url] and gives the answer's status and body.
+typedef RaceLibraryPost =
+    Future<({int status, List<int> body})> Function(Uri url, String body);
+
+/// How a course shared with the library came out.
+enum CourseShare {
+  /// Every check passed: online now.
+  published,
+
+  /// Waits for a person to look at it.
+  queued,
+
+  /// The library has no such race (any more).
+  unknownRace,
+
+  /// The file is not a course the library takes.
+  refused,
+
+  /// Too many in an hour from here; later.
+  tooMany,
+
+  /// Not reached, or an answer not understood.
+  failed,
+}
+
 /// Typeahead for race names, an edition's distances, and a distance's
 /// course GPX. Only the typed text goes out; nothing about the user. Any
 /// failure gives nothing, so entering a race or a GPX file by hand always
 /// works.
 class RaceLibrary {
-  RaceLibrary(this._fetch, {Uri? base}) : _base = base ?? raceLibraryBase;
+  RaceLibrary(this._fetch, {Uri? base, RaceLibraryPost? post})
+    : _base = base ?? raceLibraryBase,
+      _post = post; // ignore: prefer_initializing_formals
 
   final RaceLibraryFetch _fetch;
+  final RaceLibraryPost? _post;
   final Uri _base;
   static const _timeout = Duration(seconds: 8);
 
@@ -49,6 +79,71 @@ class RaceLibrary {
     if (path == null) return null;
     final body = await _get(_base.resolve(path), const Duration(seconds: 30));
     return body == null ? null : utf8.decode(body, allowMalformed: true);
+  }
+
+  /// Shares [gpx] as the course of the library's race [raceId], with its
+  /// [checkpoints] (cut-offs as time after [startAt], only when it is
+  /// known). Published under CC BY 4.0, at once when every check passes,
+  /// else after a person looked at it. Only the file and the checkpoints go
+  /// out: no name, address or anything else about the user. Asked first:
+  /// the apps share only when the user agreed.
+  Future<CourseShare> shareCourse(
+    String raceId,
+    String gpx, {
+    List<CourseCheckpoint> checkpoints = const [],
+    DateTime? startAt,
+  }) async {
+    final post = _post;
+    if (post == null) return CourseShare.failed;
+    String? after(DateTime? cutoff) {
+      if (cutoff == null || startAt == null || cutoff.isBefore(startAt)) {
+        return null;
+      }
+      final minutes = cutoff.difference(startAt).inMinutes;
+      return '${minutes ~/ 60}:${(minutes % 60).toString().padLeft(2, '0')}';
+    }
+
+    final body = jsonEncode({
+      'gpx': gpx,
+      'checkpoints': [
+        for (final c in checkpoints.take(200))
+          {
+            'name': c.name.length > 120 ? c.name.substring(0, 120) : c.name,
+            'km': c.km,
+            'cutoff_after': ?after(c.cutoff),
+            'aid': c.aid,
+          },
+      ],
+      'submitter_role': 'athlete',
+      'licence_accepted': true,
+    });
+    try {
+      final r = await post(
+        _base.replace(path: '/v1/races/${Uri.encodeComponent(raceId)}/course'),
+        body,
+      ).timeout(const Duration(seconds: 30));
+      return switch (r.status) {
+        202 =>
+          _statusOf(r.body) == 'published'
+              ? CourseShare.published
+              : CourseShare.queued,
+        404 => CourseShare.unknownRace,
+        422 => CourseShare.refused,
+        429 => CourseShare.tooMany,
+        _ => CourseShare.failed,
+      };
+    } on Object {
+      return CourseShare.failed;
+    }
+  }
+
+  static String? _statusOf(List<int> body) {
+    try {
+      final json = jsonDecode(utf8.decode(body));
+      return json is Map ? json['status'] as String? : null;
+    } on Object {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>?> _json(

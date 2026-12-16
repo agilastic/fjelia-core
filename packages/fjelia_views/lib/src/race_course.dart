@@ -277,6 +277,16 @@ class RaceCourseEdits {
     return course;
   }
 
+  /// Notes that [goalId]'s course is the race [libraryRaceId] of the race
+  /// library (found there, or shared with it), keeping the course as it is.
+  Future<void> setLibraryRace(String goalId, String libraryRaceId) =>
+      (db.update(db.raceCourses)..where((c) => c.goalId.equals(goalId))).write(
+        RaceCoursesCompanion(
+          libraryRaceId: Value(libraryRaceId),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
   Future<void> setCheckpoints(
     String goalId,
     List<CourseCheckpoint> checkpoints,

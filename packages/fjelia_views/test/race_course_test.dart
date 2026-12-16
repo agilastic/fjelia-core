@@ -181,6 +181,19 @@ void main() {
     expect(r.legs.first.arrival, closeTo(2700, 15));
   });
 
+  test('a course shared with or found in the library keeps its file and '
+      'notes the library race', () async {
+    final edits = RaceCourseEdits(db);
+    await edits.setFromGpx('g1', gpx());
+    final before = await db.select(db.raceCourses).getSingle();
+    expect(before.libraryRaceId, isNull);
+    await edits.setLibraryRace('g1', 'race-42');
+    final after = await db.select(db.raceCourses).getSingle();
+    expect(after.libraryRaceId, 'race-42');
+    expect(after.courseJson, before.courseJson);
+    expect(after.source, before.source);
+  });
+
   test('the crew card: when the runner is due and what to hand over', () async {
     await RaceCourseEdits(db)
         .setFromGpx('g1', gpx(), startAt: DateTime(2027, 3, 1, 8));
