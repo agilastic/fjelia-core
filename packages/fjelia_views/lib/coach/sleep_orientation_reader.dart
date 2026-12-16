@@ -66,9 +66,14 @@ Future<SleepOrientation> loadSleepOrientation(
                 ),
           ))
           .get();
+  // Indexed once by table and day: looked up for every night, a scan of
+  // all origins took half a second on the phone's UI isolate.
+  final originsByDay = <(String, DateTime), Map<String, SummaryMetricOrigin>>{};
+  for (final o in origins) {
+    (originsByDay[(o.summaryTable, key(o.date))] ??= {})[o.metric] = o;
+  }
   Map<String, SummaryMetricOrigin> originsFor(String table, DateTime date) => {
-    for (final o in origins)
-      if (o.summaryTable == table && key(o.date) == key(date)) o.metric: o,
+    ...?originsByDay[(table, key(date))],
   };
   final nights = <SleepModelNight>[];
   String? origin(
