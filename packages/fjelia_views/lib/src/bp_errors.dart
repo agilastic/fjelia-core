@@ -71,9 +71,8 @@ Future<Map<DateTime, Map<String, double>>> loadBpDayCovariates(
       dayStress[DateTime(d.year, d.month, d.day + 1)] = v;
     }
   }
-  for (final a in await (db.select(
-    db.activityRecords,
-  )..where((t) => t.startDate.isBiggerOrEqualValue(since))).get()) {
+  // The load alone: no samples or routes unpacked on the UI's isolate.
+  for (final a in await db.activitiesWithoutSeries(from: since)) {
     final d = _day(a.startDate);
     load[d] = (load[d] ?? 0) + (a.trainingLoad ?? 0);
   }

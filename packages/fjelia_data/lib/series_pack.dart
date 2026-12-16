@@ -66,6 +66,10 @@ String packSeries(String json) {
 /// activities are read many times over (16 Dec 2026: 12 of 13 s of the
 /// UI's work during a sync went to unpacking).
 final _cache = <String, String>{};
+
+/// Developer builds: told how long each unpacking (not from the cache)
+/// took, to find the readers that unpack on the UI's isolate.
+void Function(Duration took)? onSeriesUnpacked;
 var _cached = 0;
 const _cacheBudget = 24 * 1000 * 1000;
 
@@ -78,7 +82,9 @@ String unpackSeries(String stored) {
     _cache[stored] = hit; // the most recent again
     return hit;
   }
+  final watch = onSeriesUnpacked == null ? null : (Stopwatch()..start());
   final json = _unpack(stored);
+  if (watch != null) onSeriesUnpacked?.call(watch.elapsed);
   if (json.length <= _cacheBudget ~/ 4) {
     _cache[stored] = json;
     _cached += json.length;

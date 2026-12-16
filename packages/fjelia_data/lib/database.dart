@@ -2210,9 +2210,9 @@ class AppDatabase extends _$AppDatabase {
   /// [isSameWorkout]. The Health Connect copy is dropped, then a copy
   /// imported from a file.
   Future<int> deduplicateActivities() async {
-    final all = await (select(
-      activityRecords,
-    )..orderBy([(t) => OrderingTerm(expression: t.startDate)])).get();
+    // By start, without samples or routes: after every sync, whole rows
+    // unpacked every activity's series (2.2 s on the phone's UI isolate).
+    final all = await activitiesWithoutSeries();
     // Copies are compared by what their providers recorded: a sport the
     // athlete changed on one copy does not make the other a new workout.
     final providerType = {
@@ -2807,17 +2807,15 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
-  Future<List<ActivityRecord>> getRunningActivitiesForPrediction() {
-    return (select(activityRecords)
-          ..where(
-            (t) =>
-                t.type.like('%run%') &
-                t.distanceMeters.isBiggerThanValue(1000.0) &
-                t.durationSeconds.isBiggerThanValue(0),
-          )
-          ..orderBy([(t) => OrderingTerm.desc(t.startDate)]))
-        .get();
-  }
+  /// Runs over 1 km, newest first, without samples or routes (null): the
+  /// prediction reads their summary alone.
+  Future<List<ActivityRecord>> getRunningActivitiesForPrediction() async => [
+    for (final a in (await activitiesWithoutSeries()).reversed)
+      if (a.type.toLowerCase().contains('run') &&
+          (a.distanceMeters ?? 0) > 1000.0 &&
+          a.durationSeconds > 0)
+        a,
+  ];
 
   /// Deletes the activity and the strength results it owns; a plan it was
   /// compared with stays.

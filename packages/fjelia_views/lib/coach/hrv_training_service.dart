@@ -97,9 +97,8 @@ class HrvTrainingService {
   /// Creates or updates an episode for every exercise activity since [from],
   /// follows aliases, and retires episodes whose activity is gone.
   Future<void> _syncEpisodes(DateTime from) async {
-    final activities = await (db.select(
-      db.activityRecords,
-    )..where((t) => t.startDate.isBiggerOrEqualValue(from))).get();
+    // The summary alone: no samples or routes unpacked on the UI's isolate.
+    final activities = await db.activitiesWithoutSeries(from: from);
     final aliases = await db.select(db.hrvEpisodeAliases).get();
     final aliasOf = {
       for (final a in aliases) '${a.source}|${a.sourceActivityId}': a,
