@@ -2693,6 +2693,38 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  /// Activities starting from [from] (inclusive) to [before] (exclusive),
+  /// without their route and samples (null): for readers of the summary
+  /// alone. A whole row unpacks both ([PackedSeries]) on the reading
+  /// isolate, which blocked the UI for seconds at a time (16 Dec 2026).
+  Future<List<ActivityRecord>> activitiesWithoutSeries({
+    DateTime? from,
+    DateTime? before,
+  }) async {
+    final t = activityRecords;
+    final columns = [
+      for (final c in t.$columns)
+        c == t.gpxJson || c == t.metricsJson
+            ? 'NULL AS "${c.$name}"'
+            : '"${c.$name}"',
+    ].join(', ');
+    final where = [
+      if (from != null) '"${t.startDate.$name}" >= ?',
+      if (before != null) '"${t.startDate.$name}" < ?',
+    ];
+    final rows = await customSelect(
+      'SELECT $columns FROM "${t.actualTableName}"'
+      '${where.isEmpty ? '' : ' WHERE ${where.join(' AND ')}'}'
+      ' ORDER BY "${t.startDate.$name}"',
+      variables: [
+        if (from != null) Variable.withDateTime(from),
+        if (before != null) Variable.withDateTime(before),
+      ],
+      readsFrom: {t},
+    ).get();
+    return [for (final r in rows) t.map(r.data)];
+  }
+
   Future<List<ActivityRecord>> getActivitiesPaginated(int page) {
     return (select(activityRecords)
           ..orderBy([(t) => OrderingTerm.desc(t.startDate)])

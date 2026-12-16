@@ -60,10 +60,37 @@ String packSeries(String json) {
   return '$_byField${zip(jsonEncode({'n': value.length, 'k': keys, 'c': columns, 'z': nulls}))}';
 }
 
+/// The latest unpacked series by their stored text, at most
+/// [_cacheBudget] characters of unpacked JSON: every read of an activity
+/// row unpacks it again (the database's converter), and the same recent
+/// activities are read many times over (16 Dec 2026: 12 of 13 s of the
+/// UI's work during a sync went to unpacking).
+final _cache = <String, String>{};
+var _cached = 0;
+const _cacheBudget = 24 * 1000 * 1000;
+
 /// [stored] as the JSON it was packed from; JSON stored before packing as
 /// it is.
 String unpackSeries(String stored) {
   if (!isPackedSeries(stored)) return stored;
+  final hit = _cache.remove(stored);
+  if (hit != null) {
+    _cache[stored] = hit; // the most recent again
+    return hit;
+  }
+  final json = _unpack(stored);
+  if (json.length <= _cacheBudget ~/ 4) {
+    _cache[stored] = json;
+    _cached += json.length;
+    while (_cached > _cacheBudget) {
+      final oldest = _cache.keys.first;
+      _cached -= _cache.remove(oldest)!.length;
+    }
+  }
+  return json;
+}
+
+String _unpack(String stored) {
   final text = utf8.decode(gzip.decode(base64.decode(stored.substring(4))));
   if (stored.startsWith(_plain)) return text;
   final m = jsonDecode(text) as Map<String, dynamic>;

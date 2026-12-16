@@ -203,8 +203,14 @@ class HrvTrainingService {
     // simply not reachable does not delete rows, so this only follows real
     // removals in our own store.
     final live = {for (final a in activities) a.activityId};
+    // The ids alone: whole rows unpacked every activity's samples and route
+    // (all of them, about 200 MB of JSON) on the UI's isolate.
+    final ids = db.activityRecords.activityId;
     final all = {
-      for (final a in await db.select(db.activityRecords).get()) a.activityId,
+      for (final r in await (db.selectOnly(db.activityRecords)
+            ..addColumns([ids]))
+          .get())
+        r.read(ids)!,
     };
     for (final e in episodes.values) {
       if (e.state == 'deleted' || seen.contains(e.episodeId)) continue;

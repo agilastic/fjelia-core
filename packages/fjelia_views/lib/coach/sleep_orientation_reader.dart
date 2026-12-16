@@ -29,13 +29,11 @@ Future<SleepOrientation> loadSleepOrientation(
                 t.date.isSmallerThanValue(day),
           ))
           .get();
-  final activities =
-      await (db.select(db.activityRecords)..where(
-            (t) =>
-                t.startDate.isBiggerOrEqualValue(since) &
-                t.startDate.isSmallerThanValue(cutoff),
-          ))
-          .get();
+  // Type, start and length alone: no samples or routes unpacked.
+  final activities = await db.activitiesWithoutSeries(
+    from: since,
+    before: cutoff,
+  );
   DateTime key(DateTime d) => DateTime(d.year, d.month, d.day);
   final physiology = {for (final p in hrv) key(p.date): p};
   final daily = {for (final w in wellness) key(w.date): w};

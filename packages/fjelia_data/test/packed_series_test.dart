@@ -121,4 +121,55 @@ void main() {
       [(before, SyncOp.upsert)],
     );
   });
+
+  test('activities without series: the summary, no route or samples, by start',
+      () async {
+    // 16 Dec 2026: whole rows unpacked every activity's series on the UI's
+    // isolate; readers of the summary take these instead.
+    final db = await open();
+    for (final (id, day) in [('a', 1), ('b', 5), ('c', 9)]) {
+      await db.into(db.activityRecords).insert(
+            ActivityRecordsCompanion.insert(
+              activityId: id,
+              name: 'Run $id',
+              type: 'running',
+              startDate: DateTime(2026, 12, day, 7),
+              durationSeconds: 1800,
+              metricsJson: Value(samples),
+              gpxJson: const Value('[[52.1,9.7]]'),
+            ),
+          );
+    }
+    final rows = await db.activitiesWithoutSeries(
+      from: DateTime(2026, 12, 2),
+      before: DateTime(2026, 12, 9),
+    );
+    expect(rows.map((r) => r.activityId), ['b']);
+    expect(rows.single.durationSeconds, 1800);
+    expect(rows.single.startDate, DateTime(2026, 12, 5, 7));
+    expect(rows.single.metricsJson, isNull);
+    expect(rows.single.gpxJson, isNull);
+    expect(
+      (await db.activitiesWithoutSeries()).map((r) => r.activityId),
+      ['a', 'b', 'c'],
+    );
+  });
+
+  test('a series read again comes from the cache, the same JSON', () async {
+    final db = await open();
+    await db.into(db.activityRecords).insert(
+          ActivityRecordsCompanion.insert(
+            activityId: 'ride',
+            name: 'Ride',
+            type: 'cycling',
+            startDate: DateTime(2026, 12, 1, 9),
+            durationSeconds: 600,
+            metricsJson: Value(samples),
+          ),
+        );
+    final first = (await db.select(db.activityRecords).getSingle()).metricsJson;
+    final again = (await db.select(db.activityRecords).getSingle()).metricsJson;
+    expect(jsonDecode(again!), jsonDecode(samples));
+    expect(identical(first, again), isTrue, reason: 'not unpacked twice');
+  });
 }
