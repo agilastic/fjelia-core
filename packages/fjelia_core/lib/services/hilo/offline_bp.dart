@@ -133,6 +133,18 @@ const offlineBpRidge = 2.0;
 /// Fewer teacher pairs than this make no model.
 const offlineBpMinTeacher = 8;
 
+/// Where a model's level (its anchor) comes from.
+enum OfflineBpLevel {
+  /// The mean of every cuff round: steady, but behind a pressure that has
+  /// moved since the first rounds.
+  allRounds,
+
+  /// The latest cuff round alone, as a calibration is: follows where the
+  /// pressure is now (the strap's estimate, since 16 Dec 2026: a morning
+  /// 9 mmHg above the earlier rounds left the all-round level behind).
+  latestRound,
+}
+
 /// A cuff reading and a recording are one pair only when their pulses
 /// differ by at most this many beats per minute; otherwise one of them
 /// misread, and the pair neither sets the level nor checks it.
@@ -241,6 +253,7 @@ class OfflineBpModel {
     required List<(BpRecording, BpValue)> teacher,
     required List<(BpRecording, BpValue)> cuff,
     OfflineBpVersion version = OfflineBpVersion.v1,
+    OfflineBpLevel level = OfflineBpLevel.allRounds,
   }) {
     final t = [
       for (final p in teacher)
@@ -268,11 +281,12 @@ class OfflineBpModel {
           first = p.$1.start;
         }
       }
-      anchor[systolic] =
-          rounds
-              .map((r) => r.reduce((a, b) => a + b) / r.length)
-              .reduce((a, b) => a + b) /
-          rounds.length;
+      double meanOf(List<double> r) => r.reduce((a, b) => a + b) / r.length;
+      anchor[systolic] = switch (level) {
+        OfflineBpLevel.allRounds =>
+          rounds.map(meanOf).reduce((a, b) => a + b) / rounds.length,
+        OfflineBpLevel.latestRound => meanOf(rounds.last),
+      };
     }
     return OfflineBpModel._(version, fits, anchor, t.length, c.length);
   }
@@ -450,6 +464,7 @@ List<OfflineBpCheck> offlineBpChecks({
   OfflineBpVersion version = OfflineBpVersion.v3,
   Duration gap = const Duration(minutes: 30),
   Duration teacherGap = Duration.zero,
+  OfflineBpLevel level = OfflineBpLevel.allRounds,
 }) {
   final checks = <OfflineBpCheck>[];
   for (final held in cuff) {
@@ -471,11 +486,18 @@ List<OfflineBpCheck> offlineBpChecks({
       ],
       cuff: before,
       version: version,
+      level: level,
     );
     final estimate = model?.estimate(r);
     if (estimate == null) continue;
+    // The baseline is the cuff alone, from the same readings the level is:
+    // every earlier one, or the latest round of them.
+    final known = switch (level) {
+      OfflineBpLevel.allRounds => before,
+      OfflineBpLevel.latestRound => offlineBpLatestRound(before),
+    };
     double mean(bool sys) =>
-        before.map((p) => p.$2.of(sys)).reduce((a, b) => a + b) / before.length;
+        known.map((p) => p.$2.of(sys)).reduce((a, b) => a + b) / known.length;
     checks.add(
       OfflineBpCheck(
         at: r.start,
@@ -526,8 +548,8 @@ class BpReading {
   final BpValue value;
 }
 
-/// The bracelet's reading of a recording is the one within [within] of its
-/// middle (15 s after its start).
+/// The bracelet's reading of a recording is the one within this of its
+/// middle (15 s after its start); a caller may allow more ([window]).
 const offlineBpPairWindow = Duration(seconds: 60);
 
 /// Pairs [readings] of the bracelet with [recordings]: each with the
@@ -538,6 +560,7 @@ List<(BpRecording, BpValue)> offlineBpTeacherPairs(
   List<BpRecording> recordings,
   List<BpReading> readings, {
   List<DateTime> calibrations = const [],
+  Duration window = offlineBpPairWindow,
 }) {
   if (recordings.isEmpty) return const [];
   const middle = Duration(seconds: 15);
@@ -552,11 +575,32 @@ List<(BpRecording, BpValue)> offlineBpTeacherPairs(
         nearest = rec;
       }
     }
-    if (gap! > offlineBpPairWindow) continue;
+    if (gap! > window) continue;
     final echo = calibrations.any(
       (c) => nearest!.start.difference(c).abs() < offlineBpPairWindow,
     );
     if (!echo) pairs.add((nearest!, r.value));
   }
   return pairs;
+}
+
+/// The readings of [cuff]'s latest round: those within [offlineBpRound] of
+/// the first of it, the last reading's round.
+List<(BpRecording, BpValue)> offlineBpLatestRound(
+  List<(BpRecording, BpValue)> cuff,
+) {
+  if (cuff.isEmpty) return const [];
+  final sorted = [...cuff]..sort((a, b) => a.$1.start.compareTo(b.$1.start));
+  // Rounds as the model groups them: from each round's first reading.
+  var first = sorted.first.$1.start;
+  var round = <(BpRecording, BpValue)>[];
+  for (final p in sorted) {
+    if (p.$1.start.difference(first) < offlineBpRound) {
+      round.add(p);
+    } else {
+      round = [p];
+      first = p.$1.start;
+    }
+  }
+  return round;
 }
