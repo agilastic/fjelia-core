@@ -429,4 +429,42 @@ void main() {
     // The baseline, too, leaves the bad pair out.
     expect(checks.single.baseline.systolic, 130);
   });
+
+  test('in version 3 a clear pulse teaches the systolic more than a blurred '
+      'one', () {
+    // Heart rate moves the pressure, 1 mmHg a beat. Clear windows say so;
+    // blurred ones (clarity .3, 8 beats) read 150 whatever the rate.
+    BpRecording rec(int i, double hr, {required bool clear}) => BpRecording(
+      id: '$i',
+      start: DateTime.utc(2026, 12, 1).add(Duration(minutes: 40 * i)),
+      night: false,
+      shape: PulseShape(
+        heartRate: hr,
+        upSlope: 8,
+        peakTime: .15,
+        width50: .3,
+        width75: .2,
+        beats: clear ? 25 : 8,
+        clarity: clear ? .95 : .3,
+      ),
+    );
+    final teacher = [
+      for (var i = 0; i < 20; i++)
+        (rec(i, 50.0 + i, clear: true), BpValue(110.0 + i, 70)),
+      for (var i = 20; i < 30; i++)
+        (rec(i, 50.0 + (i - 20) * 2, clear: false), const BpValue(150, 70)),
+    ];
+    final cuff = [(rec(40, 60, clear: true), const BpValue(120, 70))];
+    final v3 = OfflineBpModel.fit(
+      teacher: teacher,
+      cuff: cuff,
+      version: OfflineBpVersion.v3,
+    )!;
+    // At 69 a minute the clear windows say 129. The ridge holds the slope
+    // short of it; the blurred windows, counted as much, flatten it further
+    // (118 unweighted).
+    expect(v3.estimate(rec(41, 69, clear: true))!.systolic, greaterThan(120.5));
+    expect(offlineBpPairWeight(rec(1, 60, clear: true)), greaterThan(.8));
+    expect(offlineBpPairWeight(rec(2, 60, clear: false)), lessThan(.05));
+  });
 }

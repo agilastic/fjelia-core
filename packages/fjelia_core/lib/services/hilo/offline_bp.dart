@@ -133,6 +133,20 @@ const offlineBpRidge = 2.0;
 /// Fewer teacher pairs than this make no model.
 const offlineBpMinTeacher = 8;
 
+/// How much a teacher pair counts in version 3's systolic fit: the clearer
+/// its pulse ([PulseShape.clarity], squared) and the more beats it has (up
+/// to 25), the more. Checked against the cuff each from before it alone
+/// (16 Dec 2026, 66 research readings on 12 days): 5.7 → 5.4 mmHg
+/// systolic, the diastolic as close as before (weighted there it was
+/// further off, so it is not). Smoothing over 10–20 minutes, recent pairs
+/// counting more, a robust fit and the times of the pulse wave's first
+/// and second derivative did not come closer.
+double offlineBpPairWeight(BpRecording r) {
+  final s = r.shape;
+  if (s == null) return 0;
+  return s.clarity * s.clarity * math.min(s.beats, 25) / 25;
+}
+
 /// Where a model's level (its anchor) comes from.
 enum OfflineBpLevel {
   /// The mean of every cuff round: steady, but behind a pressure that has
@@ -267,7 +281,12 @@ class OfflineBpModel {
     final fits = <bool, _Fit>{};
     final anchor = <bool, double>{};
     for (final systolic in [true, false]) {
-      final fit = _ridge(t, systolic, version.columns(systolic));
+      final fit = _ridge(
+        t,
+        systolic,
+        version.columns(systolic),
+        weighted: systolic && version == OfflineBpVersion.v3,
+      );
       fits[systolic] = fit;
       // One value per round of readings, the rounds averaged.
       final rounds = <List<double>>[];
@@ -344,8 +363,9 @@ class OfflineBpModel {
 _Fit _ridge(
   List<(BpRecording, BpValue)> pairs,
   bool systolic,
-  List<String> columns,
-) {
+  List<String> columns, {
+  bool weighted = false,
+}) {
   final prvs = [
     for (final p in pairs)
       if (p.$1.prv case final v?) _lnPrv(v),
@@ -385,13 +405,20 @@ _Fit _ridge(
   ];
   final y = [for (final p in pairs) p.$2.of(systolic)];
   final n = m + 1;
+  // Weights scaled to a mean of one, so the ridge pulls as hard as
+  // unweighted ([offlineBpPairWeight]).
+  final raw = [
+    for (final p in pairs) weighted ? offlineBpPairWeight(p.$1) : 1.0,
+  ];
+  final total = raw.reduce((p, q) => p + q);
+  final w = [for (final v in raw) total > 0 ? v * raw.length / total : 1.0];
   final a = List.generate(n, (_) => List<double>.filled(n + 1, 0));
   for (var i = 0; i < rows.length; i++) {
     for (var j = 0; j < n; j++) {
       for (var k = 0; k < n; k++) {
-        a[j][k] += rows[i][j] * rows[i][k];
+        a[j][k] += w[i] * rows[i][j] * rows[i][k];
       }
-      a[j][n] += rows[i][j] * y[i];
+      a[j][n] += w[i] * rows[i][j] * y[i];
     }
   }
   for (var j = 1; j < n; j++) {
