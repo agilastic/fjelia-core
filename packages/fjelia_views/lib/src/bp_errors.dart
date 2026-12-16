@@ -13,8 +13,12 @@ const bpEstimateTypes = {'POD', 'OFFLINE'};
 
 /// How near an estimate must be to a cuff reading to be its pair; one
 /// nearer than [bpEchoWithin] is the bracelet repeating the cuff during a
-/// calibration, not an estimate.
-const bpPairWithin = Duration(minutes: 30);
+/// calibration, not an estimate. Ten minutes, not thirty: over half an
+/// hour the pressure really changes, and the "error" followed the change
+/// of heart rate between the two (r 0.63 over 106 pairs; 0.1–0.3 within
+/// ten minutes, 16 Dec 2026), which would let the search mistake a change
+/// of the moment for a miss of the estimate.
+const bpPairWithin = Duration(minutes: 10);
 const bpEchoWithin = Duration(minutes: 1);
 
 DateTime _day(DateTime t) {

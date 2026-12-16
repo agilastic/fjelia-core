@@ -87,6 +87,17 @@ void main() {
     expect(samples.single.error.systolic, 4);
   });
 
+  test('an estimate more than ten minutes away is no pair: the pressure '
+      'may have changed meanwhile', () async {
+    final cuffAt = day.add(const Duration(hours: 9));
+    await bp(cuffAt, 130, 80, 'CUFF');
+    await bp(cuffAt.subtract(const Duration(minutes: 20)), 120, 75, 'OFFLINE');
+    expect(
+      await loadBpErrorSamples(db, now: day.add(const Duration(hours: 23))),
+      isEmpty,
+    );
+  });
+
   test('a day with nothing recorded has no deviation', () async {
     final c = await loadBpDayCovariates(db, from: day, to: day);
     expect(c[day]![BpCovariate.hrv], isNull);
