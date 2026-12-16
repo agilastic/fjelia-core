@@ -37,6 +37,10 @@ export 'src/ecg.dart';
 export 'src/fuel.dart';
 export 'src/gear.dart';
 export 'src/blood_pressure_days.dart';
+export 'src/bp_errors.dart';
+
+export 'package:fjelia_core/services/bp_correction.dart';
+
 export 'src/health.dart';
 export 'src/today_weather.dart';
 export 'src/insights.dart';
