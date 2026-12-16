@@ -8,6 +8,7 @@ import 'package:fjelia_core/models/memory_card.dart';
 import 'package:fjelia_core/models/plan_views.dart';
 import 'package:fjelia_core/models/record_views.dart';
 import 'package:fjelia_core/services/activity_kind.dart' show activityKind;
+import 'package:fjelia_core/services/heart_rate_thinning.dart' show thinHeartRate;
 import 'package:fjelia_core/services/bp_hourly.dart'
     show bpHourlyMeans, isBpReference;
 import 'series_pack.dart' show packSeries, unpackSeries;
@@ -1946,17 +1947,75 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 91;
 
+  /// Stores [samples], thinned per source ([thinHeartRate]): a value when it
+  /// changed by 3 bpm or more or 5 minutes passed, every value within an
+  /// activity. A strap's per-second values (66,000 a day) slowed every view
+  /// of the day (16 Dec 2026).
   Future<void> saveHeartRateSamples(List<TimedHeartRate> samples) async {
-    if (samples.isEmpty) return;
+    final valid = [
+      for (final s in samples)
+        if (s.bpm.isFinite && s.bpm > 0) s,
+    ];
+    if (valid.isEmpty) return;
+    final bySource = <String, List<TimedHeartRate>>{};
+    for (final s in valid) {
+      (bySource[s.source] ??= []).add(s);
+    }
+    var first = valid.first.timestamp, end = valid.first.timestamp;
+    for (final s in valid) {
+      if (s.timestamp.isBefore(first)) first = s.timestamp;
+      if (s.timestamp.isAfter(end)) end = s.timestamp;
+    }
+    // The activities these fall in (none longer than a day).
+    final a = activityRecords;
+    final activities = [
+      for (final r in await (selectOnly(a)
+            ..addColumns([a.startDate, a.durationSeconds])
+            ..where(
+              a.startDate.isBiggerOrEqualValue(
+                    first.subtract(const Duration(days: 1)),
+                  ) &
+                  a.startDate.isSmallerOrEqualValue(end),
+            ))
+          .get())
+        (
+          start: r.read(a.startDate)!,
+          end: r.read(a.startDate)!.add(
+            Duration(seconds: r.read(a.durationSeconds)!),
+          ),
+        ),
+    ];
+    final kept = <TimedHeartRate>[];
+    for (final MapEntry(key: source, value: list) in bySource.entries) {
+      list.sort((x, y) => x.timestamp.compareTo(y.timestamp));
+      final before =
+          await (select(heartRateSamples)
+                ..where(
+                  (t) =>
+                      t.source.equals(source) &
+                      t.measuredAt.isSmallerThanValue(list.first.timestamp),
+                )
+                ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)])
+                ..limit(1))
+              .getSingleOrNull();
+      kept.addAll(
+        thinHeartRate(
+          list,
+          last: before == null
+              ? null
+              : TimedHeartRate(before.measuredAt, before.bpm, source),
+          keepAll: activities,
+        ),
+      );
+    }
     await batch(
       (b) => b.insertAllOnConflictUpdate(heartRateSamples, [
-        for (final s in samples)
-          if (s.bpm.isFinite && s.bpm > 0)
-            HeartRateSamplesCompanion.insert(
-              source: s.source,
-              measuredAt: s.timestamp,
-              bpm: s.bpm,
-            ),
+        for (final s in kept)
+          HeartRateSamplesCompanion.insert(
+            source: s.source,
+            measuredAt: s.timestamp,
+            bpm: s.bpm,
+          ),
       ]),
     );
   }
