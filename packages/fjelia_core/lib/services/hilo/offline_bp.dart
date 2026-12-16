@@ -492,6 +492,7 @@ List<OfflineBpCheck> offlineBpChecks({
   Duration gap = const Duration(minutes: 30),
   Duration teacherGap = Duration.zero,
   OfflineBpLevel level = OfflineBpLevel.allRounds,
+  BpValue? Function(OfflineBpModel model, BpRecording r)? estimateOf,
 }) {
   final checks = <OfflineBpCheck>[];
   for (final held in cuff) {
@@ -515,7 +516,11 @@ List<OfflineBpCheck> offlineBpChecks({
       version: version,
       level: level,
     );
-    final estimate = model?.estimate(r);
+    // As the estimate is shown: one recording's, or as [estimateOf] makes
+    // it (the strap's smoothed over its neighbours).
+    final estimate = model == null
+        ? null
+        : estimateOf?.call(model, r) ?? model.estimate(r);
     if (estimate == null) continue;
     // The baseline is the cuff alone, from the same readings the level is:
     // every earlier one, or the latest round of them.

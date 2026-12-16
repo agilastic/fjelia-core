@@ -25,6 +25,53 @@ const ownoopMinCheckDays = 3;
 /// minutes gave about a sixth more pairs than the bracelet's own minute.
 const ownoopTeacherWindow = Duration(minutes: 3);
 
+/// Each strap estimate is the median of the strap's windows this far either
+/// side of it. A 30 s window of the strap is noisier than a recording of
+/// the bracelet: over ±20 minutes the checks came 5.1 → 3.9 mmHg systolic
+/// (16 Dec 2026, nine checks on two days; ±5 and ±10 minutes did not
+/// help). The checks are made of the smoothed estimates too, so they test
+/// what is shown.
+const ownoopSmoothing = Duration(minutes: 20);
+
+/// The median of [values].
+double _median(List<double> values) {
+  final s = [...values]..sort();
+  final m = s.length ~/ 2;
+  return s.length.isOdd ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/// [estimates] (by time) each as the median of those within [span] of it.
+List<OfflineBpEstimate> ownoopSmoothed(
+  List<OfflineBpEstimate> estimates, {
+  Duration span = ownoopSmoothing,
+}) {
+  final sorted = [...estimates]
+    ..sort((a, b) => a.recording.start.compareTo(b.recording.start));
+  final out = <OfflineBpEstimate>[];
+  var lo = 0, hi = 0;
+  for (final e in sorted) {
+    final t = e.recording.start;
+    while (sorted[lo].recording.start.isBefore(t.subtract(span))) {
+      lo++;
+    }
+    while (hi < sorted.length &&
+        !sorted[hi].recording.start.isAfter(t.add(span))) {
+      hi++;
+    }
+    final near = sorted.sublist(lo, hi);
+    out.add(
+      OfflineBpEstimate(
+        e.recording,
+        BpValue(
+          _median([for (final x in near) x.value.systolic]),
+          _median([for (final x in near) x.value.diastolic]),
+        ),
+      ),
+    );
+  }
+  return out;
+}
+
 /// The rounds of one measurement with the cuff (Measure blood pressure).
 const ownoopRoundsPerSession = 3;
 
@@ -128,14 +175,15 @@ OwnoopBpFit? ownoopBpFit({
       level: OfflineBpLevel.latestRound,
     );
     if (model == null) continue;
-    final estimates = [
+    // Each window's estimate, then smoothed over its neighbours.
+    final estimates = ownoopSmoothed([
       for (final w in windows)
         if (model.estimate(w) case final v?
             when v.systolic.isFinite &&
                 v.diastolic.isFinite &&
                 v.systolic > v.diastolic)
           OfflineBpEstimate(w, v),
-    ];
+    ]);
     final checks = offlineBpChecks(
       teacher: teach,
       cuff: c,
@@ -143,6 +191,20 @@ OwnoopBpFit? ownoopBpFit({
       version: OfflineBpVersion.v1,
       teacherGap: cuffTaught ? const Duration(minutes: 30) : Duration.zero,
       level: OfflineBpLevel.latestRound,
+      // Checked as shown: the median of the windows around the reading.
+      estimateOf: (m, r) {
+        final near = [
+          for (final w in windows)
+            if (w.start.difference(r.start).abs() <= ownoopSmoothing)
+              if (m.estimate(w) case final v?) v,
+        ];
+        return near.isEmpty
+            ? null
+            : BpValue(
+                _median([for (final v in near) v.systolic]),
+                _median([for (final v in near) v.diastolic]),
+              );
+      },
     );
     final fit = OwnoopBpFit(
       slot: e.key,

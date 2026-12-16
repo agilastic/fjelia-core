@@ -292,4 +292,48 @@ void main() {
       hasLength(1),
     );
   });
+
+  test('the strap\'s estimates are each the median of their neighbours '
+      'within twenty minutes', () {
+    // A window every minute: 120 then 140 by turns, and one at 200.
+    final start = DateTime.utc(2026, 12, 16, 8);
+    OfflineBpEstimate e(int m, double sys) => OfflineBpEstimate(
+      BpRecording(
+        id: 'm$m',
+        start: start.add(Duration(minutes: m)),
+        night: false,
+        shape: null,
+      ),
+      BpValue(sys, 80),
+    );
+    final raw = [
+      for (var m = 0; m < 60; m++) e(m, m == 30 ? 200 : (m.isEven ? 120 : 140)),
+    ];
+    final smooth = ownoopSmoothed(raw);
+    final at30 = smooth.firstWhere((x) => x.recording.id == 'm30');
+    expect(at30.value.systolic, inInclusiveRange(120, 140), reason: 'no spike');
+    // Far from anything else, a window stands alone.
+    final lone = ownoopSmoothed([e(0, 125), e(90, 135)]);
+    expect([for (final x in lone) x.value.systolic], [125, 135]);
+  });
+
+  test('checks may hold the cuff against the estimate as shown', () {
+    var asked = 0;
+    final checks = offlineBpChecks(
+      teacher: [
+        for (var i = 0; i < 60; i += 2) (windows[i], BpValue(pressure(i), 80)),
+      ],
+      cuff: [
+        for (final i in [1, 25, 49]) (windows[i], BpValue(pressure(i) + 5, 82)),
+      ],
+      isTest: (_) => true,
+      version: OfflineBpVersion.v1,
+      estimateOf: (m, r) {
+        asked++;
+        return const BpValue(100, 60);
+      },
+    );
+    expect(asked, checks.length);
+    expect(checks.every((c) => c.estimate.systolic == 100), isTrue);
+  });
 }
