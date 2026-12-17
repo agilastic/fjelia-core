@@ -281,4 +281,40 @@ void main() {
       'BLE_STANDARD',
     });
   });
+
+  test('today and yesterday: heart rate stored raw before thinning is '
+      'thinned as on saving, an activity kept as recorded, once', () async {
+    await db
+        .into(db.activityRecords)
+        .insert(
+          ActivityRecordsCompanion.insert(
+            activityId: 'run',
+            name: 'Run',
+            type: 'running',
+            startDate: at(0, 9),
+            durationSeconds: 600,
+          ),
+        );
+    // Per-second values from 8 to 10 o'clock, as an older version kept
+    // them: steady 60 with a 1 bpm wobble.
+    await db.batch(
+      (b) => b.insertAll(db.heartRateSamples, [
+        for (var s = 0; s < 7200; s++)
+          HeartRateSamplesCompanion.insert(
+            source: 'strap',
+            measuredAt: at(0, 8, 0, s),
+            bpm: 60.0 + s % 2,
+          ),
+      ]),
+    );
+    final removed = await service.tidyRecentHr();
+    final left = await db.getHeartRateSamples(at(0, 8), at(0, 10));
+    bool inRun(HeartRateSample r) =>
+        !r.measuredAt.isBefore(at(0, 9)) && r.measuredAt.isBefore(at(0, 9, 10));
+    expect(left.where(inRun), hasLength(600), reason: 'the run as recorded');
+    // Outside the run, a value every 5 minutes or so.
+    expect(left.where((r) => !inRun(r)).length, lessThan(30));
+    expect(removed, 7200 - left.length);
+    expect(await service.tidyRecentHr(), 0, reason: 'nothing dense left');
+  });
 }

@@ -1,9 +1,14 @@
+import 'dart:math' as math;
+
 // Thinning and merging of vital signs, which every device does to its own
 // copy the same way: nothing it removes is sent as a deletion.
 import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/bp_hourly.dart'
     show bpHourlyAfterDays, isBpReference;
+import 'package:fjelia_core/models/heart_rate.dart' show TimedHeartRate;
 import 'package:fjelia_core/services/data_providers.dart' show bpSourceOfType;
+import 'package:fjelia_core/services/heart_rate_thinning.dart'
+    show thinHeartRate;
 import 'package:fjelia_core/utils/log.dart';
 
 import 'database.dart';
@@ -161,7 +166,8 @@ class VitalsRetentionService {
 
   Future<({int bpRemoved, int hrRemoved})> run() async {
     final until = cutoff;
-    var bpRemoved = await removeBpDuplicates(), hrRemoved = 0;
+    var bpRemoved = await removeBpDuplicates();
+    var hrRemoved = await tidyRecentHr();
     for (final day in await _denseDays(until)) {
       final end = DateTime(day.year, day.month, day.day + 1);
       final stop = end.isAfter(until) ? until : end;
@@ -229,6 +235,80 @@ class VitalsRetentionService {
       }
     }
     return local.toList()..sort();
+  }
+
+  /// An hour of a source with more values than this was stored before
+  /// heart rate was thinned on saving (16 Dec 2026), or by an older app.
+  static const denseHour = 600;
+
+  /// Today's and yesterday's heart rate as it is stored from now on
+  /// ([thinHeartRate]): a value when it changed by 3 bpm or 5 minutes
+  /// passed, every value within an activity. Only sources that have a
+  /// dense hour are read; a second run finds none and does nothing.
+  Future<int> tidyRecentHr() async {
+    final from = cutoff, to = now();
+    final dense = await db
+        .customSelect(
+          'SELECT DISTINCT source FROM ('
+          'SELECT source, COUNT(*) AS n FROM heart_rate_samples '
+          'WHERE measured_at >= ? AND measured_at < ? '
+          'GROUP BY source, measured_at / 3600'
+          ') WHERE n > ?',
+          variables: [
+            Variable.withInt(from.toUtc().millisecondsSinceEpoch ~/ 1000),
+            Variable.withInt(to.toUtc().millisecondsSinceEpoch ~/ 1000),
+            Variable.withInt(denseHour),
+          ],
+          readsFrom: {db.heartRateSamples},
+        )
+        .get();
+    if (dense.isEmpty) return 0;
+    final activities = await db.activityWindows(from, to);
+    var removed = 0;
+    for (final source in [for (final r in dense) r.read<String>('source')]) {
+      final rows =
+          await (db.select(db.heartRateSamples)..where(
+                (t) =>
+                    t.source.equals(source) &
+                    t.measuredAt.isBiggerOrEqualValue(from) &
+                    t.measuredAt.isSmallerThanValue(to),
+              ))
+              .get();
+      final before =
+          await (db.select(db.heartRateSamples)
+                ..where(
+                  (t) =>
+                      t.source.equals(source) &
+                      t.measuredAt.isSmallerThanValue(from),
+                )
+                ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)])
+                ..limit(1))
+              .getSingleOrNull();
+      final kept = {
+        for (final s in thinHeartRate(
+          [for (final r in rows) TimedHeartRate(r.measuredAt, r.bpm, source)],
+          last: before == null
+              ? null
+              : TimedHeartRate(before.measuredAt, before.bpm, source),
+          keepAll: activities,
+        ))
+          s.timestamp,
+      };
+      final drop = [
+        for (final r in rows)
+          if (!kept.contains(r.measuredAt)) r.measuredAt,
+      ];
+      // Heart rate stays on this device (never synced): plain deletes.
+      for (var i = 0; i < drop.length; i += 500) {
+        final part = drop.sublist(i, math.min(i + 500, drop.length));
+        await (db.delete(db.heartRateSamples)
+              ..where((t) => t.source.equals(source) & t.measuredAt.isIn(part)))
+            .go();
+      }
+      removed += drop.length;
+    }
+    if (removed > 0) log('[Retention] recent heart rate thinned: -$removed');
+    return removed;
   }
 
   Future<int> _thinBp(DateTime from, DateTime to) async {
