@@ -33,6 +33,53 @@ class WeekProgress {
       : weekStart;
 }
 
+/// What the sentence about the week says, for each app to word in its
+/// language: the week, how far it is, the total and how it compares.
+class WeeklyLoadSummary {
+  const WeeklyLoadSummary({
+    required this.weekNumber,
+    required this.inProgress,
+    required this.daysElapsed,
+    required this.current,
+    this.changePercent,
+  });
+  final int weekNumber;
+  final bool inProgress;
+
+  /// Days of the week begun, today included (7 for a finished week).
+  final int daysElapsed;
+
+  /// The total, rounded.
+  final int current;
+
+  /// The change against the comparable part of the week before, rounded;
+  /// null without one. Within ±2 % counts as about the same.
+  final int? changePercent;
+
+  /// Nothing recorded yet in a week still running.
+  bool get nothingYet => inProgress && current <= 0;
+
+  /// About the same as the week before (within 3 %).
+  bool get aboutSame => changePercent != null && changePercent!.abs() < 3;
+}
+
+/// [WeeklyLoadSummary] of [current] against [previousComparable], the
+/// previous week up to the same point.
+WeeklyLoadSummary weeklyLoadSummary({
+  required int weekNumber,
+  required double current,
+  required double previousComparable,
+  required WeekProgress progress,
+}) => WeeklyLoadSummary(
+  weekNumber: weekNumber,
+  inProgress: progress.inProgress,
+  daysElapsed: progress.daysElapsed,
+  current: current.round(),
+  changePercent: previousComparable <= 0
+      ? null
+      : ((current - previousComparable) / previousComparable * 100).round(),
+);
+
 /// One plain sentence about the week for the load chart. [previousComparable]
 /// is the previous week up to the same point as [current].
 String weeklyLoadHeadline({
