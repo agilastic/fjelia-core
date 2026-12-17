@@ -97,67 +97,71 @@ class _GlowGaugeState extends State<GlowGauge>
         children: [
           SizedBox.square(
             dimension: widget.size,
-            child: AnimatedBuilder(
-              animation: _run,
-              builder: (context, child) {
-                final t = _run.value;
-                // The arc in the first 40 %, then a glint runs along it
-                // from the start to the value.
-                final fill = Curves.easeOutCubic.transform(
-                  (t / .4).clamp(0, 1),
-                );
-                final glint = t > .38 && t < .78
-                    ? Curves.easeInOut.transform((t - .38) / .4)
-                    : null;
-                // Two breaths of light, fading to a glow above rest.
-                final breath = t <= .4
-                    ? fill
-                    : 1 +
-                          .6 *
-                              math.sin((t - .4) / .6 * 2 * math.pi).abs() *
-                              (1 - (t - .4) / .6);
-                return CustomPaint(
-                  painter: GlowGaugePainter(
-                    _fraction * fill,
-                    widget.colors,
-                    track: widget.trackColor,
-                    glow: breath,
-                    glint: glint == null ? null : _fraction * glint,
-                    scale: scale,
-                  ),
-                  child: child,
-                );
-              },
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.fraction == null ? '—' : widget.text,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 23 * scale,
-                        height: 1.1,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+            // The figure and its unit are sized to the ring (scale): text
+            // scaling on top made them spill out of it.
+            child: MediaQuery.withNoTextScaling(
+              child: AnimatedBuilder(
+                animation: _run,
+                builder: (context, child) {
+                  final t = _run.value;
+                  // The arc in the first 40 %, then a glint runs along it
+                  // from the start to the value.
+                  final fill = Curves.easeOutCubic.transform(
+                    (t / .4).clamp(0, 1),
+                  );
+                  final glint = t > .38 && t < .78
+                      ? Curves.easeInOut.transform((t - .38) / .4)
+                      : null;
+                  // Two breaths of light, fading to a glow above rest.
+                  final breath = t <= .4
+                      ? fill
+                      : 1 +
+                            .6 *
+                                math.sin((t - .4) / .6 * 2 * math.pi).abs() *
+                                (1 - (t - .4) / .6);
+                  return CustomPaint(
+                    painter: GlowGaugePainter(
+                      _fraction * fill,
+                      widget.colors,
+                      track: widget.trackColor,
+                      glow: breath,
+                      glint: glint == null ? null : _fraction * glint,
+                      scale: scale,
                     ),
-                    // The unit centred below the number; every gauge keeps
-                    // the same height so the numbers line up.
-                    SizedBox(
-                      height: 11 * scale,
-                      child: Text(
-                        widget.fraction == null ? '' : widget.unit,
+                    child: child,
+                  );
+                },
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.fraction == null ? '—' : widget.text,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 9 * scale,
-                          fontWeight: FontWeight.w600,
-                          color: widget.unitColor,
-                          letterSpacing: .6,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 23 * scale,
+                          height: 1.1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
-                  ],
+                      // The unit centred below the number; every gauge keeps
+                      // the same height so the numbers line up.
+                      SizedBox(
+                        height: 11 * scale,
+                        child: Text(
+                          widget.fraction == null ? '' : widget.unit,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 9 * scale,
+                            fontWeight: FontWeight.w600,
+                            color: widget.unitColor,
+                            letterSpacing: .6,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
