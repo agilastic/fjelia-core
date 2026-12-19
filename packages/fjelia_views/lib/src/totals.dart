@@ -1,5 +1,5 @@
-import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/activity_kind.dart';
+import 'package:fjelia_core/services/training_load.dart';
 import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
 
@@ -28,7 +28,9 @@ class PeriodTotals {
     seconds: seconds + r.durationSeconds,
     meters: meters + (r.distanceMeters ?? 0),
     elevation: elevation + (r.totalElevation ?? 0),
-    load: load + (r.trainingLoad ?? 0),
+    // The same load as the calendar and the load charts: the recorded one
+    // when plausible, else worked out from heart rate.
+    load: load + effectiveLoad(r),
   );
 }
 
@@ -69,13 +71,60 @@ Future<List<PeriodTotals>> loadTotals(
     if (first != null && before.isBefore(first)) break;
   }
   final totals = {for (final s in starts) s: PeriodTotals(start: s)};
-  final rows = await (db.select(
-    db.activityRecords,
-  )..where((t) => t.startDate.isBiggerOrEqualValue(starts.last))).get();
+  final rows = await db.activitiesWithoutSeries(from: starts.last);
   for (final r in rows) {
     if (!sport.matches(activityKind(r.type))) continue;
     final s = _startOf(r.startDate.toLocal(), by, mondayFirst);
     if (totals[s] case final t?) totals[s] = t + r;
   }
   return [for (final s in starts) totals[s]!];
+}
+
+/// The last [count] weeks of load up to [now], oldest first, with this
+/// week's and last week's load by sport: the numbers of the 12-week load
+/// chart. Each week is a whole calendar week, weeks without training are
+/// zeros, and the load is the one the calendar and Totals show.
+Future<WeeklyLoadSummary> loadWeeklyLoad(
+  AppDatabase db, {
+  int count = 12,
+  bool mondayFirst = true,
+  DateTime? now,
+}) async {
+  final today = now ?? DateTime.now();
+  final totals = await loadTotals(
+    db,
+    count: count,
+    mondayFirst: mondayFirst,
+    now: today,
+  );
+  final current = totals.first.start;
+  final previous = totals.length > 1 ? totals[1].start : null;
+  final sports = <String, SportWeekLoad>{};
+  if (previous != null) {
+    for (final r in await db.activitiesWithoutSeries(from: previous)) {
+      final s = weekStartOf(r.startDate.toLocal(), mondayFirst: mondayFirst);
+      final sport = sports.putIfAbsent(r.type, () => SportWeekLoad(r.type));
+      if (s == current) {
+        sport.currentLoad += effectiveLoad(r);
+      } else if (s == previous) {
+        sport.previousLoad += effectiveLoad(r);
+      }
+    }
+  }
+  return WeeklyLoadSummary(
+    weeks: [
+      for (final t in totals.reversed)
+        (
+          label: 'W${isoWeekNumber(t.start, mondayFirst: mondayFirst)}',
+          load: t.load,
+          durationHours: t.seconds / 3600,
+          distanceKm: t.meters / 1000,
+          isCurrent: t.start == current,
+        ),
+    ],
+    currentLoad: totals.first.load,
+    previousLoad: totals.length > 1 ? totals[1].load : 0,
+    sports: sports.values.toList()
+      ..sort((a, b) => b.currentLoad.compareTo(a.currentLoad)),
+  );
 }
