@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:fjelia_core/services/sync/sync_tables.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:fjelia_data/sync.dart';
+import 'package:fjelia_sync/fjelia_sync.dart' show RelayError;
 import 'package:test/test.dart';
 
 import 'link_relay_test.dart' show Device;
@@ -37,6 +39,20 @@ void main() {
     phone = await Device.make('Alex', fake);
     mac = await phone.another();
     phone.ownDevices = mac.ownDevices = true;
+  });
+
+  test('a refused page is sent again from the same cursor', () async {
+    await phone.run();
+    await mac.run();
+    final before = await phone.db.relayCursor(phone.me.personId);
+    await _activity(phone.db, 'waiting');
+    fake.full.add(mac.me.deviceId);
+    await expectLater(phone.run(), throwsA(isA<RelayError>()));
+    expect(await phone.db.relayCursor(phone.me.personId), before);
+    fake.full.clear();
+    await phone.run();
+    await mac.run();
+    expect(await mac.db.getActivityById('waiting'), isNotNull);
   });
 
   test('the phone\'s new training reaches its Mac through the relay; what '

@@ -483,28 +483,28 @@ class PlanEdits {
       });
 
   /// Copies the planned sessions of the week starting [from] into the week
-  /// starting [to]; days that cannot take one are left out. Returns the
-  /// copies.
-  Future<List<TrainingSession>> copyWeek(DateTime from, DateTime to) async {
+  /// starting [to] (by default the following week). Days that cannot take
+  /// one are left out. A local week can be 167 or 169 hours long.
+  Future<List<TrainingSession>> copyWeek(DateTime from, [DateTime? to]) async {
     final start = dayOf(from);
+    final end = DateTime(start.year, start.month, start.day + 7);
+    final destination = to ?? end;
     final sessions =
         await (db.select(db.trainingSessions)
               ..where(
                 (t) =>
                     t.athleteId.equals('self') &
                     t.sessionDate.isBiggerOrEqualValue(start) &
-                    t.sessionDate.isSmallerThanValue(
-                      start.add(const Duration(days: 7)),
-                    ) &
+                    t.sessionDate.isSmallerThanValue(end) &
                     t.status.isIn(const ['planned', 'adapted', 'completed']),
               )
               ..orderBy([(t) => OrderingTerm(expression: t.sessionDate)]))
             .get();
     final copies = <TrainingSession>[];
     final offset = DateTime.utc(
-      to.year,
-      to.month,
-      to.day,
+      destination.year,
+      destination.month,
+      destination.day,
     ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
     for (final s in sessions) {
       final d = s.sessionDate.toLocal();

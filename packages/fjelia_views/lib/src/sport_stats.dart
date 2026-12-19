@@ -3,7 +3,10 @@ import 'dart:math' as math;
 
 import 'package:fjelia_core/services/activity_kind.dart';
 import 'package:fjelia_core/services/best_efforts.dart';
+import 'package:fjelia_core/services/race_prediction.dart';
 import 'package:fjelia_data/database.dart';
+
+import 'activity_cache.dart';
 
 /// The two sports with records: running and riding.
 enum StatsSport { run, ride }
@@ -61,6 +64,21 @@ class SportStats {
   final StatsTotals? period;
   final List<BestEffort> efforts;
 
+  /// Flat-course estimates anchored to this period's fastest moving 5 km.
+  Map<String, int> get raceEstimates {
+    if (sport != StatsSport.run) return const {};
+    final anchor = efforts.where((e) => e.meters == 5000).firstOrNull?.period;
+    if (anchor == null || anchor <= 0) return const {};
+    return {
+      for (final (label, meters) in [
+        ('10 km', 10000.0),
+        ('Half marathon', 21097.5),
+        ('Marathon', 42195.0),
+      ])
+        label: RacePrediction.predict(anchor.round(), 5000, meters),
+    };
+  }
+
   /// The longest single activity (metres) and the most climbing in one.
   final double? longest, mostElevation;
   final DateTime? longestDate, mostElevationDate;
@@ -71,10 +89,6 @@ StatsSport? statsSportOf(String type) => switch (activityKind(type)) {
   ActivityKind.cycling => StatsSport.ride,
   _ => null,
 };
-
-/// Best efforts already worked out, by activity id: a stored activity does
-/// not change, so each is read once per app run.
-final _effortCache = <String, Map<double, double>>{};
 
 /// Works out the numbers for both sports from the stored activities; with
 /// [from] and [to], also for that period (both days included).
@@ -105,6 +119,7 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
           .get();
   final yearStart = DateTime(now.year);
   final last4 = DateTime(now.year, now.month, now.day - 27);
+  final cache = ActivityCache.of(db).efforts;
   final out = <StatsSport, SportStats>{};
   for (final sport in StatsSport.values) {
     final mine = [
@@ -153,7 +168,7 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
     final todo = [
       for (final r in mine)
         if ((r.read(a.distanceMeters) ?? 0) >= targets.first &&
-            !_effortCache.containsKey(r.read(a.activityId)))
+            !cache.containsKey(r.read(a.activityId)))
           r.read(a.activityId)!,
     ];
     for (var i = 0; i < todo.length; i += 20) {
@@ -172,7 +187,7 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
       ];
       final results = await _effortsApart(batch, targets);
       for (final (id, efforts) in results) {
-        _effortCache[id] = efforts;
+        cache[id] = efforts;
       }
     }
     final dates = {
@@ -184,7 +199,7 @@ Future<Map<StatsSport, SportStats>> loadSportStats(
           double? all, year, period;
           DateTime? allDate, yearDate, periodDate;
           for (final id in dates.keys) {
-            final t = _effortCache[id]?[meters];
+            final t = cache[id]?[meters];
             if (t == null) continue;
             final date = dates[id]!;
             if (all == null || t < all) {

@@ -9,11 +9,12 @@ import 'package:fjelia_core/services/activity_metrics.dart'
 import 'package:fjelia_core/services/best_efforts.dart';
 import 'package:fjelia_core/services/load_balance.dart';
 import 'package:fjelia_core/services/training_form.dart';
+import 'package:fjelia_core/utils/days.dart';
 import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
-import 'package:fjelia_core/utils/days.dart';
 
 import 'activities.dart';
+import 'activity_cache.dart';
 import 'sport_stats.dart';
 import 'today.dart' show plannedSessionStates;
 import 'training_load.dart';
@@ -121,9 +122,14 @@ List<ThresholdPoint> changesOnly(List<ThresholdPoint> points) {
   return out;
 }
 
+/// Select a single section for a lazy screen. Range-only panels fetch
+/// their own data with the same calendar bounds.
+enum AnalysisPart { all, form, load, zones, power, records, thresholds, range }
+
 /// Everything the Analysis screen shows.
 class AnalysisView {
   const AnalysisView({
+    this.part = AnalysisPart.all,
     required this.range,
     required this.today,
     required this.from,
@@ -141,6 +147,7 @@ class AnalysisView {
     this.zoneUnit = ZoneUnit.week,
   });
 
+  final AnalysisPart part;
   final AnalysisRange range;
   final DateTime today;
 
@@ -221,6 +228,7 @@ class AnalysisView {
 /// right from its first day.
 Future<AnalysisView> loadAnalysis(
   AppDatabase db, {
+  AnalysisPart part = AnalysisPart.all,
   AnalysisRange range = AnalysisRange.sixMonths,
   DateTime? from,
   DateTime? to,
@@ -228,7 +236,13 @@ Future<AnalysisView> loadAnalysis(
   DateTime? now,
 }) async {
   final today = dayOf(now ?? DateTime.now());
-  final history = await readTrainingLoadHistory(db, now: today);
+  bool wants(AnalysisPart p) => part == AnalysisPart.all || part == p;
+  final history =
+      wants(AnalysisPart.form) ||
+          wants(AnalysisPart.load) ||
+          (range == AnalysisRange.all && from == null)
+      ? await readTrainingLoadHistory(db, now: today)
+      : TrainingLoadHistory(const {}, const []);
   final custom = from != null;
   final last = to == null || dayOf(to).isAfter(today) ? today : dayOf(to);
   final first = custom
@@ -249,20 +263,23 @@ Future<AnalysisView> loadAnalysis(
     today.day + AnalysisView.forecastDays + 1,
   );
   final planned = <DateTime, double>{};
-  for (final x
-      in await (db.select(s)..where(
-            (t) =>
-                t.athleteId.equals('self') &
-                t.sessionDate.isBiggerThanValue(today) &
-                t.sessionDate.isSmallerThanValue(until) &
-                t.status.isIn(plannedSessionStates),
-          ))
-          .get()) {
-    final d = dayOf(x.sessionDate.toLocal());
-    planned[d] = (planned[d] ?? 0) + x.plannedTrimp;
+  if (wants(AnalysisPart.form) && last == today) {
+    for (final x
+        in await (db.select(s)..where(
+              (t) =>
+                  t.athleteId.equals('self') &
+                  t.sessionDate.isBiggerThanValue(today) &
+                  t.sessionDate.isSmallerThanValue(until) &
+                  t.status.isIn(plannedSessionStates),
+            ))
+            .get()) {
+      final d = dayOf(x.sessionDate.toLocal());
+      planned[d] = (planned[d] ?? 0) + x.plannedTrimp;
+    }
   }
   // Only a period that ends today goes on into the plan ahead.
-  final forecast = history.points.isEmpty || last != today
+  final forecast =
+      !wants(AnalysisPart.form) || history.points.isEmpty || last != today
       ? const <FormPoint>[]
       : projectTrainingForm(
           history.points.last,
@@ -270,8 +287,11 @@ Future<AnalysisView> loadAnalysis(
           days: AnalysisView.forecastDays,
         );
 
-  final zones = await _zonePeriods(db, first, last, mondayFirst);
+  final zones = wants(AnalysisPart.zones)
+      ? await _zonePeriods(db, first, last, mondayFirst)
+      : (unit: ZoneUnit.week, periods: const <ZoneWeek>[]);
   return AnalysisView(
+    part: part,
     range: range,
     today: today,
     from: first,
@@ -279,53 +299,61 @@ Future<AnalysisView> loadAnalysis(
     custom: custom,
     form: form,
     forecast: forecast,
-    loadWeeks: [
-      for (final w in loadWeeks(
-        [
-          for (final p in history.points)
-            if (!p.date.isAfter(last)) p,
-        ],
-        from: first,
-        mondayFirst: mondayFirst,
-      ))
-        if (!w.start.isAfter(last)) w,
-    ],
+    loadWeeks: !wants(AnalysisPart.load)
+        ? const []
+        : [
+            for (final w in loadWeeks(
+              [
+                for (final p in history.points)
+                  if (!p.date.isAfter(last)) p,
+              ],
+              from: first,
+              mondayFirst: mondayFirst,
+            ))
+              if (!w.start.isAfter(last)) w,
+          ],
     load: TrainingLoadSummary.of(history),
-    powerCurve: await _periodPowerCurve(db, first, last),
+    powerCurve: wants(AnalysisPart.power)
+        ? await _periodPowerCurve(db, first, last)
+        : const PowerCurve(current: {}, previous: {}),
     zoneUnit: zones.unit,
     zoneWeeks: zones.periods,
-    records: await loadSportStats(db, today, from: first, to: last),
-    activities: [
-      for (final a in await readActivityItems(db, since: first))
-        if (!dayOf(a.start).isAfter(last)) a,
-    ],
-    thresholds: changesOnly([
-      for (final r in await (db.select(
-        db.thresholdRecords,
-      )..orderBy([(t) => OrderingTerm(expression: t.date)])).get())
-        ThresholdPoint(
-          date: dayOf(r.date.toLocal()),
-          source: r.source,
-          lt1Bpm: r.lt1Bpm,
-          lt2Bpm: r.lt2Bpm,
-          lt2PaceSec: r.lt2PaceSec,
-          vo2PaceSec: r.vo2PaceSec,
-          ftpWatts: r.ftpWatts,
-        ),
-    ]),
+    records: wants(AnalysisPart.records)
+        ? await loadSportStats(db, today, from: first, to: last)
+        : const {},
+    activities: !wants(AnalysisPart.form)
+        ? const []
+        : await readActivityItems(
+            db,
+            since: first,
+            before: DateTime(last.year, last.month, last.day + 1),
+          ),
+    thresholds: !wants(AnalysisPart.form) && !wants(AnalysisPart.thresholds)
+        ? const []
+        : changesOnly([
+            for (final r in await (db.select(
+              db.thresholdRecords,
+            )..orderBy([(t) => OrderingTerm(expression: t.date)])).get())
+              ThresholdPoint(
+                date: dayOf(r.date.toLocal()),
+                source: r.source,
+                lt1Bpm: r.lt1Bpm,
+                lt2Bpm: r.lt2Bpm,
+                lt2PaceSec: r.lt2PaceSec,
+                vo2PaceSec: r.vo2PaceSec,
+                ftpWatts: r.ftpWatts,
+              ),
+          ]),
   );
 }
-
-/// Power curves worked out, by activity id; a stored activity does not
-/// change, so each is read once per run.
-final _curveCache = <String, Map<int, double>>{};
 
 /// Each ride since [from] with its power curve (watts by seconds), worked
 /// out once per activity in a background isolate.
 Future<List<(String, DateTime, Map<int, double>)>> rideCurvesSince(
   AppDatabase db,
-  DateTime from,
-) async {
+  DateTime from, {
+  DateTime? before,
+}) async {
   final a = db.activityRecords;
   final rides = [
     for (final r
@@ -333,15 +361,19 @@ Future<List<(String, DateTime, Map<int, double>)>> rideCurvesSince(
               ..addColumns([a.activityId, a.type, a.startDate])
               ..where(
                 a.avgWatts.isBiggerThanValue(0) &
-                    a.startDate.isBiggerOrEqualValue(from),
+                    a.startDate.isBiggerOrEqualValue(from) &
+                    (before == null
+                        ? const Constant(true)
+                        : a.startDate.isSmallerThanValue(before)),
               ))
             .get())
       if (activityKind(r.read(a.type)!) == ActivityKind.cycling)
         (r.read(a.activityId)!, r.read(a.startDate)!.toLocal()),
   ];
+  final curves = ActivityCache.of(db).curves;
   final todo = [
     for (final (id, _) in rides)
-      if (!_curveCache.containsKey(id)) id,
+      if (!curves.containsKey(id)) id,
   ];
   for (var i = 0; i < todo.length; i += 20) {
     final ids = todo.sublist(i, math.min(todo.length, i + 20));
@@ -359,10 +391,10 @@ Future<List<(String, DateTime, Map<int, double>)>> rideCurvesSince(
     for (final (id, curve) in await Isolate.run(
       () => [for (final (id, json) in batch) (id, meanMaxPower(json))],
     )) {
-      _curveCache[id] = curve;
+      curves[id] = curve;
     }
   }
-  return [for (final (id, start) in rides) (id, start, _curveCache[id] ?? {})];
+  return [for (final (id, start) in rides) (id, start, curves[id] ?? {})];
 }
 
 /// The best of [curves] at each duration.
@@ -411,10 +443,16 @@ Future<PowerCurve> _periodPowerCurve(
   DateTime first,
   DateTime last,
 ) async {
-  final days = last.difference(first).inDays + 1;
+  final days =
+      DateTime.utc(
+        last.year,
+        last.month,
+        last.day,
+      ).difference(DateTime.utc(first.year, first.month, first.day)).inDays +
+      1;
   final before = DateTime(first.year, first.month, first.day - days);
   final end = DateTime(last.year, last.month, last.day + 1);
-  final rides = await rideCurvesSince(db, before);
+  final rides = await rideCurvesSince(db, before, before: end);
   return PowerCurve(
     weightKg: await _weight(db),
     current: bestOf([

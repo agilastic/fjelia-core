@@ -1,6 +1,5 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
-import 'package:fjelia_core/services/source_priority.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:test/test.dart';
 

@@ -66,7 +66,11 @@ supplies a `SecretStore` for the device identity and secrets.
 
 ## Commands
 
-Use the Dart SDK bundled with the app's Flutter version (3.47.7, Dart 3.13.5):
+Run `scripts/test.sh` to resolve dependencies, analyze the workspace and
+run all package tests, including the service API and Flutter UI. Use
+`TZ=Europe/Berlin scripts/test.sh` for both calendar clock changes.
+
+For just the domain package, use the Dart SDK bundled with Flutter:
 
 ```bash
 dart pub get

@@ -1011,9 +1011,30 @@ extension SyncStore on AppDatabase {
           );
         }
         await customStatement('UPDATE sync_state SET applying = 0');
-        markTablesUpdated(allTables);
+        // Raw SQL bypasses Drift's notifications. Include indirect writes
+        // from the activity triggers and session deletion cleanup. A replay
+        // can fill in a summary's missing samples even when applied is zero.
+        final touched = columns.keys.toSet();
+        if (touched.contains('activity_titles') ||
+            touched.contains('activity_sports')) {
+          touched.add('activity_records');
+        }
+        if (touched.contains('activity_records')) {
+          touched.add('hr_zone_summaries');
+        }
+        if (touched.contains('training_sessions') &&
+            changes.any(
+              (c) => c.table == 'training_sessions' && c.op == SyncOp.delete,
+            )) {
+          touched.addAll(['workout_deliveries', 'provider_cleanups']);
+        }
+        if (touched.isNotEmpty) {
+          markTablesUpdated(
+            allTables.where((t) => touched.contains(t.actualTableName)),
+          );
+        }
         dbg.noopReapply = noopReapply;
-        dbg.tablesUpdated = allTables.length;
+        dbg.tablesUpdated = touched.length;
         return applied;
       });
       dbg.finish(applied: applied);

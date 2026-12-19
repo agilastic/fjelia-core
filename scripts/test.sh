@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Analyze and test fjelia_core, fjelia_data, fjelia_sync, fjelia_views and fjelia_mcp with the Dart SDK of the installed Flutter.
+# Analyze and test every package with the installed Flutter SDK.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 case "${1:-}" in
   -h|--help)
-    echo "Usage: scripts/test.sh  (pub get, analyze and test fjelia_core, fjelia_data, fjelia_sync, fjelia_views and fjelia_mcp)"
+    echo "Usage: scripts/test.sh  (resolve dependencies, analyze and test all packages)"
     exit 0 ;;
   "") ;;
   *) echo "Usage: scripts/test.sh" >&2; exit 2 ;;
@@ -20,10 +20,14 @@ done
 dart="$(dirname "$flutter_bin")/cache/dart-sdk/bin/dart"
 [ -x "$dart" ] || { echo "Run flutter --version once to download its Dart SDK." >&2; exit 1; }
 "$dart" --version
-"$dart" pub get
-"$dart" analyze --fatal-warnings packages/fjelia_core packages/fjelia_data packages/fjelia_sync packages/fjelia_views packages/fjelia_mcp
-(cd packages/fjelia_core && "$dart" test)
-(cd packages/fjelia_data && "$dart" test)
-(cd packages/fjelia_sync && "$dart" test)
-(cd packages/fjelia_views && "$dart" test)
-(cd packages/fjelia_mcp && "$dart" test)
+"$flutter_bin" pub get
+"$dart" analyze --fatal-warnings packages
+for package in packages/*; do
+  [[ -d "$package/test" ]] || continue
+  echo "Testing $package"
+  if [[ "$package" == packages/fjelia_ui ]]; then
+    (cd "$package" && "$flutter_bin" test --no-pub --no-dds)
+  else
+    (cd "$package" && "$dart" test)
+  fi
+done

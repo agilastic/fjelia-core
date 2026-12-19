@@ -1,5 +1,25 @@
 import 'dart:convert';
 
+/// A session override takes precedence over indoor and rider defaults.
+bool isBikeWorkout(String sport) {
+  final s = sport.toLowerCase();
+  return s.contains('cycl') || s.contains('bik');
+}
+
+bool workoutUsesPower({
+  required String sport,
+  required bool indoor,
+  String? targetMetric,
+  String? bikeMetric,
+}) =>
+    isBikeWorkout(sport) &&
+    (targetMetric == null
+        ? indoor || bikeMetric == 'power'
+        : targetMetric == 'power');
+
+int? currentWorkoutFtp(int? manual, double? estimated) =>
+    manual ?? estimated?.round();
+
 class PlannedStepLine {
   const PlannedStepLine(
     this.amount,

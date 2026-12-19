@@ -9,6 +9,7 @@ import 'athlete_snapshot.dart' show bodyAlerts;
 import 'diary.dart';
 import 'health.dart';
 import 'today.dart';
+import 'team.dart';
 
 /// Why a coach should look at an athlete, the most urgent first.
 enum AthleteAlert {
@@ -58,6 +59,8 @@ class AthleteSummary {
     required this.form,
     required this.formStatus,
     required this.alerts,
+    this.health,
+    this.training,
     this.readiness,
     this.lastActivity,
     this.latestNote,
@@ -73,6 +76,8 @@ class AthleteSummary {
   final List<RosterDay> ahead;
   final double form;
   final FormStatus formStatus;
+  final TeamHealth? health;
+  final TeamTraining? training;
   final ReadinessLevel? readiness;
   final DateTime? lastActivity;
 
@@ -92,6 +97,8 @@ Future<AthleteSummary> loadAthleteSummary(
   AppDatabase db,
   String name, {
   DateTime? now,
+  bool includeHealth = false,
+  bool includeTraining = false,
 }) async {
   final today = dayOf(now ?? DateTime.now());
   final from = DateTime(today.year, today.month, today.day - 6);
@@ -143,6 +150,8 @@ Future<AthleteSummary> loadAthleteSummary(
     ahead: days.skip(7).take(7).toList(),
     form: todayView.load.tsb,
     formStatus: formStatus,
+    health: includeHealth ? await teamHealth(db, health, todayView) : null,
+    training: includeTraining ? await teamTraining(db, todayView) : null,
     readiness: readiness,
     lastActivity: last,
     latestNote: notes.isEmpty ? null : notes.first,

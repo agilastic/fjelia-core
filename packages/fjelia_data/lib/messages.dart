@@ -47,6 +47,7 @@ const _addedColumns = [
   ('msg_people', 'profile_version', 'INTEGER NOT NULL DEFAULT 0'),
   ('msg_people', 'nickname', 'TEXT'),
   ('msg_threads', 'archived', 'INTEGER NOT NULL DEFAULT 0'),
+  ('msg_events', 'queued_devices', 'TEXT'),
 ];
 
 /// Who a person is to this device's person: themselves, their coach, an
@@ -435,17 +436,37 @@ extension MessageStore on AppDatabase {
 
   /// Events written here that have not gone out through the relay yet.
   Future<List<ThreadEvent>> outbox() async => [
-    for (final r in await customSelect(
-      'SELECT json FROM msg_events WHERE outgoing = 1 AND relayed = 0 '
-      'ORDER BY sent_ms',
-    ).get())
-      ThreadEvent.fromJson(
-        jsonDecode(r.read<String>('json')) as Map<String, dynamic>,
-      )!,
+    for (final item in await pendingMessages()) item.event,
   ];
 
+  /// A partially queued event stays pending, even across a restart.
+  Future<List<({ThreadEvent event, List<String> queued})>>
+  pendingMessages() async => [
+    for (final r in await customSelect(
+      'SELECT json, queued_devices FROM msg_events WHERE outgoing = 1 AND relayed = 0 '
+      'ORDER BY sent_ms',
+    ).get())
+      (
+        event: ThreadEvent.fromJson(
+          jsonDecode(r.read<String>('json')) as Map<String, dynamic>,
+        )!,
+        queued: (jsonDecode(
+          r.readNullable<String>('queued_devices') ?? '[]',
+        ) as List).cast<String>(),
+      ),
+  ];
+
+  Future<void> rememberQueuedDevices(
+    Iterable<String> ids,
+    Set<String> devices,
+  ) => customStatement(
+    'UPDATE msg_events SET queued_devices = ? WHERE relayed = 0 AND id IN '
+    '(SELECT value FROM json_each(?))',
+    [jsonEncode(devices.toList()..sort()), jsonEncode(ids.toList())],
+  );
+
   Future<void> markRelayed(Iterable<String> ids) => customStatement(
-    'UPDATE msg_events SET relayed = 1 WHERE id IN '
+    'UPDATE msg_events SET relayed = 1, queued_devices = NULL WHERE id IN '
     '(SELECT value FROM json_each(?))',
     [jsonEncode(ids.toList())],
   );

@@ -1,11 +1,12 @@
 import 'package:fjelia_core/services/compliance.dart';
+import 'package:fjelia_core/services/readiness.dart' show ReadinessLevel;
+import 'package:fjelia_core/services/training_form.dart' show FormStatus;
 import 'package:fjelia_core/utils/days.dart';
 import 'package:fjelia_data/database.dart';
 
+import 'activities.dart';
 import 'insights.dart';
 import 'roster.dart';
-
-import 'package:fjelia_core/services/readiness.dart' show ReadinessLevel;
 
 /// Why an athlete needs the coach, each with what it rests on, so the
 /// Command Center can say why and not only that.
@@ -30,6 +31,10 @@ enum AttentionKind {
 
   /// [Attention.count] messages or comments wait for an answer.
   waiting,
+  lowHrv,
+  highRestingHr,
+  shortSleep,
+  fastRamp,
 }
 
 class Attention {
@@ -104,6 +109,9 @@ class CommandRow {
     required this.waiting,
     required this.lastSync,
     required this.attention,
+    this.weeks = const [],
+    this.recent = const [],
+    this.messageAt,
   });
 
   final String person, name;
@@ -117,12 +125,49 @@ class CommandRow {
   final int waiting;
   final DateTime? lastSync;
   final List<Attention> attention;
+  final List<RosterWeek> weeks;
+  final List<ActivityItem> recent;
+  final DateTime? messageAt;
 
   bool get noData => summary == null;
   ReadinessLevel? get readiness => summary?.readiness;
 
   /// Days to the next race, null without one.
   int? get raceIn => summary?.nextGoal?.daysToGo;
+}
+
+/// Expensive per-athlete reads. Reuse these across message, sort and rule
+/// changes. The five weeks for the trend are a subset of the load table.
+class CommandData {
+  const CommandData(this.summary, this.weeks, this.recent);
+  final AthleteSummary summary;
+  final List<RosterWeek> weeks;
+  final List<ActivityItem> recent;
+}
+
+Future<CommandData> loadCommandData(
+  AppDatabase db,
+  String name, {
+  DateTime? now,
+  bool health = true,
+  bool activities = true,
+}) async {
+  final today = dayOf(now ?? DateTime.now());
+  return CommandData(
+    await loadAthleteSummary(
+      db,
+      name,
+      now: today,
+      includeHealth: health,
+      includeTraining: activities,
+    ),
+    await loadPlannedVsDone(db, now: today),
+    await readActivityItems(
+      db,
+      since: DateTime(today.year, today.month, today.day - 6),
+      before: DateTime(today.year, today.month, today.day + 1),
+    ),
+  );
 }
 
 /// The athlete's row, from their database on this computer ([db]; null
@@ -136,7 +181,29 @@ Future<CommandRow> loadCommandRow(
   DateTime? lastSync,
   CommandRules rules = const CommandRules(),
   DateTime? now,
-}) async {
+}) async => commandRowFor(
+  db == null ? null : await loadCommandData(db, name, now: now),
+  person: person,
+  name: name,
+  waiting: waiting,
+  lastSync: lastSync,
+  rules: rules,
+  now: now,
+);
+
+CommandRow commandRowFor(
+  CommandData? data, {
+  required String person,
+  required String name,
+  int waiting = 0,
+  DateTime? lastSync,
+  DateTime? messageAt,
+  CommandRules rules = const CommandRules(),
+  DateTime? now,
+  bool activities = true,
+  bool plan = true,
+  bool health = true,
+}) {
   final today = dayOf(now ?? DateTime.now());
   final attention = <Attention>[];
   void flag(AttentionKind k, Attention a) {
@@ -158,11 +225,12 @@ Future<CommandRow> loadCommandRow(
       Attention(AttentionKind.notSynced, days: synced),
     );
   }
-  if (db == null) {
+  if (data == null) {
     return CommandRow(
       person: person,
       name: name,
       summary: null,
+      messageAt: messageAt,
       compliance7: null,
       compliance28: null,
       trend: LoadTrend.unknown,
@@ -172,35 +240,65 @@ Future<CommandRow> loadCommandRow(
     );
   }
 
-  final s = await loadAthleteSummary(db, name, now: now);
-  final weeks = await loadPlannedVsDone(db, weeks: 5, now: now);
+  final raw = data.summary;
+  final s = activities && plan && health
+      ? raw
+      : AthleteSummary(
+          name: name,
+          past: plan && activities ? raw.past : const [],
+          ahead: plan && activities ? raw.ahead : const [],
+          form: activities ? raw.form : 0,
+          formStatus: activities ? raw.formStatus : FormStatus.noHistory,
+          alerts: const {},
+          health: health ? raw.health : null,
+          training: activities ? raw.training : null,
+          readiness: health ? raw.readiness : null,
+          lastActivity: activities ? raw.lastActivity : null,
+          nextGoal: plan ? raw.nextGoal : null,
+        );
+  final weeks = data.weeks
+      .skip(data.weeks.length > 5 ? data.weeks.length - 5 : 0)
+      .toList();
   final missed = [for (final d in s.past) ...d.missed];
-  if (missed.length >= rules.missedSessions) {
+  if (plan && activities && missed.length >= rules.missedSessions) {
     flag(
       AttentionKind.missedSessions,
       Attention(AttentionKind.missedSessions, sessions: missed),
     );
   }
-  if (s.alerts.contains(AthleteAlert.redReadiness)) {
+  if (health && raw.alerts.contains(AthleteAlert.redReadiness)) {
     flag(
       AttentionKind.redReadiness,
       const Attention(AttentionKind.redReadiness),
     );
   }
-  if (s.alerts.contains(AthleteAlert.veryFatigued)) {
+  if (activities && raw.alerts.contains(AthleteAlert.veryFatigued)) {
     flag(
       AttentionKind.veryFatigued,
       const Attention(AttentionKind.veryFatigued),
     );
   }
+  for (final (alert, kind) in [
+    if (health) ...[
+      (AthleteAlert.lowHrv, AttentionKind.lowHrv),
+      (AthleteAlert.highRestingHr, AttentionKind.highRestingHr),
+      (AthleteAlert.shortSleep, AttentionKind.shortSleep),
+    ],
+    if (activities) (AthleteAlert.fastRamp, AttentionKind.fastRamp),
+  ]) {
+    if (raw.alerts.contains(alert)) flag(kind, Attention(kind));
+  }
   final quiet = s.lastActivity == null
       ? null
       : today.difference(dayOf(s.lastActivity!)).inDays;
-  if (quiet == null || quiet >= rules.quietDays) {
+  if (activities && (quiet == null || quiet >= rules.quietDays)) {
     flag(AttentionKind.quiet, Attention(AttentionKind.quiet, days: quiet));
   }
   final goal = s.nextGoal;
-  if (goal != null && goal.daysToGo >= 0 && goal.daysToGo <= rules.raceDays) {
+  if (plan &&
+      goal != null &&
+      goal.daysToGo >= 0 &&
+      goal.daysToGo <= rules.raceDays) {
     flag(
       AttentionKind.raceSoon,
       Attention(AttentionKind.raceSoon, days: goal.daysToGo, race: goal.name),
@@ -211,13 +309,20 @@ Future<CommandRow> loadCommandRow(
     person: person,
     name: name,
     summary: s,
-    compliance7: _done(s.past.expand((d) => d.compliance)),
+    weeks: plan && activities ? data.weeks : const [],
+    recent: activities ? data.recent : const [],
+    messageAt: messageAt,
+    compliance7: !plan || !activities
+        ? null
+        : _done(s.past.expand((d) => d.compliance)),
     // The four weeks before this one, and this one so far.
-    compliance28: _ratio(
-      weeks.skip(1).fold(0, (n, w) => n + w.completedSessions),
-      weeks.skip(1).fold(0, (n, w) => n + w.plannedSessions),
-    ),
-    trend: loadTrendOf(weeks),
+    compliance28: !plan || !activities
+        ? null
+        : _ratio(
+            weeks.skip(1).fold(0, (n, w) => n + w.completedSessions),
+            weeks.skip(1).fold(0, (n, w) => n + w.plannedSessions),
+          ),
+    trend: activities ? loadTrendOf(weeks) : LoadTrend.unknown,
     waiting: waiting,
     lastSync: lastSync,
     attention: attention,

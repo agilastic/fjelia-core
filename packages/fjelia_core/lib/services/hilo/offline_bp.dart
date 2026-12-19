@@ -370,10 +370,7 @@ _Fit _ridge(
     for (final p in pairs)
       if (p.$1.prv case final v?) _lnPrv(v),
   ]..sort();
-  final phases = [
-    for (final p in pairs)
-      if (p.$1.harmonics case final h?) h,
-  ];
+  final phases = [for (final p in pairs) ?p.$1.harmonics];
   double meanOf(double Function(HarmonicPhases) f) => phases.isEmpty
       ? 0
       : phases.map(f).reduce((a, b) => a + b) / phases.length;
@@ -599,15 +596,16 @@ List<(BpRecording, BpValue)> offlineBpTeacherPairs(
   final pairs = <(BpRecording, BpValue)>[];
   for (final r in readings) {
     BpRecording? nearest;
-    Duration? gap;
+    final target = r.at.microsecondsSinceEpoch - middle.inMicroseconds;
+    int? gap;
     for (final rec in recordings) {
-      final d = rec.start.add(middle).difference(r.at).abs();
+      final d = (rec.start.microsecondsSinceEpoch - target).abs();
       if (gap == null || d < gap) {
         gap = d;
         nearest = rec;
       }
     }
-    if (gap! > window) continue;
+    if (gap! > window.inMicroseconds) continue;
     final echo = calibrations.any(
       (c) => nearest!.start.difference(c).abs() < offlineBpPairWindow,
     );

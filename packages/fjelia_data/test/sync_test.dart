@@ -130,6 +130,30 @@ void main() {
     },
   );
 
+  test(
+    'sync notifies only affected tables, including trigger writes',
+    () async {
+      await phone.into(phone.absences).insert(absence('vacation'));
+      final first = desktop.tableUpdates().first;
+      final seq = await sync();
+      expect((await first).map((u) => u.table), ['absences']);
+
+      await phone.into(phone.activityRecords).insert(activity('a', 'Run'));
+      final next = await sync(from: seq);
+      await phone.renameActivity('a', 'Easy');
+      final titles = (await phone.syncChangesSince(next))
+          .where((c) => c.table == 'activity_titles')
+          .toList();
+      expect(titles, hasLength(1));
+      final renamed = desktop.tableUpdates().first;
+      await desktop.applySyncChanges(titles, fromDevice: 'phone');
+      final touched = (await renamed).map((u) => u.table).toSet();
+      expect(touched, containsAll(['activity_titles', 'activity_records']));
+      expect(touched, isNot(contains('race_goals')));
+      expect((await desktop.getActivityById('a'))!.name, 'Easy');
+    },
+  );
+
   test('inserts, edits and deletes reach the desktop', () async {
     await phone.into(phone.activityRecords).insert(activity('a1', 'Run'));
     await phone.into(phone.activityRecords).insert(activity('a2', 'Ride'));

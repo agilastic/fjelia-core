@@ -90,7 +90,10 @@ class ActivityListView {
 Future<List<ActivityItem>> readActivityItems(
   AppDatabase db, {
   int? limit,
+  int offset = 0,
+  String search = '',
   DateTime? since,
+  DateTime? before,
 }) async {
   final t = db.activityRecords;
   final query = db.selectOnly(t)
@@ -107,9 +110,17 @@ Future<List<ActivityItem>> readActivityItems(
       t.hrZonesJson,
       t.source,
     ])
-    ..orderBy([OrderingTerm.desc(t.startDate)]);
+    ..orderBy([
+      OrderingTerm.desc(t.startDate),
+      OrderingTerm.desc(t.activityId),
+    ]);
   if (since != null) query.where(t.startDate.isBiggerOrEqualValue(since));
-  if (limit != null) query.limit(limit);
+  if (before != null) query.where(t.startDate.isSmallerThanValue(before));
+  final term = search.trim();
+  if (term.isNotEmpty) {
+    query.where(t.name.contains(term) | t.type.contains(term));
+  }
+  if (limit != null) query.limit(limit, offset: offset);
   return [
     for (final r in await query.get())
       ActivityItem(

@@ -212,13 +212,17 @@ class MessageRelay {
   }
 
   Future<void> send() async {
-    final waiting = await db.outbox();
-    final byThread = <String, List<ThreadEvent>>{};
-    for (final e in waiting) {
-      (byThread[e.thread] ??= []).add(e);
+    // A new message in the same thread still needs every device, even if
+    // an older message only waits for one device to make room.
+    final batches = <(String, String), List<ThreadEvent>>{};
+    for (final item in await db.pendingMessages()) {
+      final key = (item.event.thread, jsonEncode(item.queued));
+      (batches[key] ??= []).add(item.event);
     }
     var seq = DateTime.now().millisecondsSinceEpoch;
-    for (final events in byThread.values) {
+    for (final entry in batches.entries) {
+      final events = entry.value;
+      final queued = (jsonDecode(entry.key.$2) as List).cast<String>().toSet();
       final state = await db.thread(events.first.thread);
       if (state == null) continue;
       // Members now, those removed by these events (they learn it), and
@@ -238,7 +242,7 @@ class MessageRelay {
           continue;
         }
         for (final d in list.devices) {
-          if (d.id != me.deviceId) {
+          if (d.id != me.deviceId && !queued.contains(d.id)) {
             recipients.add((device: d.id, encKey: d.encKey));
           }
         }
@@ -247,7 +251,7 @@ class MessageRelay {
       // marked sent that someone in the thread could not read.
       if (unknown) continue;
       if (recipients.isNotEmpty) {
-        await relay.send(
+        final accepted = await relay.send(
           sealEnvelope(
             senderSign: me.deviceSign,
             person: me.personId,
@@ -257,11 +261,21 @@ class MessageRelay {
             },
             recipients: recipients,
           ),
+          partial: true,
           // Words (or a photo) ring; renames, joins and leaves do not.
           alert: events.any((e) => e.type == EventType.text)
               ? RelayAlert.message
               : RelayAlert.none,
         );
+        if (recipients.any((r) => !accepted.contains(r.device))) {
+          if (accepted.isNotEmpty) {
+            await db.rememberQueuedDevices(
+              events.map((e) => e.id),
+              queued..addAll(accepted),
+            );
+          }
+          continue;
+        }
       }
       await db.markRelayed(events.map((e) => e.id));
     }

@@ -20,6 +20,7 @@ class FakeRelay {
   final queues = <String, List<(int, Map<String, dynamic>)>>{};
   List<(int, Map<String, dynamic>)> queue(String? d) => queues[d] ?? const [];
   final seen = <String>[];
+  final full = <String>{};
   var listUploads = 0;
   var alerts = 0;
   var planAlerts = 0;
@@ -51,10 +52,13 @@ class FakeRelay {
         seen.add(jsonEncode(b));
         if (url.queryParameters['alert'] == '1') alerts++;
         if (url.queryParameters['alert'] == 'plan') planAlerts++;
+        final accepted = <String>[];
         for (final r in b!['recipients'] as List) {
+          if (full.contains(r['device'])) continue;
+          accepted.add(r['device'] as String);
           (queues[r['device']] ??= []).add((_next++, b));
         }
-        return (200, {'queued': 1});
+        return (200, {'queued': accepted.length, 'accepted': accepted});
       case ('GET', '/v1/relay/envelopes'):
         final after = int.parse(url.queryParameters['after']!);
         return (
@@ -128,6 +132,78 @@ class Person {
 }
 
 void main() {
+  test(
+    'full queues keep events pending and retries skip accepted devices',
+    () async {
+      final relay = FakeRelay();
+      final coach = await Person.make('Kim', relay);
+      final ana = await Person.make('Ana', relay);
+      final ben = await Person.make('Ben', relay);
+      for (final p in [coach, ana, ben]) {
+        addTearDown(p.db.close);
+        await p.relay.run();
+      }
+      for (final athlete in [ana, ben]) {
+        await coach.knows(athlete, PersonRole.athlete);
+        await athlete.knows(coach, PersonRole.coach);
+      }
+      final group = await createGroup(
+        coach.db,
+        title: 'Team',
+        athletes: [ana.as(PersonRole.athlete), ben.as(PersonRole.athlete)],
+      );
+      await sendText(coach.db, group, 'First');
+      relay.full.addAll([ana.me.deviceId, ben.me.deviceId]);
+      await coach.relay.run();
+      expect(await coach.db.outbox(), hasLength(2));
+      relay.full.remove(ana.me.deviceId);
+      await coach.relay.run();
+      expect(relay.queue(ana.me.deviceId), hasLength(1));
+      expect(await coach.db.outbox(), hasLength(2));
+      await sendText(coach.db, group, 'Second');
+      relay.full.clear();
+      await coach.relay.run();
+      expect(relay.queue(ana.me.deviceId), hasLength(2));
+      expect(relay.queue(ben.me.deviceId), hasLength(2));
+      expect(await coach.db.outbox(), isEmpty);
+      for (final p in [ana, ben]) {
+        await p.relay.run();
+        expect(await p.texts(group), ['First', 'Second']);
+      }
+    },
+  );
+
+  test(
+    'legacy counts must cover the recipients before a cursor can advance',
+    () async {
+      Object? receipt;
+      final client = RelayClient(
+        Uri.parse('https://relay.test'),
+        transport: (_, _, _, _) async => (200, receipt),
+      );
+      final envelope = {
+        'recipients': [
+          {'device': 'a'},
+          {'device': 'b'},
+        ],
+      };
+      for (final incomplete in [
+        null,
+        {'queued': 0},
+        {'queued': 1},
+        {
+          'queued': 2,
+          'accepted': ['a', 'x'],
+        },
+      ]) {
+        receipt = incomplete;
+        await expectLater(client.send(envelope), throwsA(isA<RelayError>()));
+      }
+      receipt = {'queued': 2};
+      expect(await client.send(envelope), {'a', 'b'});
+    },
+  );
+
   test(
     'a coach\'s group and a direct thread, end to end through the relay',
     () async {

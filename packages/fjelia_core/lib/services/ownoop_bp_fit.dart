@@ -122,11 +122,12 @@ List<(BpRecording, BpValue)> ownoopCuffPairs(
   final pairs = <(BpRecording, BpValue)>[];
   for (final c in cuff) {
     BpRecording? best;
-    Duration? gap;
+    final target = c.at.microsecondsSinceEpoch - middle.inMicroseconds;
+    int? gap;
     for (final w in windows) {
       if (used.contains(w.id)) continue;
-      final d = w.start.add(middle).difference(c.at).abs();
-      if (d > ownoopCuffPairWindow) continue;
+      final d = (w.start.microsecondsSinceEpoch - target).abs();
+      if (d > ownoopCuffPairWindow.inMicroseconds) continue;
       if (gap == null || d < gap) {
         gap = d;
         best = w;
@@ -196,7 +197,7 @@ OwnoopBpFit? ownoopBpFit({
         final near = [
           for (final w in windows)
             if (w.start.difference(r.start).abs() <= ownoopSmoothing)
-              if (m.estimate(w) case final v?) v,
+              ?m.estimate(w),
         ];
         return near.isEmpty
             ? null

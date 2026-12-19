@@ -206,23 +206,51 @@ class RelayClient {
     signedIn: true,
   );
 
-  ///
+  /// Returns devices for which the relay accepted the envelope. By default
+  /// a partial result must not advance a change cursor or remove a link.
   /// [alert]: what the envelope holds, so the relay rings the other
   /// people's phones with a push saying only that (it cannot read the
   /// envelope to know).
-  Future<void> send(
+  Future<Set<String>> send(
     Map<String, Object> envelope, {
     RelayAlert alert = RelayAlert.none,
-  }) => _call(
-    'POST',
-    switch (alert) {
-      RelayAlert.none => '/v1/relay/envelopes',
-      RelayAlert.message => '/v1/relay/envelopes?alert=1',
-      RelayAlert.plan => '/v1/relay/envelopes?alert=plan',
-    },
-    body: envelope,
-    signedIn: true,
-  );
+    bool partial = false,
+  }) async {
+    final devices = {
+      for (final r in envelope['recipients'] as List) r['device'] as String,
+    };
+    final query = Uri(
+      queryParameters: {
+        'delivery': partial ? 'partial' : 'all',
+        if (alert == RelayAlert.message) 'alert': '1',
+        if (alert == RelayAlert.plan) 'alert': 'plan',
+      },
+    );
+    final response = await _call(
+      'POST',
+      '/v1/relay/envelopes?${query.query}',
+      body: envelope,
+      signedIn: true,
+    );
+    if (response is! Map || response['queued'] is! int) {
+      throw RelayError(502, 'missing queue receipt');
+    }
+    final count = response['queued'] as int;
+    final accepted = response['accepted'];
+    // Older relays return only a count. A short count cannot identify
+    // which devices got it, so leave the batch pending for a retry.
+    final queued = accepted is List
+        ? accepted.whereType<String>().toSet()
+        : count == devices.length
+        ? devices
+        : <String>{};
+    if (queued.length != count ||
+        !devices.containsAll(queued) ||
+        (!partial && queued.length != devices.length)) {
+      throw RelayError(503, 'incomplete queue receipt');
+    }
+    return queued;
+  }
 
   /// Waiting envelopes after [after]: (id, envelope) pairs, and whether more
   /// wait. [wait] is HTTP long-polling: the relay holds the request until an

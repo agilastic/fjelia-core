@@ -173,6 +173,22 @@ void main() {
     },
   );
 
+  // Run with TZ=Europe/Berlin to cover both clock changes.
+  for (final start in [DateTime(2026, 3, 23), DateTime(2026, 10, 19)]) {
+    test(
+      'copy week starting $start keeps weekdays and excludes next Monday',
+      () async {
+        DateTime day(int offset) =>
+            DateTime(start.year, start.month, start.day + offset);
+        await session('monday', start);
+        await session('sunday', day(6));
+        await session('next', day(7));
+        final copies = await edits.copyWeek(start);
+        expect(copies.map((s) => s.sessionDate), [day(7), day(13)]);
+      },
+    );
+  }
+
   test('build a workout, save it to the library and plan it again', () async {
     const draft = WorkoutDraft([
       DraftStep(kind: DraftStepKind.warmup, zone: 1, seconds: 600),

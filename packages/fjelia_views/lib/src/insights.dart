@@ -10,6 +10,7 @@ import 'package:fjelia_core/utils/week.dart';
 import 'package:fjelia_data/database.dart';
 
 import 'activities.dart';
+import 'activity_cache.dart';
 import 'analysis.dart' show bestOf, rideCurvesSince;
 import 'today.dart' show plannedSessionStates;
 
@@ -69,6 +70,7 @@ Future<ActivityInsights> loadActivityInsights(AppDatabase db, String id) async {
             for (final (rid, at, c) in await rideCurvesSince(
               db,
               start.subtract(const Duration(days: 90)),
+              before: start,
             ))
               if (rid != id && at.isBefore(start)) c,
           ]),
@@ -149,8 +151,6 @@ bool isWeekly(TrendMetric m) => switch (m) {
   _ => false,
 };
 
-final _aerobicCache = <String, AerobicEfficiency?>{};
-
 /// [metric] from [from] to [to] (both days included), oldest first: one
 /// point per activity, or per week for the weekly ones (empty weeks count
 /// as zero).
@@ -164,7 +164,11 @@ Future<List<TrendPoint>> loadTrend(
 }) async {
   final last = DateTime(to.year, to.month, to.day + 1);
   final items = [
-    for (final a in (await readActivityItems(db, since: dayOf(from))).reversed)
+    for (final a in (await readActivityItems(
+      db,
+      since: dayOf(from),
+      before: last,
+    )).reversed)
       if (a.start.isBefore(last) && filter.takes(a)) a,
   ];
   switch (metric) {
@@ -174,13 +178,13 @@ Future<List<TrendPoint>> loadTrend(
       ];
     case TrendMetric.efficiencyFactor:
     case TrendMetric.decoupling:
-      await _aerobicFor(db, [
+      final cache = await _aerobicFor(db, [
         for (final a in items)
           if (a.duration.inMinutes >= 20) a.id,
       ]);
       return [
         for (final a in items)
-          if (_aerobicCache[a.id] case final e?)
+          if (cache[a.id] case final e?)
             TrendPoint(
               a.start,
               metric == TrendMetric.efficiencyFactor
@@ -214,11 +218,15 @@ Future<List<TrendPoint>> loadTrend(
   }
 }
 
-Future<void> _aerobicFor(AppDatabase db, List<String> ids) async {
+Future<Map<String, AerobicEfficiency?>> _aerobicFor(
+  AppDatabase db,
+  List<String> ids,
+) async {
   final a = db.activityRecords;
+  final cache = ActivityCache.of(db).aerobic;
   final todo = [
     for (final id in ids)
-      if (!_aerobicCache.containsKey(id)) id,
+      if (!cache.containsKey(id)) id,
   ];
   for (var i = 0; i < todo.length; i += 20) {
     final part = todo.sublist(i, math.min(todo.length, i + 20));
@@ -228,7 +236,10 @@ Future<void> _aerobicFor(AppDatabase db, List<String> ids) async {
                 ..addColumns([a.activityId, a.metricsJson])
                 ..where(a.activityId.isIn(part)))
               .get())
-        (r.read(a.activityId)!, r.readWithConverter<String?, String>(a.metricsJson)),
+        (
+          r.read(a.activityId)!,
+          r.readWithConverter<String?, String>(a.metricsJson),
+        ),
     ];
     for (final (id, e) in await Isolate.run(
       () => [
@@ -236,9 +247,10 @@ Future<void> _aerobicFor(AppDatabase db, List<String> ids) async {
           (id, aerobicEfficiency(SampleSeries.fromMetrics(json))),
       ],
     )) {
-      _aerobicCache[id] = e;
+      cache[id] = e;
     }
   }
+  return cache;
 }
 
 // --- Planned against done, the whole roster ---------------------------------
@@ -290,7 +302,7 @@ Future<List<RosterWeek>> loadPlannedVsDone(
                 t.status.isIn([...plannedSessionStates, 'missed', 'skipped']),
           ))
           .get();
-  final done = await readActivityItems(db, since: first);
+  final done = await readActivityItems(db, since: first, before: end);
   return [
     for (var w = 0; w < weeks; w++)
       () {
@@ -358,14 +370,18 @@ Future<PeriodSummary> loadPeriodSummary(
 }) async {
   final last = DateTime(to.year, to.month, to.day + 1);
   final items = [
-    for (final a in await readActivityItems(db, since: dayOf(from)))
+    for (final a in await readActivityItems(
+      db,
+      since: dayOf(from),
+      before: last,
+    ))
       if (a.start.isBefore(last)) a,
   ];
-  await _aerobicFor(db, [
+  final cache = await _aerobicFor(db, [
     for (final a in items)
       if (a.duration.inMinutes >= 20) a.id,
   ]);
-  final aerobic = [for (final a in items) ?_aerobicCache[a.id]];
+  final aerobic = [for (final a in items) ?cache[a.id]];
   double? mean(Iterable<double> xs) =>
       xs.isEmpty ? null : xs.reduce((a, b) => a + b) / xs.length;
   final bySport = <ActivityKind, double>{};
@@ -387,7 +403,11 @@ Future<PeriodSummary> loadPeriodSummary(
     ]),
     decoupling: mean(aerobic.map((e) => e.decouplingPercent)),
     bestPower: bestOf([
-      for (final (_, at, c) in await rideCurvesSince(db, dayOf(from)))
+      for (final (_, at, c) in await rideCurvesSince(
+        db,
+        dayOf(from),
+        before: last,
+      ))
         if (at.isBefore(last)) c,
     ]),
   );

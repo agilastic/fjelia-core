@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:fjelia_core/models/heart_rate.dart';
 import 'package:fjelia_data/database.dart';

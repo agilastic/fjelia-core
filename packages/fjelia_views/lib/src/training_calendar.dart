@@ -116,7 +116,11 @@ Future<TrainingCalendar> loadTrainingCalendar(
   final last = DateTime(monday.year, monday.month, monday.day + 6);
   return trainingCalendarOf(
     [
-      for (final a in await readActivityItems(db))
+      for (final a in await readActivityItems(
+        db,
+        since: first,
+        before: DateTime(last.year, last.month, last.day + 1),
+      ))
         if (filter.matches(a.kind)) a,
     ],
     from: first,

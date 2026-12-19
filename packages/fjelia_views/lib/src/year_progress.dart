@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/activity_kind.dart';
 import 'package:fjelia_data/database.dart';
 
@@ -39,16 +38,10 @@ Future<List<YearProgress>> loadYearProgress(
 }) async {
   final today = now ?? DateTime.now();
   final first = from?.year ?? today.year - years + 1;
-  final a = db.activityRecords;
-  final rows =
-      await (db.select(a)..where(
-            (t) =>
-                t.startDate.isBiggerOrEqualValue(DateTime(first)) &
-                t.startDate.isSmallerThanValue(
-                  DateTime(today.year, today.month, today.day + 1),
-                ),
-          ))
-          .get();
+  final rows = await db.activitiesWithoutSeries(
+    from: DateTime(first),
+    before: DateTime(today.year, today.month, today.day + 1),
+  );
   final daily = <int, Map<int, double>>{};
   for (final r in rows) {
     if (!sport.matches(activityKind(r.type))) continue;
