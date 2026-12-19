@@ -12,7 +12,9 @@ import 'package:fjelia_core/services/heart_rate_thinning.dart'
     show thinHeartRate;
 import 'package:fjelia_core/services/bp_hourly.dart'
     show bpHourlyMeans, isBpReference;
+
 import 'series_pack.dart' show packSeries, unpackSeries;
+
 import 'package:fjelia_core/services/data_providers.dart'
     show bpKindOfType, bpSourceOfType, canonicalProviderKey, providerDerives;
 import 'package:fjelia_core/services/source_priority.dart'
@@ -3345,17 +3347,15 @@ class AppDatabase extends _$AppDatabase {
   // ── Heat acclimation / weather ───────────────────────────────────────────
 
   Future<int> upsertHeatDailyState(HeatDailyStateRecordsCompanion entry) =>
-      into(
-        heatDailyStateRecords,
-      ).insert(entry, mode: InsertMode.insertOrReplace);
+      into(heatDailyStateRecords)
+          .insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertHeatWorkoutContext(HeatWorkoutContextsCompanion entry) =>
       into(heatWorkoutContexts).insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertWeatherSnapshot(WeatherSnapshotRecordsCompanion entry) =>
-      into(
-        weatherSnapshotRecords,
-      ).insert(entry, mode: InsertMode.insertOrReplace);
+      into(weatherSnapshotRecords)
+          .insert(entry, mode: InsertMode.insertOrReplace);
 
   /// Cached weather within ~1 km and ±30 min of [at].
   Future<WeatherSnapshotRecord?> getWeatherSnapshotNear(
@@ -3724,6 +3724,7 @@ class AppDatabase extends _$AppDatabase {
       }
       await _recordHrZoneDefinitions();
       await installSync();
+      await _repickDaysOnce();
     },
     onUpgrade: (m, from, to) async {
       if (from < 62) {
@@ -4630,6 +4631,24 @@ class AppDatabase extends _$AppDatabase {
   /// HrZoneHistory alone. Earlier versions added a row from triggers on
   /// athlete_thresholds; that copy now follows the history, so the triggers
   /// would record every change twice.
+  /// How the day's value is picked among the devices ([deriveWellnessDay]);
+  /// raised when the rule changes, so the days already stored are picked
+  /// again once. 2: a worked-out value never replaces a measured one, and
+  /// fewer than 1,000 steps give way to a device with more (19 Dec 2026).
+  static const dayPickVersion = 2;
+
+  Future<void> _repickDaysOnce() async {
+    final mark = await derivationMark('fjelia', 'day_pick');
+    if ((mark?.algoVersion ?? 0) >= dayPickVersion) return;
+    // Nothing kept per device yet (a new database): nothing to pick again,
+    // and nothing written on opening.
+    if (await (select(deviceDayValues)..limit(1)).getSingleOrNull() == null) {
+      return;
+    }
+    await reapplyDayPriority();
+    await saveDerivationMark('fjelia', 'day_pick', algoVersion: dayPickVersion);
+  }
+
   Future<void> _recordHrZoneDefinitions() async {
     for (final sport in const ['running', 'cycling', 'swimming']) {
       for (final event in const ['insert', 'update']) {

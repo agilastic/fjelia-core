@@ -399,22 +399,25 @@ extension SummaryMetricPersistence on AppDatabase {
         variables: [Variable.withInt(from), Variable.withInt(from + 86400)],
       ).getSingleOrNull();
       if (exists == null) {
-        await into(
-          wellnessRecords,
-        ).insert(WellnessRecordsCompanion.insert(date: day));
+        await into(wellnessRecords)
+            .insert(WellnessRecordsCompanion.insert(date: day));
       }
       final keeping = {for (final r in rows) r.source};
       for (final metric in deviceDayMetrics) {
         final candidates = rows.where((r) => r.metric == metric).toList()
           ..sort((a, b) => rank(a.source).compareTo(rank(b.source)));
         if (candidates.isEmpty) continue;
-        final winner = candidates.first;
+        final winner = _dayWinner(metric, candidates);
         final previous = origins[metric]?.source;
         if (previous == 'manual') continue;
         if (previous != null &&
             previous != 'unknown' &&
             !keeping.contains(previous) &&
-            rank(previous) < rank(winner.source)) {
+            (rank(previous) < rank(winner.source) ||
+                // Measured, stored before devices kept their own: an
+                // estimate does not replace it either.
+                (winner.kind == 'derived' &&
+                    origins[metric]?.quality == 'observed'))) {
           continue;
         }
         final value = _intDayMetrics.contains(metric)
@@ -449,6 +452,32 @@ extension SummaryMetricPersistence on AppDatabase {
         );
       }
     });
+  }
+
+  /// Steps below which a device is passed over when another device counted
+  /// more that day: one not worn, or read before the day was under way
+  /// (a strap with 7 steps against a watch with 5,142, 18 Dec 2026).
+  static const lowStepsThreshold = 1000;
+
+  /// The day's value of [metric] from [byPriority] (highest first). A value a
+  /// device measured comes before one Fjelia worked out (the Whoop strap's
+  /// steps), whatever their priority: an estimate never replaces another
+  /// device's count. Among those, the first device, except that for steps one
+  /// with fewer than [lowStepsThreshold] gives way to the next that has more.
+  static DeviceDayValue _dayWinner(
+    String metric,
+    List<DeviceDayValue> byPriority,
+  ) {
+    final ranked = [
+      ...byPriority.where((r) => r.kind != 'derived'),
+      ...byPriority.where((r) => r.kind == 'derived'),
+    ];
+    if (metric != 'steps') return ranked.first;
+    for (final r in ranked) {
+      if (r.value >= lowStepsThreshold) return r;
+    }
+    // None reaches it: the one with the most.
+    return ranked.reduce((a, b) => b.value > a.value ? b : a);
   }
 
   /// Re-picks every day's values from the devices' own ([deriveWellnessDay]);

@@ -1,4 +1,7 @@
 import 'package:drift/drift.dart' hide isNull, isNotNull;
+
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:test/test.dart';
@@ -31,17 +34,20 @@ void main() {
 
   Future<WellnessRecord> stored() async => (await db.getWellnessForDate(day))!;
 
+  Future<void> coros(int steps) => db
+      .saveDeviceDay(day, 'coros', {'steps': steps.toDouble()})
+      .then((_) => db.deriveWellnessDay(day));
+  Future<String?> stepsSource() async =>
+      (await db.getMetricOrigins('wellness_records', day))['steps']?.source;
+
   test('the higher-ranked device wins each metric, in either order', () async {
-    order = ['whoop', 'garmin_api'];
-    await strap();
+    order = ['coros', 'garmin_api'];
+    await coros(18160);
     await garmin();
     var r = await stored();
-    // The strap has steps only: calories from Garmin.
+    // Coros has steps only: calories from Garmin.
     expect((r.steps, r.activeCalories), (18160, 640));
-    expect(
-      (await db.getMetricOrigins('wellness_records', day))['steps']?.source,
-      'whoop',
-    );
+    expect(await stepsSource(), 'coros');
 
     await db.close();
     db = AppDatabase(
@@ -49,22 +55,57 @@ void main() {
       metricPriorityReader: (_) async => order,
     );
     await garmin();
-    await strap();
+    await coros(18160);
     r = await stored();
     expect((r.steps, r.activeCalories), (18160, 640));
   });
 
   test('switching the priority brings the other device back', () async {
-    order = ['whoop', 'garmin_api'];
+    order = ['coros', 'garmin_api'];
     await garmin();
-    await strap();
+    await coros(18160);
     expect((await stored()).steps, 18160);
-    order = ['garmin_api', 'whoop'];
+    order = ['garmin_api', 'coros'];
     expect(await db.reapplyDayPriority(), 1);
     expect((await stored()).steps, 16235);
-    order = ['whoop', 'garmin_api'];
+    order = ['coros', 'garmin_api'];
     await db.reapplyDayPriority();
     expect((await stored()).steps, 18160);
+  });
+
+  test('the strap\'s worked-out steps never replace a device\'s count, '
+      'and are used when no device counted', () async {
+    order = ['whoop', 'garmin_api'];
+    await strap();
+    expect((await stored()).steps, 18160);
+    await garmin();
+    expect((await stored()).steps, 16235);
+    expect(await stepsSource(), 'garmin_api');
+    await strap();
+    expect((await stored()).steps, 16235);
+    // Both kept, each on its own.
+    final kept = {
+      for (final r in await db.select(db.deviceDayValues).get())
+        if (r.metric == 'steps') r.source: r.value,
+    };
+    expect(kept, {'whoop': 18160, 'garmin_api': 16235});
+  });
+
+  test('a device under 1,000 steps gives way to one with more', () async {
+    order = ['coros', 'garmin_api'];
+    await garmin();
+    await coros(7);
+    expect((await stored()).steps, 16235);
+    await coros(4200);
+    expect((await stored()).steps, 4200);
+  });
+
+  test('under 1,000 on every device: the most', () async {
+    order = ['coros', 'whoop'];
+    await coros(120);
+    await db.saveDeviceDay(day, 'whoop', {'steps': 640});
+    await db.deriveWellnessDay(day);
+    expect((await stored()).steps, 640);
   });
 
   test('a value entered by hand stays', () async {
@@ -108,9 +149,61 @@ void main() {
           );
       await strap();
       expect((await stored()).steps, 16235);
+      // Ranked first, the strap's estimate still does not replace it.
       order = ['whoop', 'garmin_api'];
       await db.reapplyDayPriority();
-      expect((await stored()).steps, 18160);
+      expect((await stored()).steps, 16235);
+      // A device that counts, ranked first, does.
+      order = ['coros', 'garmin_api'];
+      await coros(17000);
+      expect((await stored()).steps, 17000);
+    },
+  );
+
+  test(
+    'days picked under the old rule are picked again once, on opening',
+    () async {
+      order = ['whoop', 'garmin_api'];
+      final dir = Directory.systemTemp.createTempSync('day_pick');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/db.sqlite');
+      AppDatabase open() => AppDatabase(
+        NativeDatabase(file),
+        metricPriorityReader: (_) async => order,
+      );
+      var fileDb = open();
+      await fileDb.saveDeviceDay(day, 'garmin_api', {'steps': 5142});
+      await fileDb.saveDeviceDay(day, 'whoop', {'steps': 7});
+      // As the old rule left it: the strap's 7 steps on the day.
+      await fileDb
+          .into(fileDb.wellnessRecords)
+          .insert(
+            WellnessRecordsCompanion.insert(date: day, steps: const Value(7)),
+          );
+      await fileDb
+          .into(fileDb.summaryMetricOrigins)
+          .insertOnConflictUpdate(
+            SummaryMetricOriginsCompanion.insert(
+              summaryTable: 'wellness_records',
+              date: day,
+              metric: 'steps',
+              source: 'whoop',
+              quality: 'derived',
+              updatedAt: DateTime(2026, 12, 18),
+            ),
+          );
+      await fileDb.customStatement(
+        "DELETE FROM derivation_marks WHERE derivation = 'day_pick'",
+      );
+      await fileDb.close();
+
+      fileDb = open();
+      expect((await fileDb.getWellnessForDate(day))!.steps, 5142);
+      expect(
+        (await fileDb.derivationMark('fjelia', 'day_pick'))?.algoVersion,
+        AppDatabase.dayPickVersion,
+      );
+      await fileDb.close();
     },
   );
 
