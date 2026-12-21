@@ -6,6 +6,8 @@
 // running pace is a flat line at the bottom. Sports apps treat such moments
 // as stops, not as pace.
 
+import 'dart:math' as math;
+
 /// Pace (min/km) slower than this is never running pace in a chart. Walking
 /// breaks around 10–14 min/km stay visible; standing does not.
 const stopPaceMinutes = 15.0;
@@ -13,18 +15,50 @@ const stopPaceMinutes = 15.0;
 /// Below this speed a ride or walk counts as standing still (about 2 km/h).
 const stopSpeedMps = 0.55;
 
+/// A pace this many times slower than the run's median is standing or
+/// creeping to a halt, not running (5′00″ → 10′00″).
+const stopPaceFactor = 2.0;
+
+/// Samples on either side of a stop that are left out too: GPS speed lags,
+/// so the slowing into a stop and the start after it read as a crawl.
+const stopEdgeSamples = 3;
+
 /// Running pace per sample: null for a stop, so the line breaks there instead
-/// of shooting up. Single-sample GPS jumps are smoothed with a short median
-/// that never reaches across a stop.
+/// of shooting up. A stop is standing (under [stopSpeedMps]), a pace slower
+/// than [stopPaceMinutes] or [stopPaceFactor] times the median, and the
+/// [stopEdgeSamples] around it (21 Dec 2026: a fartlek's stops still dropped
+/// to 12′). Single-sample GPS jumps are smoothed with a short median that
+/// never reaches across a stop.
 List<double?> chartPace(List<double?> speedsMps, {int window = 9}) {
-  final raw = [
-    for (final s in speedsMps)
-      s == null || !s.isFinite || s < stopSpeedMps ? null : 1000 / s / 60,
-  ];
   final moving = [
-    for (final p in raw) p == null || p > stopPaceMinutes ? null : p,
+    for (final s in speedsMps)
+      s == null ||
+              !s.isFinite ||
+              s < stopSpeedMps ||
+              1000 / s / 60 > stopPaceMinutes
+          ? null
+          : 1000 / s / 60,
   ];
-  return _rollingMedian(moving, window);
+  // Smoothed first: a single GPS dip is a jump to smooth, not a stop; only
+  // a slowing that lasts counts against the median.
+  final smooth = _rollingMedian(moving, window);
+  final running = [...smooth.whereType<double>()]..sort();
+  final limit = running.isEmpty
+      ? stopPaceMinutes
+      : math.min(
+          stopPaceMinutes,
+          running[running.length ~/ 2] * stopPaceFactor,
+        );
+  final stopped = [for (final p in smooth) p == null || p > limit];
+  return [
+    for (var i = 0; i < smooth.length; i++)
+      () {
+        for (var j = i - stopEdgeSamples; j <= i + stopEdgeSamples; j++) {
+          if (j >= 0 && j < smooth.length && stopped[j]) return null;
+        }
+        return smooth[i];
+      }(),
+  ];
 }
 
 /// Speed (km/h) per sample, standing still left out and jumps smoothed.
