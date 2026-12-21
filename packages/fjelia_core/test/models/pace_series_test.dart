@@ -60,4 +60,18 @@ void main() {
     expect(high - low, greaterThanOrEqualTo(1));
     expect(robustRange(const []), (0, 1));
   });
+
+  test('focusRange zooms to the efforts: a warm-up and walk breaks are '
+      'clipped', () {
+    final hr = [
+      for (var i = 0; i < 3; i++) 80.0 + i * 10, // warm-up
+      for (var i = 0; i < 100; i++) 150.0 + (i % 10), // the efforts
+      for (var i = 0; i < 2; i++) 118.0, // a walk break
+    ];
+    final (low, high) = focusRange(hr, minSpan: 15);
+    expect(low, greaterThan(140));
+    expect(high, lessThan(165));
+    final (wideLow, _) = robustRange(hr);
+    expect(wideLow, lessThan(low));
+  });
 }

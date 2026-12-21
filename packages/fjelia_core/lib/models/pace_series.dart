@@ -59,13 +59,16 @@ List<double?> _rollingMedian(List<double?> values, int window) {
   ];
 }
 
-/// The axis range that shows the bulk of the values: the 2nd to 98th
-/// percentile with some room, so one leftover outlier cannot flatten the
-/// rest. Values outside are clipped at the edge of the chart.
+/// The axis range that shows the bulk of the values: the [lower] to [upper]
+/// quantile (2nd to 98th percentile by default) with some room, so one
+/// leftover outlier cannot flatten the rest. Values outside are clipped at
+/// the edge of the chart.
 (double, double) robustRange(
   Iterable<double> values, {
   double minSpan = 1,
   double padding = .12,
+  double lower = .02,
+  double upper = .98,
 }) {
   final sorted = [
     for (final v in values)
@@ -73,7 +76,7 @@ List<double?> _rollingMedian(List<double?> values, int window) {
   ]..sort();
   if (sorted.isEmpty) return (0, minSpan);
   double at(double q) => sorted[((sorted.length - 1) * q).round()];
-  var low = at(.02), high = at(.98);
+  var low = at(lower), high = at(upper);
   if (high - low < minSpan) {
     final mid = (high + low) / 2;
     low = mid - minSpan / 2;
@@ -82,3 +85,11 @@ List<double?> _rollingMedian(List<double?> values, int window) {
   final pad = (high - low) * padding;
   return (low - pad, high + pad);
 }
+
+/// The range an activity chart zooms to for heart rate and pace: the 5th to
+/// 95th percentile with little room, so the nuances of the steady parts fill
+/// the chart and a warm-up, a walk break or a stop is clipped at its edge
+/// instead of stretching the axis (21 Dec 2026: a fartlek's heart rate ran
+/// from 80 to 170 and its pace from 4′ to 13′, the efforts a thin band).
+(double, double) focusRange(Iterable<double> values, {double minSpan = 1}) =>
+    robustRange(values, minSpan: minSpan, padding: .06, lower: .05, upper: .95);
