@@ -223,9 +223,15 @@ class PlanWorkoutBuilder {
     // Phase match, widening to neighbouring phases if needed.
     final idx = planPhaseOrder.indexOf(phase);
     final phases = <String>{phase};
-    if (idx > 0) phases.add(planPhaseOrder[idx - 1]);
-    if (idx >= 0 && idx < planPhaseOrder.length - 1) {
-      phases.add(planPhaseOrder[idx + 1]);
+    if (phase == 'recovery') {
+      // A recovery week trains like the base, easily: never a race or taper
+      // template (22 Dec 2026: "Taper Trail Long Run" in a recovery week).
+      phases.add('base');
+    } else {
+      if (idx > 0) phases.add(planPhaseOrder[idx - 1]);
+      if (idx >= 0 && idx < planPhaseOrder.length - 1) {
+        phases.add(planPhaseOrder[idx + 1]);
+      }
     }
     final exact = pool
         .where((t) => t.targetPhase.split(',').contains(phase))

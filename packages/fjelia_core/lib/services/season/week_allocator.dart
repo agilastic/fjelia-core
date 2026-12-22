@@ -328,9 +328,15 @@ class WeekAllocator {
         longTargets: const {},
       );
     }
+    // An unloading week (every goal unloads): strength is one short core
+    // and stability session, as in a single goal's recovery week, not two
+    // full-body ones (22 Dec 2026).
+    final unloading = needs.every((n) => n.intent == GoalIntent.unload);
     // Strength takes its time first; the goals share what is left, and the
     // whole week is held to the budget again at the end.
-    final strengthMin = input.strengthSessions * 45;
+    final strengthMin = unloading
+        ? (input.strengthSessions > 0 ? 30 : 0)
+        : input.strengthSessions * 45;
     final budget = math.max(0.0, input.budgetMin - strengthMin);
     final totalWeight = needs.fold<double>(0, (a, n) => a + n.weight);
 
@@ -490,22 +496,37 @@ class WeekAllocator {
     }
 
     // Strength is part of the week, under the same limits.
-    for (final day in input.strengthDays.take(2)) {
+    for (final day in input.strengthDays.take(unloading ? 1 : 2)) {
       slots.add(
-        AllocatedSlot(
-          sport: 'strength',
-          sessionType: 'key',
-          subType: 'strengthFull',
-          zone: 3,
-          weekday: day,
-          targetMin: 45,
-          minMin: 30,
-          maxMin: 60,
-          role: 'support',
-          objective: 'Strength to support your training',
-          phase: '',
-          rank: 3,
-        ),
+        unloading
+            ? AllocatedSlot(
+                sport: 'strength',
+                sessionType: 'key',
+                subType: 'strengthCore',
+                zone: 2,
+                weekday: day,
+                targetMin: 30,
+                minMin: 20,
+                maxMin: 35,
+                role: 'support',
+                objective: 'Core and stability in the recovery week',
+                phase: '',
+                rank: 3,
+              )
+            : AllocatedSlot(
+                sport: 'strength',
+                sessionType: 'key',
+                subType: 'strengthFull',
+                zone: 3,
+                weekday: day,
+                targetMin: 45,
+                minMin: 30,
+                maxMin: 60,
+                role: 'support',
+                objective: 'Strength to support your training',
+                phase: '',
+                rank: 3,
+              ),
       );
     }
 
@@ -659,7 +680,15 @@ class WeekAllocator {
     final blockWeek = input.weekIndex % math.max(2, input.cycle);
     final ramp = 0.6 + 0.4 * n.progress;
     switch (n.intent) {
+      // An unloading week: half the regular long ride, and never more than
+      // 70 % of what this point of the preparation asks. Half alone was
+      // barely shorter than the weeks around it early on (22 Dec 2026:
+      // 151 min after 190).
       case GoalIntent.unload:
+        return (
+          minutes: math.min(regular * 0.5, regular * ramp * 0.7),
+          key: false,
+        );
       case GoalIntent.sharpen:
         return (minutes: regular * 0.5, key: false);
       case GoalIntent.maintain:
