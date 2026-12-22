@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:fjelia_core/services/ownoop_bp.dart';
+import 'package:fjelia_core/services/btwop_bp.dart';
 import 'package:fjelia_core/services/hilo/offline_bp.dart';
-import 'package:fjelia_core/services/ownoop_device_family.dart';
-import 'package:fjelia_core/services/ownoop_framing.dart';
+import 'package:fjelia_core/services/btwop_device_family.dart';
+import 'package:fjelia_core/services/btwop_framing.dart';
 import 'package:test/test.dart';
 
 const startSecond = 1796932800;
@@ -28,19 +28,19 @@ void main() {
         d.setInt32(39 + 4 * i, value, Endian.little);
         d.setInt32(239 + 4 * i, value, Endian.little);
       }
-      frames.add(ownoopFrame(record, family: DeviceFamily.ownoop5));
+      frames.add(btwopFrame(record, family: DeviceFamily.btwop5));
       final live = Uint8List.fromList(record)..[0] = 43;
-      frames.add(ownoopFrame(live, family: DeviceFamily.ownoop5));
+      frames.add(btwopFrame(live, family: DeviceFamily.btwop5));
       final hr = Uint8List(82);
       final h = ByteData.sublistView(hr);
       hr[0] = 47;
       hr[1] = 18;
       h.setUint32(7, startSecond + second, Endian.little);
       hr[14] = 60;
-      frames.add(ownoopFrame(hr, family: DeviceFamily.ownoop5));
+      frames.add(btwopFrame(hr, family: DeviceFamily.btwop5));
     }
   });
-  List<BpRecording> windows() => ownoopBpRecordings(frames, slot: 'B');
+  List<BpRecording> windows() => btwopBpRecordings(frames, slot: 'B');
   List<int> starts() => [
     for (final w in windows()) w.start.millisecondsSinceEpoch ~/ 1000,
   ];
@@ -58,7 +58,7 @@ void main() {
       hr[14] = 60;
       h.setUint16(67, status?.call(second) ?? 0x0c00, Endian.little);
       h.setFloat32(105, noise(second), Endian.little);
-      frames.add(ownoopFrame(hr, family: DeviceFamily.ownoop5));
+      frames.add(btwopFrame(hr, family: DeviceFamily.btwop5));
     }
   }
 
@@ -73,7 +73,7 @@ void main() {
 
   test('missing seconds cannot be bridged into a pulse window', () {
     frames.removeWhere(
-      (b) => b.length == 2140 && ownoopU32(b, 15) == startSecond + 45,
+      (b) => b.length == 2140 && btwopU32(b, 15) == startSecond + 45,
     );
     // The first window stays; none spans the missing second.
     expect(windows().map((w) => w.start.millisecondsSinceEpoch ~/ 1000), [
@@ -83,10 +83,10 @@ void main() {
 
   test('contradictory samples at one timestamp exclude that second', () {
     final frame = frames.firstWhere(
-      (b) => b.length == 2140 && ownoopU32(b, 15) == startSecond + 45,
+      (b) => b.length == 2140 && btwopU32(b, 15) == startSecond + 45,
     );
     final body = List<int>.from(frame.sublist(8, frame.length - 4))..[239] ^= 1;
-    frames.add(ownoopFrame(body, family: DeviceFamily.ownoop5));
+    frames.add(btwopFrame(body, family: DeviceFamily.btwop5));
     expect(windows().map((w) => w.start.millisecondsSinceEpoch ~/ 1000), [
       startSecond,
     ]);

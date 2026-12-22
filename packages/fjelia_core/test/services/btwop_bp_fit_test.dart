@@ -1,12 +1,12 @@
 import 'package:fjelia_core/services/hilo/offline_bp.dart';
 import 'package:fjelia_core/services/hilo/pulse_shape.dart';
-import 'package:fjelia_core/services/ownoop_bp_fit.dart';
+import 'package:fjelia_core/services/btwop_bp_fit.dart';
 import 'package:test/test.dart';
 
 /// Synthetic windows (no real data): a hidden pressure that moves the pulse
 /// shape; the bracelet reads it, a cuff reads it 5 mmHg higher. A window
 /// every 80 minutes: 60 of them span more than three days, as the checks
-/// must ([ownoopMinCheckDays]).
+/// must ([btwopMinCheckDays]).
 void main() {
   final t0 = DateTime.utc(2026, 12, 10, 8);
   double pressure(int i) => 120 + 12 * ((i % 12) - 6) / 6;
@@ -40,7 +40,7 @@ void main() {
   ];
 
   test('the bracelet teaches, the cuff sets the level, checks come after', () {
-    final fit = ownoopBpFit(
+    final fit = btwopBpFit(
       windowsBySlot: {'A': windows, 'B': windows.take(10).toList()},
       teacher: teacher,
       cuff: cuff,
@@ -57,7 +57,7 @@ void main() {
 
   test('a strap that sees no change is not drawn', () {
     final flat = [for (var i = 0; i < 60; i++) window(i, flat: true)];
-    final fit = ownoopBpFit(
+    final fit = btwopBpFit(
       windowsBySlot: {'A': flat},
       teacher: teacher,
       cuff: cuff,
@@ -67,11 +67,11 @@ void main() {
 
   test('without the bracelet or a cuff there is no fit', () {
     expect(
-      ownoopBpFit(windowsBySlot: {'A': windows}, teacher: const [], cuff: cuff),
+      btwopBpFit(windowsBySlot: {'A': windows}, teacher: const [], cuff: cuff),
       isNull,
     );
     expect(
-      ownoopBpFit(
+      btwopBpFit(
         windowsBySlot: {'A': windows},
         teacher: teacher,
         cuff: const [],
@@ -81,7 +81,7 @@ void main() {
   });
 
   test('a cuff reading pairs with one window within three minutes', () {
-    final pairs = ownoopCuffPairs(windows.take(3).toList(), [
+    final pairs = btwopCuffPairs(windows.take(3).toList(), [
       BpReading(middle(0).add(const Duration(minutes: 1)), BpValue(125, 80)),
       BpReading(middle(0).add(const Duration(minutes: 2)), BpValue(126, 80)),
       BpReading(middle(2).add(const Duration(minutes: 9)), BpValue(127, 80)),
@@ -92,7 +92,7 @@ void main() {
   test('progress says what is still needed, also before a fit', () {
     // Nothing yet: measurements on three days (each later one checks the
     // level) and all eight bracelet pairs.
-    var p = ownoopBpStatus(
+    var p = btwopBpStatus(
       windowsBySlot: {'A': windows},
       teacher: const [],
       cuff: const [],
@@ -101,7 +101,7 @@ void main() {
     expect([p.teacherNeeded, p.sessionsNeeded, p.done], [8, 3, false]);
 
     // Three bracelet pairs and one round of three cuff readings.
-    p = ownoopBpStatus(
+    p = btwopBpStatus(
       windowsBySlot: {'A': windows},
       teacher: teacher.take(3).toList(),
       cuff: cuff.take(3).toList(),
@@ -116,7 +116,7 @@ void main() {
     );
 
     // Everything: calibrated, checked and drawn.
-    final s = ownoopBpStatus(
+    final s = btwopBpStatus(
       windowsBySlot: {'A': windows},
       teacher: teacher,
       cuff: cuff,
@@ -127,7 +127,7 @@ void main() {
 
   test('a calibrated strap that sees no change is flat, not done', () {
     final flat = [for (var i = 0; i < 60; i++) window(i, flat: true)];
-    final p = ownoopBpStatus(
+    final p = btwopBpStatus(
       windowsBySlot: {'A': flat},
       teacher: teacher,
       cuff: cuff,
@@ -143,7 +143,7 @@ void main() {
       for (final i in [1, 3, 5, 25, 37, 49, 57])
         BpReading(middle(i), BpValue(240 - pressure(i) + 5, 82)),
     ];
-    final s = ownoopBpStatus(
+    final s = btwopBpStatus(
       windowsBySlot: {'A': windows},
       teacher: teacher,
       cuff: against,
@@ -155,7 +155,7 @@ void main() {
   });
 
   test('a good fit says how far it was off, beside the cuff mean', () {
-    final p = ownoopBpStatus(
+    final p = btwopBpStatus(
       windowsBySlot: {'A': windows},
       teacher: teacher,
       cuff: cuff,
@@ -168,7 +168,7 @@ void main() {
     // window, the sessions twelve hours apart (nine windows).
     List<BpReading> sessions(int n, {int offset = 0}) => [
       for (var s = 0; s < n; s++)
-        for (var r = 0; r < ownoopRoundsPerSession; r++)
+        for (var r = 0; r < btwopRoundsPerSession; r++)
           BpReading(
             middle(9 * s + r + offset),
             BpValue(pressure(9 * s + r + offset) + 5, 82),
@@ -176,7 +176,7 @@ void main() {
     ];
 
     test('nothing yet: four measurements with cuff and strap', () {
-      final p = ownoopBpStatus(
+      final p = btwopBpStatus(
         windowsBySlot: {'A': windows},
         teacher: const [],
         cuff: const [],
@@ -185,7 +185,7 @@ void main() {
     });
 
     test('each measurement brings it closer', () {
-      final after2 = ownoopBpStatus(
+      final after2 = btwopBpStatus(
         windowsBySlot: {'A': windows},
         teacher: const [],
         cuff: sessions(2),
@@ -197,7 +197,7 @@ void main() {
     test('enough measurements: taught, checked against later ones, drawn '
         'only when better than the cuff mean', () {
       // Three to teach, four to check: their checks lie on three days.
-      final s = ownoopBpStatus(
+      final s = btwopBpStatus(
         windowsBySlot: {'A': windows},
         teacher: const [],
         cuff: sessions(7),
@@ -206,7 +206,7 @@ void main() {
       expect(s.fit!.cuffTaught, isTrue);
       expect(s.fit!.checks, isNotEmpty);
       expect(s.progress.teacherNeeded, 0);
-      expect(s.progress.checkDays, greaterThanOrEqualTo(ownoopMinCheckDays));
+      expect(s.progress.checkDays, greaterThanOrEqualTo(btwopMinCheckDays));
       expect(s.progress.sessionsNeeded, 0);
       expect(s.progress.done, isTrue);
       final e = s.fit!.estimates.firstWhere((e) => e.recording.id == 'w40');
@@ -251,7 +251,7 @@ void main() {
       for (final i in [37, 38])
         BpReading(middle(i), BpValue(pressure(i) + 15, 82)),
     ];
-    final fit = ownoopBpFit(
+    final fit = btwopBpFit(
       windowsBySlot: {'A': windows},
       teacher: teacher,
       cuff: moved,
@@ -269,7 +269,7 @@ void main() {
           BpValue(125, 82),
         ),
     ];
-    final s = ownoopBpStatus(
+    final s = btwopBpStatus(
       windowsBySlot: {'A': windows},
       teacher: teacher,
       cuff: oneDay,
@@ -288,7 +288,7 @@ void main() {
     );
     expect(offlineBpTeacherPairs([w], [reading]), isEmpty);
     expect(
-      offlineBpTeacherPairs([w], [reading], window: ownoopTeacherWindow),
+      offlineBpTeacherPairs([w], [reading], window: btwopTeacherWindow),
       hasLength(1),
     );
   });
@@ -309,11 +309,11 @@ void main() {
     final raw = [
       for (var m = 0; m < 60; m++) e(m, m == 30 ? 200 : (m.isEven ? 120 : 140)),
     ];
-    final smooth = ownoopSmoothed(raw);
+    final smooth = btwopSmoothed(raw);
     final at30 = smooth.firstWhere((x) => x.recording.id == 'm30');
     expect(at30.value.systolic, inInclusiveRange(120, 140), reason: 'no spike');
     // Far from anything else, a window stands alone.
-    final lone = ownoopSmoothed([e(0, 125), e(90, 135)]);
+    final lone = btwopSmoothed([e(0, 125), e(90, 135)]);
     expect([for (final x in lone) x.value.systolic], [125, 135]);
   });
 

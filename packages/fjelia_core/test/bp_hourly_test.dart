@@ -57,8 +57,8 @@ void main() {
     // (0 + 20 + 3·40) / 5 = 28 minutes.
     expect(aktiia.measuredAt.isAtSameMomentAs(at(28)), isTrue);
     expect(aktiia.type, 'POD');
-    final ownoop = means.firstWhere((m) => m.source == 'ownoop');
-    expect((ownoop.systolic, ownoop.count, ownoop.kind), (145, 2, 'derived'));
+    final btwop = means.firstWhere((m) => m.source == 'ownoop');
+    expect((btwop.systolic, btwop.count, btwop.kind), (145, 2, 'derived'));
   });
 
   test('cuff and set-up readings stay; a merged hour is left alone', () {

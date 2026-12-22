@@ -1,19 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:fjelia_core/models/garmin_data.dart' show SleepPhase;
-import 'package:fjelia_core/services/ownoop_protocol.dart'
-    show OwnoopSensorRecord;
-import 'package:fjelia_core/services/ownoop_sleep.dart';
+import 'package:fjelia_core/services/btwop_protocol.dart'
+    show BtwopSensorRecord;
+import 'package:fjelia_core/services/btwop_sleep.dart';
 import 'package:test/test.dart';
 
 void main() {
   // A synthetic night: still wrist (flat gravity with tiny jitter) and a low,
   // gently varying heart rate for several hours, framed by awake activity.
-  List<OwnoopSensorRecord> night(DateTime bed) {
+  List<BtwopSensorRecord> night(DateTime bed) {
     final r = math.Random(7);
-    final out = <OwnoopSensorRecord>[];
-    OwnoopSensorRecord rec(int sec, int hr, double jitter, int rr) =>
-        OwnoopSensorRecord(
+    final out = <BtwopSensorRecord>[];
+    BtwopSensorRecord rec(int sec, int hr, double jitter, int rr) =>
+        BtwopSensorRecord(
           timestamp: bed.add(Duration(seconds: sec)),
           heartRate: hr,
           rrMs: [rr],
@@ -43,7 +43,7 @@ void main() {
 
   test('stages a still night into wake/NREM/REM phases', () {
     final bed = DateTime.utc(2026, 12, 10, 23);
-    final sleeps = ownoopSleep(
+    final sleeps = btwopSleep(
       night(bed),
       now: bed.add(const Duration(hours: 10)),
     );
@@ -68,17 +68,14 @@ void main() {
     final r = math.Random(1);
     final moving = [
       for (var s = 0; s < 3600; s++)
-        OwnoopSensorRecord(
+        BtwopSensorRecord(
           timestamp: bed.add(Duration(seconds: s)),
           heartRate: 80 + r.nextInt(20),
           gravity: [r.nextDouble(), r.nextDouble(), r.nextDouble()],
           sleepState: 0,
         ),
     ];
-    expect(
-      ownoopSleep(moving, now: bed.add(const Duration(hours: 5))),
-      isEmpty,
-    );
+    expect(btwopSleep(moving, now: bed.add(const Duration(hours: 5))), isEmpty);
   });
 
   test('a night still in progress is not returned', () {
@@ -87,10 +84,10 @@ void main() {
     // night is long enough to stage but not over.
     final now = bed.add(const Duration(hours: 5));
     final sofar = night(bed).where((r) => !r.timestamp.isAfter(now)).toList();
-    expect(ownoopSleep(sofar, now: now), isEmpty);
+    expect(btwopSleep(sofar, now: now), isEmpty);
     // The same record, read once the night is over, gives it.
     expect(
-      ownoopSleep(sofar, now: now.add(const Duration(hours: 1))),
+      btwopSleep(sofar, now: now.add(const Duration(hours: 1))),
       hasLength(1),
     );
   });
@@ -123,7 +120,7 @@ void main() {
     final t = DateTime.utc(2026, 12, 11);
     final recs = [
       for (var s = 0; s < 10; s++)
-        OwnoopSensorRecord(
+        BtwopSensorRecord(
           timestamp: t.add(Duration(seconds: s)),
           heartRate: 55,
           sleepState: s < 7 ? 2 : 0,
@@ -136,11 +133,11 @@ void main() {
     final bedLocal = DateTime(2026, 12, 10, 23);
 
     /// A worn-all-day stretch: [from] for [length] with the wrist moving.
-    List<OwnoopSensorRecord> moving(DateTime from, Duration length) {
+    List<BtwopSensorRecord> moving(DateTime from, Duration length) {
       final r = math.Random(3);
       return [
         for (var s = 0; s < length.inSeconds; s++)
-          OwnoopSensorRecord(
+          BtwopSensorRecord(
             timestamp: from.add(Duration(seconds: s)),
             heartRate: 70 + r.nextInt(15),
             rrMs: const [820],
@@ -151,7 +148,7 @@ void main() {
     }
 
     test('a night belongs to the day it ended', () {
-      final sleeps = ownoopSleep(
+      final sleeps = btwopSleep(
         night(bedLocal),
         now: bedLocal.add(const Duration(hours: 10)),
       );
@@ -166,7 +163,7 @@ void main() {
 
     test('a night that starts after midnight is dated by that same day', () {
       final late = DateTime(2026, 12, 11, 0, 30);
-      final sleeps = ownoopSleep(
+      final sleeps = btwopSleep(
         night(late),
         now: late.add(const Duration(hours: 10)),
       );
@@ -176,7 +173,7 @@ void main() {
 
     test('a night that starts just before midnight ends on the next day', () {
       final late = DateTime(2026, 12, 10, 23, 59);
-      final sleeps = ownoopSleep(
+      final sleeps = btwopSleep(
         night(late),
         now: late.add(const Duration(hours: 10)),
       );
@@ -192,7 +189,7 @@ void main() {
         ...moving(dayStart, second.difference(dayStart)),
         ...night(second), // the night of the 11th to the 12th
       ];
-      final sleeps = ownoopSleep(
+      final sleeps = btwopSleep(
         records,
         now: second.add(const Duration(days: 1)),
       );
@@ -214,7 +211,7 @@ void main() {
           const Duration(hours: 2),
         ),
         for (var s = 0; s < 40 * 60; s++)
-          OwnoopSensorRecord(
+          BtwopSensorRecord(
             timestamp: noon.add(Duration(seconds: s)),
             heartRate: 58 + r.nextInt(4),
             rrMs: const [1000],
@@ -227,7 +224,7 @@ void main() {
         ),
       ];
       expect(
-        ownoopSleep(desk, now: noon.add(const Duration(hours: 6))),
+        btwopSleep(desk, now: noon.add(const Duration(hours: 6))),
         isEmpty,
       );
     });
@@ -237,14 +234,14 @@ void main() {
       () {
         final noState = [
           for (final r in night(bedLocal))
-            OwnoopSensorRecord(
+            BtwopSensorRecord(
               timestamp: r.timestamp,
               heartRate: r.heartRate,
               rrMs: r.rrMs,
               gravity: r.gravity,
             ),
         ];
-        final sleeps = ownoopSleep(
+        final sleeps = btwopSleep(
           noState,
           now: bedLocal.add(const Duration(hours: 10)),
         );
@@ -258,7 +255,7 @@ void main() {
       final records = night(bedLocal);
       // Now is the moment of the last record: no 30 minutes have passed, but
       // ten minutes of waking movement follow the night.
-      final sleeps = ownoopSleep(records, now: records.last.timestamp);
+      final sleeps = btwopSleep(records, now: records.last.timestamp);
       expect(sleeps, hasLength(1));
     });
 
@@ -270,7 +267,7 @@ void main() {
             ),
           )
           .toList();
-      expect(ownoopSleep(records, now: records.last.timestamp), isEmpty);
+      expect(btwopSleep(records, now: records.last.timestamp), isEmpty);
     });
   });
 }

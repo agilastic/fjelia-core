@@ -41,7 +41,7 @@ const _estimateTypes = {'OFFLINE', 'OWNOOP'};
 /// in the charts it stays a value that was actually measured. Offline
 /// estimates are thinned on their own, so that neither they nor the
 /// bracelet's readings, their reference, push the other out; so are the
-/// Ownoop strap's. Each device is thinned on its own: one device's reading
+/// Btwop strap's. Each device is thinned on its own: one device's reading
 /// never pushes out another's.
 Set<int> bpToKeep(Iterable<BpMeasurement> rows) {
   final keep = <int>{};
@@ -83,7 +83,7 @@ Set<int> bpToKeep(Iterable<BpMeasurement> rows) {
 
 /// The readings for Apple Health: the same choice as the stored data, so the
 /// Health app holds at most one reading per window, also for today. Offline
-/// and Ownoop estimates stay in the app: they are no measurement.
+/// and Btwop estimates stay in the app: they are no measurement.
 List<BpMeasurement> bpForExport(List<BpMeasurement> rows) {
   final keep = bpToKeep(rows);
   return [

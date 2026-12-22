@@ -12,18 +12,18 @@ import 'dart:math' as math;
 import 'hilo/offline_bp.dart';
 
 /// How many checked cuff readings the strap's estimate needs to be drawn.
-const ownoopMinChecks = 3;
+const btwopMinChecks = 3;
 
 /// On how many days its checks must lie: the three rounds of one
 /// measurement say little about another day (16 Dec 2026: three checks,
 /// all of one morning).
-const ownoopMinCheckDays = 3;
+const btwopMinCheckDays = 3;
 
 /// How far a bracelet reading may be from a strap window's middle to teach
 /// it. The strap's windows and the bracelet's readings are not taken
 /// together, and pressure at rest changes little in minutes: three
 /// minutes gave about a sixth more pairs than the bracelet's own minute.
-const ownoopTeacherWindow = Duration(minutes: 3);
+const btwopTeacherWindow = Duration(minutes: 3);
 
 /// Each strap estimate is the median of the strap's windows this far either
 /// side of it. A 30 s window of the strap is noisier than a recording of
@@ -31,7 +31,7 @@ const ownoopTeacherWindow = Duration(minutes: 3);
 /// (16 Dec 2026, nine checks on two days; ±5 and ±10 minutes did not
 /// help). The checks are made of the smoothed estimates too, so they test
 /// what is shown.
-const ownoopSmoothing = Duration(minutes: 20);
+const btwopSmoothing = Duration(minutes: 20);
 
 /// The median of [values].
 double _median(List<double> values) {
@@ -41,9 +41,9 @@ double _median(List<double> values) {
 }
 
 /// [estimates] (by time) each as the median of those within [span] of it.
-List<OfflineBpEstimate> ownoopSmoothed(
+List<OfflineBpEstimate> btwopSmoothed(
   List<OfflineBpEstimate> estimates, {
-  Duration span = ownoopSmoothing,
+  Duration span = btwopSmoothing,
 }) {
   final sorted = [...estimates]
     ..sort((a, b) => a.recording.start.compareTo(b.recording.start));
@@ -73,14 +73,14 @@ List<OfflineBpEstimate> ownoopSmoothed(
 }
 
 /// The rounds of one measurement with the cuff (Measure blood pressure).
-const ownoopRoundsPerSession = 3;
+const btwopRoundsPerSession = 3;
 
 /// How far a cuff reading may be from a strap window's middle to pair.
-const ownoopCuffPairWindow = Duration(minutes: 3);
+const btwopCuffPairWindow = Duration(minutes: 3);
 
 /// What the strap's blood pressure comes to.
-class OwnoopBpFit {
-  const OwnoopBpFit({
+class BtwopBpFit {
+  const BtwopBpFit({
     required this.slot,
     required this.estimates,
     required this.checks,
@@ -112,8 +112,8 @@ class OwnoopBpFit {
 }
 
 /// Each of [cuff]'s readings with the strap window whose middle is nearest,
-/// within [ownoopCuffPairWindow]; each window once.
-List<(BpRecording, BpValue)> ownoopCuffPairs(
+/// within [btwopCuffPairWindow]; each window once.
+List<(BpRecording, BpValue)> btwopCuffPairs(
   List<BpRecording> windows,
   List<BpReading> cuff,
 ) {
@@ -127,7 +127,7 @@ List<(BpRecording, BpValue)> ownoopCuffPairs(
     for (final w in windows) {
       if (used.contains(w.id)) continue;
       final d = (w.start.microsecondsSinceEpoch - target).abs();
-      if (d > ownoopCuffPairWindow.inMicroseconds) continue;
+      if (d > btwopCuffPairWindow.inMicroseconds) continue;
       if (gap == null || d < gap) {
         gap = d;
         best = w;
@@ -142,18 +142,18 @@ List<(BpRecording, BpValue)> ownoopCuffPairs(
 
 /// The fit of the strap's windows per slot ([windowsBySlot]) with the
 /// bracelet's readings ([teacher]) and [cuff] readings; null while no slot
-/// has enough teacher pairs and a cuff pair. Drawn ([OwnoopBpFit.showable])
+/// has enough teacher pairs and a cuff pair. Drawn ([BtwopBpFit.showable])
 /// only when the systolic estimates vary at least [minSpread] mmHg and at
 /// least [minChecks] cuff readings were checked.
-OwnoopBpFit? ownoopBpFit({
+BtwopBpFit? btwopBpFit({
   required Map<String, List<BpRecording>> windowsBySlot,
   required List<BpReading> teacher,
   required List<BpReading> cuff,
   double minSpread = 3,
-  int minChecks = ownoopMinChecks,
-  int minCheckDays = ownoopMinCheckDays,
+  int minChecks = btwopMinChecks,
+  int minCheckDays = btwopMinCheckDays,
 }) {
-  OwnoopBpFit? best;
+  BtwopBpFit? best;
   for (final e in windowsBySlot.entries) {
     final windows = e.value;
     // During a cuff reading the bracelet echoes the cuff: no teacher then.
@@ -161,9 +161,9 @@ OwnoopBpFit? ownoopBpFit({
       windows,
       teacher,
       calibrations: [for (final c in cuff) c.at],
-      window: ownoopTeacherWindow,
+      window: btwopTeacherWindow,
     );
-    final c = ownoopCuffPairs(windows, cuff);
+    final c = btwopCuffPairs(windows, cuff);
     // Without enough of the bracelet's readings (no Hilo), the cuff's teach
     // the slopes as well; a check then learns only from cuff readings at
     // least half an hour before it, not from its own measurement.
@@ -177,7 +177,7 @@ OwnoopBpFit? ownoopBpFit({
     );
     if (model == null) continue;
     // Each window's estimate, then smoothed over its neighbours.
-    final estimates = ownoopSmoothed([
+    final estimates = btwopSmoothed([
       for (final w in windows)
         if (model.estimate(w) case final v?
             when v.systolic.isFinite &&
@@ -196,7 +196,7 @@ OwnoopBpFit? ownoopBpFit({
       estimateOf: (m, r) {
         final near = [
           for (final w in windows)
-            if (w.start.difference(r.start).abs() <= ownoopSmoothing)
+            if (w.start.difference(r.start).abs() <= btwopSmoothing)
               ?m.estimate(w),
         ];
         return near.isEmpty
@@ -207,7 +207,7 @@ OwnoopBpFit? ownoopBpFit({
               );
       },
     );
-    final fit = OwnoopBpFit(
+    final fit = BtwopBpFit(
       slot: e.key,
       estimates: estimates,
       checks: checks,
@@ -216,7 +216,7 @@ OwnoopBpFit? ownoopBpFit({
       cuffTaught: cuffTaught,
       showable:
           checks.length >= minChecks &&
-          ownoopCheckDays(checks) >= minCheckDays &&
+          btwopCheckDays(checks) >= minCheckDays &&
           _spread(estimates) >= minSpread &&
           _beatsBaseline(checks),
     );
@@ -231,7 +231,7 @@ OwnoopBpFit? ownoopBpFit({
 }
 
 /// On how many days (local) [checks] lie.
-int ownoopCheckDays(Iterable<OfflineBpCheck> checks) => {
+int btwopCheckDays(Iterable<OfflineBpCheck> checks) => {
   for (final c in checks)
     DateTime(c.at.toLocal().year, c.at.toLocal().month, c.at.toLocal().day),
 }.length;
@@ -256,8 +256,8 @@ double _spread(List<OfflineBpEstimate> estimates) {
 
 /// Where the strap's calibration stands, also before it can be fitted: what
 /// it has, and what is still needed.
-class OwnoopBpProgress {
-  const OwnoopBpProgress({
+class BtwopBpProgress {
+  const BtwopBpProgress({
     required this.teacherPairs,
     required this.cuffPairs,
     required this.checks,
@@ -267,7 +267,7 @@ class OwnoopBpProgress {
     this.checkDays = 0,
   });
 
-  /// On how many days the checks lie ([ownoopMinCheckDays] needed).
+  /// On how many days the checks lie ([btwopMinCheckDays] needed).
   final int checkDays;
 
   /// Calibrated with the cuff alone, the bracelet's readings too few (or
@@ -295,20 +295,20 @@ class OwnoopBpProgress {
   /// Measurements with a cuff and the strap still needed. With the
   /// bracelet: one sets the level, the rounds of one at least half an hour
   /// later check it. With the cuff alone: enough sessions to teach
-  /// ([offlineBpMinTeacher] pairs, [ownoopRoundsPerSession] each), and one
+  /// ([offlineBpMinTeacher] pairs, [btwopRoundsPerSession] each), and one
   /// more to check.
   int get sessionsNeeded {
     // Checked enough, but on too few days: one measurement on each day
     // still missing.
-    if (checks >= ownoopMinChecks) {
-      return math.max(0, ownoopMinCheckDays - checkDays);
+    if (checks >= btwopMinChecks) {
+      return math.max(0, btwopMinCheckDays - checkDays);
     }
     if (!cuffTaught) {
       final first = cuffPairs == 0 ? 2 : 1;
-      return math.max(first, ownoopMinCheckDays - checkDays);
+      return math.max(first, btwopMinCheckDays - checkDays);
     }
     final missing = math.max(0, offlineBpMinTeacher - cuffPairs);
-    return (missing + ownoopRoundsPerSession - 1) ~/ ownoopRoundsPerSession + 1;
+    return (missing + btwopRoundsPerSession - 1) ~/ btwopRoundsPerSession + 1;
   }
 
   /// Calibrated and checked, but the estimate does not vary like blood
@@ -319,16 +319,16 @@ class OwnoopBpProgress {
   bool get done => showable;
 }
 
-/// The fit ([ownoopBpFit]) and where the calibration stands. [bracelet]:
+/// The fit ([btwopBpFit]) and where the calibration stands. [bracelet]:
 /// a Hilo bracelet is paired, so its readings will teach; without one the
 /// cuff does.
-({OwnoopBpFit? fit, OwnoopBpProgress progress}) ownoopBpStatus({
+({BtwopBpFit? fit, BtwopBpProgress progress}) btwopBpStatus({
   required Map<String, List<BpRecording>> windowsBySlot,
   required List<BpReading> teacher,
   required List<BpReading> cuff,
   bool bracelet = false,
 }) {
-  final fit = ownoopBpFit(
+  final fit = btwopBpFit(
     windowsBySlot: windowsBySlot,
     teacher: teacher,
     cuff: cuff,
@@ -336,14 +336,14 @@ class OwnoopBpProgress {
   if (fit != null) {
     return (
       fit: fit,
-      progress: OwnoopBpProgress(
+      progress: BtwopBpProgress(
         teacherPairs: fit.teacherPairs,
         cuffPairs: fit.cuffPairs,
         checks: fit.checks.length,
         showable: fit.showable,
         score: fit.score,
         cuffTaught: fit.cuffTaught,
-        checkDays: ownoopCheckDays(fit.checks),
+        checkDays: btwopCheckDays(fit.checks),
       ),
     );
   }
@@ -355,9 +355,9 @@ class OwnoopBpProgress {
       windows,
       teacher,
       calibrations: [for (final c in cuff) c.at],
-      window: ownoopTeacherWindow,
+      window: btwopTeacherWindow,
     ).where((p) => p.$1.shape != null).length;
-    final pairs = ownoopCuffPairs(windows, cuff);
+    final pairs = btwopCuffPairs(windows, cuff);
     final c = pairs.length;
     cuffShaped = math.max(
       cuffShaped,
@@ -371,7 +371,7 @@ class OwnoopBpProgress {
   return (
     fit: null,
     progress: bracelet || bestTeacher >= offlineBpMinTeacher
-        ? OwnoopBpProgress(
+        ? BtwopBpProgress(
             teacherPairs: bestTeacher,
             cuffPairs: bestCuff,
             checks: 0,
@@ -380,7 +380,7 @@ class OwnoopBpProgress {
           )
         // No bracelet: the cuff teaches; what counts is its pairs with a
         // pulse shape.
-        : OwnoopBpProgress(
+        : BtwopBpProgress(
             teacherPairs: bestTeacher,
             cuffPairs: math.max(bestCuff, cuffShaped),
             checks: 0,

@@ -24,7 +24,7 @@ void main() {
         source: const Value('garmin_api'),
       ),
     );
-    // Ownoop: a resting heart rate only (its HRV had no clean stretch).
+    // Btwop: a resting heart rate only (its HRV had no clean stretch).
     await db.upsertHrv(
       HrvRecordsCompanion(
         date: Value(day),

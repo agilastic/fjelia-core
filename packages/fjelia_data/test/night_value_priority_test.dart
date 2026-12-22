@@ -117,7 +117,7 @@ void main() {
   });
 
   test('a device under another key of the same name ranks the same', () async {
-    // The order may name the strap "ownoop", its nights are stored as
+    // The order may name the strap "btwop", its nights are stored as
     // "whoop".
     order = ['ownoop', 'garmin', 'polar_h10'];
     await garmin();

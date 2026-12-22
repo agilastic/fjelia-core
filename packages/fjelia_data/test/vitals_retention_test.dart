@@ -240,7 +240,7 @@ void main() {
   });
 
   test(
-    'the Ownoop strap\'s estimates are their own device: thinned apart '
+    'the Btwop strap\'s estimates are their own device: thinned apart '
     'from Hilo\'s, nothing of either pushed out, none in Apple Health',
     () async {
       for (var m = 0; m < 60; m += 5) {

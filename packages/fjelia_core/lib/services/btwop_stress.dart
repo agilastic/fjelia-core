@@ -1,4 +1,4 @@
-/// An Ownoop strap's stress of a day, 0–100: how far the heart in calm
+/// An Btwop strap's stress of a day, 0–100: how far the heart in calm
 /// waking stretches is from the person's own night, by its rate and, where
 /// the strap's optical windows show it, by its variability. Not the same
 /// scale as Garmin's (Firstbeat); compared only with the strap's own days.
@@ -12,47 +12,47 @@ library;
 
 import 'dart:math' as math;
 
-import 'ownoop_protocol.dart';
+import 'btwop_protocol.dart';
 
 /// A calm block: this long, awake, no walking or running, little movement.
-const ownoopCalmBlock = Duration(minutes: 3);
+const btwopCalmBlock = Duration(minutes: 3);
 
-/// The most movement (g, [OwnoopSensorRecord.motion]) a calm second has.
-const ownoopCalmMotion = .1;
+/// The most movement (g, [BtwopSensorRecord.motion]) a calm second has.
+const btwopCalmMotion = .1;
 
 /// The share of a block's seconds that must be calm, with a heart rate.
-const ownoopCalmShare = .8;
+const btwopCalmShare = .8;
 
 /// A day needs this many calm blocks for a stress.
-const ownoopStressMinBlocks = 5;
+const btwopStressMinBlocks = 5;
 
 /// Heart rate this far above the night's resting rate (a share of it)
 /// counts 100.
-const ownoopStressRateSpan = 1.2;
+const btwopStressRateSpan = 1.2;
 
 /// Variability this many times lower than the night's counts 100.
-const ownoopStressPrvSpan = 4.0;
+const btwopStressPrvSpan = 4.0;
 
-/// The calm blocks in [records] (an Ownoop 5's seconds, any order): each
-/// [ownoopCalmBlock] of the clock in which at least [ownoopCalmShare] of the
+/// The calm blocks in [records] (an Btwop 5's seconds, any order): each
+/// [btwopCalmBlock] of the clock in which at least [btwopCalmShare] of the
 /// seconds are awake, without walking or running, moving less than
-/// [ownoopCalmMotion] and with a heart rate; their mean heart rate.
-List<({DateTime start, double heartRate})> ownoopCalmBlocks(
-  Iterable<OwnoopSensorRecord> records,
+/// [btwopCalmMotion] and with a heart rate; their mean heart rate.
+List<({DateTime start, double heartRate})> btwopCalmBlocks(
+  Iterable<BtwopSensorRecord> records,
 ) {
-  final size = ownoopCalmBlock.inSeconds;
+  final size = btwopCalmBlock.inSeconds;
   final blocks = <int, List<int>>{};
   for (final r in records) {
     final hr = r.heartRate, motion = r.motion;
     if (hr == null || motion == null || r.sleepState != 0) continue;
     if (r.activityClass == 1 || r.activityClass == 2) continue;
-    if (motion >= ownoopCalmMotion) continue;
+    if (motion >= btwopCalmMotion) continue;
     final second = r.timestamp.millisecondsSinceEpoch ~/ 1000;
     (blocks[second ~/ size] ??= []).add(hr);
   }
   return [
     for (final e in blocks.entries.toList()..sort((a, b) => a.key - b.key))
-      if (e.value.length >= size * ownoopCalmShare)
+      if (e.value.length >= size * btwopCalmShare)
         (
           start: DateTime.fromMillisecondsSinceEpoch(
             e.key * size * 1000,
@@ -66,7 +66,7 @@ List<({DateTime start, double heartRate})> ownoopCalmBlocks(
 /// The strap's own night baseline from its earlier nights (oldest first,
 /// the last 14 count): the median resting heart rate and night RMSSD; each
 /// null with fewer than 3 nights that have it.
-({double? restingHr, double? rmssd}) ownoopStressBaseline(
+({double? restingHr, double? rmssd}) btwopStressBaseline(
   List<({double? restingHr, double? rmssd})> nights,
 ) {
   final recent = nights.length > 14
@@ -90,21 +90,21 @@ List<({DateTime start, double heartRate})> ownoopCalmBlocks(
 /// over [restingHr] and, when windows fall into it and [nightRmssd] is
 /// known, half its rate and half its variability's fall from the night;
 /// the day is the mean of its blocks. Null with fewer than
-/// [ownoopStressMinBlocks] blocks.
-({double stress, int blocks, int withPrv})? ownoopDayStress({
+/// [btwopStressMinBlocks] blocks.
+({double stress, int blocks, int withPrv})? btwopDayStress({
   required List<({DateTime start, double heartRate})> calm,
   required List<({DateTime start, double rmssd})> windows,
   required double restingHr,
   double? nightRmssd,
 }) {
-  if (calm.length < ownoopStressMinBlocks || restingHr <= 0) return null;
+  if (calm.length < btwopStressMinBlocks || restingHr <= 0) return null;
   double clamp01(double v) => v.clamp(0.0, 1.0);
   var sum = 0.0, withPrv = 0;
   for (final b in calm) {
     final rate = clamp01(
-      (b.heartRate - restingHr) / (ownoopStressRateSpan * restingHr),
+      (b.heartRate - restingHr) / (btwopStressRateSpan * restingHr),
     );
-    final end = b.start.add(ownoopCalmBlock);
+    final end = b.start.add(btwopCalmBlock);
     final inside = [
       for (final w in windows)
         if (!w.start.isBefore(b.start) && w.start.isBefore(end) && w.rmssd > 0)
@@ -116,7 +116,7 @@ List<({DateTime start, double heartRate})> ownoopCalmBlocks(
     }
     final rmssd = inside[inside.length ~/ 2];
     final prv = clamp01(
-      -math.log(rmssd / nightRmssd) / math.log(ownoopStressPrvSpan),
+      -math.log(rmssd / nightRmssd) / math.log(btwopStressPrvSpan),
     );
     sum += (rate + prv) / 2;
     withPrv++;

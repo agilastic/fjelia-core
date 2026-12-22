@@ -62,7 +62,7 @@ void main() {
         expect(row!.hrvLastNight, 50);
         expect(row.restingHeartRate, 52);
 
-        // Promote Ownoop and re-pick.
+        // Promote Btwop and re-pick.
         order = ['whoop', 'garmin_api'];
         final touched = await db.reapplyHrvNightPriority();
         expect(touched, 1);

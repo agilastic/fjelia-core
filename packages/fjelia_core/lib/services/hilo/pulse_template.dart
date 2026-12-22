@@ -1,4 +1,4 @@
-/// The pulse shape of a slowly sampled optical recording (an Ownoop strap's
+/// The pulse shape of a slowly sampled optical recording (an Btwop strap's
 /// 25 Hz), worked out finer than its sampling: the whole recording is
 /// resampled band-limited (windowed sinc) to [pulseTemplateRateHz], the beats
 /// are aligned on their systolic rise by iterated cross-correlation (Woody),

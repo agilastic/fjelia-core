@@ -13,7 +13,9 @@ void main() {
   test('chunks thinned across their borders, activities in full', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    await db.into(db.activityRecords).insert(
+    await db
+        .into(db.activityRecords)
+        .insert(
           ActivityRecordsCompanion.insert(
             activityId: 'run',
             name: 'Run',
@@ -24,12 +26,14 @@ void main() {
         );
     // Two 10-minute chunks of steady 60, then one with the run.
     await db.saveHeartRateSamples([for (var s = 0; s < 600; s++) at(s, 60)]);
-    await db.saveHeartRateSamples(
-        [for (var s = 600; s < 1200; s++) at(s, 60)]);
-    await db.saveHeartRateSamples(
-        [for (var s = 1200; s < 1800; s++) at(s, 60)]);
+    await db.saveHeartRateSamples([for (var s = 600; s < 1200; s++) at(s, 60)]);
+    await db.saveHeartRateSamples([
+      for (var s = 1200; s < 1800; s++) at(s, 60),
+    ]);
     final rows = await db.getHeartRateSamples(
-        t0, t0.add(const Duration(hours: 1)));
+      t0,
+      t0.add(const Duration(hours: 1)),
+    );
     final seconds = [
       for (final r in rows) r.measuredAt.difference(t0).inSeconds,
     ];
@@ -48,7 +52,9 @@ void main() {
       for (var s = 0; s < 120; s += 60) at(s, 80, 'garmin_api'),
     ]);
     final rows = await db.getHeartRateSamples(
-        t0, t0.add(const Duration(hours: 1)));
+      t0,
+      t0.add(const Duration(hours: 1)),
+    );
     expect(rows.where((r) => r.source == 'whoop').length, 2);
     expect(rows.where((r) => r.source == 'garmin_api').length, 2);
   });

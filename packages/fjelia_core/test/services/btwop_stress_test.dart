@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:fjelia_core/services/ownoop_protocol.dart';
-import 'package:fjelia_core/services/ownoop_stress.dart';
+import 'package:fjelia_core/services/btwop_protocol.dart';
+import 'package:fjelia_core/services/btwop_stress.dart';
 import 'package:test/test.dart';
 
 void main() {
   final t0 = DateTime.utc(2026, 12, 11, 9);
 
   /// [minutes] of seconds from [from] minutes after t0.
-  List<OwnoopSensorRecord> seconds(
+  List<BtwopSensorRecord> seconds(
     int from,
     int minutes, {
     int hr = 60,
@@ -17,7 +17,7 @@ void main() {
     int activity = 0,
   }) => [
     for (var s = 0; s < minutes * 60; s++)
-      OwnoopSensorRecord(
+      BtwopSensorRecord(
         timestamp: t0.add(Duration(minutes: from, seconds: s)),
         heartRate: hr,
         motion: motion,
@@ -27,7 +27,7 @@ void main() {
   ];
 
   test('calm blocks: awake, still, not walking, most seconds with a pulse', () {
-    final calm = ownoopCalmBlocks([
+    final calm = btwopCalmBlocks([
       ...seconds(0, 9, hr: 61), // three blocks
       ...seconds(9, 3, motion: .5), // moving
       ...seconds(12, 3, activity: 1), // walking
@@ -46,7 +46,7 @@ void main() {
         (start: t0.add(Duration(minutes: 3 * i)), heartRate: 60.0),
     ];
     // 60 against a resting 45: a third above, of the 120 % span.
-    final rateOnly = ownoopDayStress(
+    final rateOnly = btwopDayStress(
       calm: calm,
       windows: const [],
       restingHr: 45,
@@ -56,7 +56,7 @@ void main() {
 
     // One block with a window at half the night's variability: that block
     // counts half its rate and half 0.5.
-    final withPrv = ownoopDayStress(
+    final withPrv = btwopDayStress(
       calm: calm,
       windows: [(start: t0.add(const Duration(seconds: 30)), rmssd: 20)],
       restingHr: 45,
@@ -72,19 +72,19 @@ void main() {
 
   test('too few calm blocks, or no baseline nights, give no stress', () {
     expect(
-      ownoopDayStress(
+      btwopDayStress(
         calm: [(start: t0, heartRate: 60.0)],
         windows: const [],
         restingHr: 45,
       ),
       isNull,
     );
-    final b = ownoopStressBaseline([
+    final b = btwopStressBaseline([
       (restingHr: 45.0, rmssd: 40.0),
       (restingHr: 47.0, rmssd: null),
     ]);
     expect((b.restingHr, b.rmssd), (null, null));
-    final c = ownoopStressBaseline([
+    final c = btwopStressBaseline([
       for (var i = 0; i < 20; i++) (restingHr: 40.0 + i, rmssd: 30.0 + i),
     ]);
     // The last 14 nights: 46…59, median 52.5.

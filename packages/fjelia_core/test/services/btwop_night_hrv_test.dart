@@ -1,5 +1,5 @@
-import 'package:fjelia_core/services/ownoop_night_hrv.dart';
-import 'package:fjelia_core/services/ownoop_protocol.dart';
+import 'package:fjelia_core/services/btwop_night_hrv.dart';
+import 'package:fjelia_core/services/btwop_protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -7,7 +7,7 @@ void main() {
 
   /// [seconds] records from [from], asleep or not, each second's beats
   /// alternating 1000 / 1040 ms: RMSSD 40 ms.
-  List<OwnoopSensorRecord> stretch(
+  List<BtwopSensorRecord> stretch(
     DateTime from,
     int seconds, {
     int sleep = 1,
@@ -16,7 +16,7 @@ void main() {
     int skin = 3400,
   }) => [
     for (var i = 0; i < seconds; i++)
-      OwnoopSensorRecord(
+      BtwopSensorRecord(
         timestamp: from.add(Duration(seconds: i)),
         heartRate: heartRate,
         rrMs: beats ? [i.isEven ? 1000 : 1040] : const [],
@@ -26,10 +26,10 @@ void main() {
   ];
 
   /// The nights with the minimum length off, so a few minutes make one.
-  List<OwnoopNight> shortNights(
-    Iterable<OwnoopSensorRecord> records, {
+  List<BtwopNight> shortNights(
+    Iterable<BtwopSensorRecord> records, {
     required DateTime now,
-  }) => ownoopNights(records, now: now, minNight: Duration.zero);
+  }) => btwopNights(records, now: now, minNight: Duration.zero);
 
   test('a night is the median RMSSD of its unbroken stretches', () {
     final records = [
@@ -114,7 +114,7 @@ void main() {
   test('earlier nights not read give the same skin baseline', () {
     // Only the last night is read; the three before come from what was
     // saved of them.
-    final nights = ownoopNights(
+    final nights = btwopNights(
       stretch(bed.add(const Duration(days: 3)), 120, skin: 3500),
       now: bed.add(const Duration(days: 5)),
       minNight: Duration.zero,
@@ -133,7 +133,7 @@ void main() {
 
   group('a night is a long stretch', () {
     // Real nights: hours, with the heart rate a test can tell apart.
-    List<OwnoopSensorRecord> spell(DateTime from, Duration length, int hr) =>
+    List<BtwopSensorRecord> spell(DateTime from, Duration length, int hr) =>
         stretch(from, length.inSeconds, heartRate: hr);
 
     test('a 40-minute still spell is no night, and does not change one', () {
@@ -144,7 +144,7 @@ void main() {
         const Duration(minutes: 40),
         62,
       );
-      final nights = ownoopNights([
+      final nights = btwopNights([
         ...night,
         ...midday,
       ], now: bed.add(const Duration(hours: 20)));
@@ -155,7 +155,7 @@ void main() {
 
     test('with nothing but a short spell there is no night at all', () {
       expect(
-        ownoopNights(
+        btwopNights(
           spell(bed, const Duration(minutes: 40), 62),
           now: bed.add(const Duration(hours: 3)),
         ),
@@ -165,7 +165,7 @@ void main() {
 
     test('of two long spells ending the same day the longer is the night', () {
       final day = DateTime.utc(2026, 12, 10, 23);
-      final nights = ownoopNights([
+      final nights = btwopNights([
         // 3 h to 02:00 and 4 h from 06:00 to 10:00: the same local day.
         ...spell(day, const Duration(hours: 3), 50),
         ...spell(DateTime.utc(2026, 12, 11, 6), const Duration(hours: 4), 60),
@@ -176,11 +176,11 @@ void main() {
 
     test('three hours is the least a night can be', () {
       // N records one second apart span N - 1 seconds.
-      final just = ownoopNights(
+      final just = btwopNights(
         spell(bed, const Duration(hours: 3, seconds: 1), 50),
         now: bed.add(const Duration(hours: 8)),
       );
-      final under = ownoopNights(
+      final under = btwopNights(
         spell(bed, const Duration(hours: 3) - const Duration(seconds: 30), 50),
         now: bed.add(const Duration(hours: 8)),
       );
@@ -190,9 +190,9 @@ void main() {
   });
 
   group('a strap with no sleep state (the 4.0)', () {
-    List<OwnoopSensorRecord> still(DateTime from, int seconds, int hr) => [
+    List<BtwopSensorRecord> still(DateTime from, int seconds, int hr) => [
       for (var i = 0; i < seconds; i++)
-        OwnoopSensorRecord(
+        BtwopSensorRecord(
           timestamp: from.add(Duration(seconds: i)),
           heartRate: hr,
           rrMs: [i.isEven ? 1000 : 1040],
@@ -201,12 +201,12 @@ void main() {
     final now = bed.add(const Duration(hours: 12));
 
     test('has no night without a window of its own', () {
-      expect(ownoopNights(still(bed, 4 * 3600, 52), now: now), isEmpty);
+      expect(btwopNights(still(bed, 4 * 3600, 52), now: now), isEmpty);
     });
 
     test('has its nights where the movement says it slept', () {
       final end = bed.add(const Duration(hours: 4));
-      final nights = ownoopNights(
+      final nights = btwopNights(
         still(bed, 4 * 3600 + 1, 52),
         now: now,
         windows: [(bed, end)],
@@ -222,7 +222,7 @@ void main() {
 
     test('a window shorter than a night is no night', () {
       expect(
-        ownoopNights(
+        btwopNights(
           still(bed, 3600, 52),
           now: now,
           windows: [(bed, bed.add(const Duration(minutes: 40)))],
@@ -234,14 +234,14 @@ void main() {
     test('a strap that has a sleep state ignores the windows', () {
       final records = [
         for (var i = 0; i < 4 * 3600; i++)
-          OwnoopSensorRecord(
+          BtwopSensorRecord(
             timestamp: bed.add(Duration(seconds: i)),
             heartRate: 50,
             rrMs: const [1000],
             sleepState: 1,
           ),
       ];
-      final nights = ownoopNights(
+      final nights = btwopNights(
         records,
         now: now,
         windows: [(bed.subtract(const Duration(hours: 5)), bed)],

@@ -1,4 +1,4 @@
-/// An Ownoop strap's nights: HRV from the beat-to-beat intervals it records
+/// An Btwop strap's nights: HRV from the beat-to-beat intervals it records
 /// each second, the same way as the Hilo bracelet's pulse variability (a
 /// night is the median RMSSD of its stretches of unbroken beats, never
 /// joined), the resting heart rate and the skin temperature.
@@ -7,18 +7,18 @@ library;
 import 'dart:math' as math;
 
 import 'hilo/pulse_rate_variability.dart';
-import 'ownoop_protocol.dart';
+import 'btwop_protocol.dart';
 
 /// A night of sleep the strap saw, its HRV and the day it belongs to (the
 /// local date it ended).
 ///
-/// [restingHr]: the lowest mean heart rate over [ownoopRestingWindow].
-/// [skinTempC]: the night's median skin temperature (Ownoop 5).
+/// [restingHr]: the lowest mean heart rate over [btwopRestingWindow].
+/// [skinTempC]: the night's median skin temperature (Btwop 5).
 /// [skinTempDelta]: that against the median of up to
-/// [ownoopSkinBaselineNights] nights before, once there are
-/// [ownoopSkinBaselineMin]; null before.
-/// [spo2], [spo2Min]: the strap's own blood oxygen ([ownoopNightSpo2]).
-typedef OwnoopNight = ({
+/// [btwopSkinBaselineNights] nights before, once there are
+/// [btwopSkinBaselineMin]; null before.
+/// [spo2], [spo2Min]: the strap's own blood oxygen ([btwopNightSpo2]).
+typedef BtwopNight = ({
   DateTime start,
   DateTime end,
   DateTime day,
@@ -31,24 +31,24 @@ typedef OwnoopNight = ({
 });
 
 /// The span the resting heart rate is the lowest mean over.
-const ownoopRestingWindow = Duration(minutes: 5);
+const btwopRestingWindow = Duration(minutes: 5);
 
 /// The skin temperature's baseline: the median of this many nights before
-/// at most, and no baseline with fewer than [ownoopSkinBaselineMin].
-const ownoopSkinBaselineNights = 14;
-const ownoopSkinBaselineMin = 3;
+/// at most, and no baseline with fewer than [btwopSkinBaselineMin].
+const btwopSkinBaselineNights = 14;
+const btwopSkinBaselineMin = 3;
 
 /// Asleep seconds further apart than this are separate nights.
-const ownoopNightGap = Duration(hours: 3);
+const btwopNightGap = Duration(hours: 3);
 
 /// A night counts once its last asleep second is this long past, or the
 /// strap saw [now] awake.
-const ownoopNightSettled = Duration(minutes: 30);
+const btwopNightSettled = Duration(minutes: 30);
 
 /// A night lasts at least this long. The strap's sleep state also holds for a
 /// still wrist at a desk or on a sofa, and 20 minutes of that is no night:
 /// its heart rate would pass for the night's resting heart rate.
-const ownoopMinNight = Duration(hours: 3);
+const btwopMinNight = Duration(hours: 3);
 
 /// The nights in [records] (any order), from the strap's sleep state, with
 /// the HRV of each; only nights that are over by [now] and last at least
@@ -58,10 +58,10 @@ const ownoopMinNight = Duration(hours: 3);
 /// of earlier nights not in [records], oldest first: the baseline when only
 /// recent records are read. Nothing is invented: a night without usable
 /// stretches has no HRV.
-List<OwnoopNight> ownoopNights(
-  Iterable<OwnoopSensorRecord> records, {
+List<BtwopNight> btwopNights(
+  Iterable<BtwopSensorRecord> records, {
   required DateTime now,
-  Duration minNight = ownoopMinNight,
+  Duration minNight = btwopMinNight,
   Iterable<(DateTime, DateTime)> windows = const [],
   Iterable<double> priorSkins = const [],
 }) {
@@ -81,7 +81,7 @@ List<OwnoopNight> ownoopNights(
     DateTime? start, end;
     for (final r in sorted) {
       if ((r.sleepState ?? 0) == 0) continue;
-      if (end != null && r.timestamp.difference(end) > ownoopNightGap) {
+      if (end != null && r.timestamp.difference(end) > btwopNightGap) {
         spans.add((start!, end));
         start = null;
       }
@@ -110,25 +110,25 @@ List<OwnoopNight> ownoopNights(
     ..addAll(longest.values.toList()..sort((a, b) => a.$1.compareTo(b.$1)));
 
   final last = sorted.last.timestamp;
-  final nights = <OwnoopNight>[];
+  final nights = <BtwopNight>[];
   final skins = <double>[...priorSkins];
   for (final (s, e) in spans) {
-    if (now.difference(e) < ownoopNightSettled && !last.isAfter(e)) continue;
+    if (now.difference(e) < btwopNightSettled && !last.isAfter(e)) continue;
     final inside = [
       for (final r in sorted)
         if (!r.timestamp.isBefore(s) && !r.timestamp.isAfter(e)) r,
     ];
     final skin = _median([
       for (final r in inside)
-        // Ownoop 5 only (it has a sleep state): hundredths of a degree; a
+        // Btwop 5 only (it has a sleep state): hundredths of a degree; a
         // strap off the wrist reads the room.
         if (r.sleepState != null)
           if (r.skinTemperatureRaw case final t?)
             if (t >= 2500 && t <= 4200) t / 100,
     ]);
-    final spo2 = ownoopNightSpo2(inside);
-    final before = skins.length > ownoopSkinBaselineNights
-        ? skins.sublist(skins.length - ownoopSkinBaselineNights)
+    final spo2 = btwopNightSpo2(inside);
+    final before = skins.length > btwopSkinBaselineNights
+        ? skins.sublist(skins.length - btwopSkinBaselineNights)
         : skins;
     nights.add((
       start: s,
@@ -137,7 +137,7 @@ List<OwnoopNight> ownoopNights(
       hrv: nightlyPrv([for (final run in _runs(sorted, s, e)) _window(run)]),
       restingHr: _lowestMean(inside),
       skinTempC: skin,
-      skinTempDelta: skin == null || before.length < ownoopSkinBaselineMin
+      skinTempDelta: skin == null || before.length < btwopSkinBaselineMin
           ? null
           : skin - _median(before)!,
       spo2: spo2?.mean,
@@ -149,18 +149,18 @@ List<OwnoopNight> ownoopNights(
 }
 
 /// Seconds between two readings that make them two spot measurements.
-const ownoopSpo2BurstGap = Duration(minutes: 2);
+const btwopSpo2BurstGap = Duration(minutes: 2);
 
 /// A night needs this many spot measurements for a blood oxygen.
-const ownoopSpo2MinBursts = 3;
+const btwopSpo2MinBursts = 3;
 
-/// The strap's own blood oxygen over [records] (an Ownoop 5's, measured in
+/// The strap's own blood oxygen over [records] (an Btwop 5's, measured in
 /// sleep in bursts of seconds a spot measurement): each burst's median of
 /// its readings of 80–100 % (other values are a status), then [mean] the
 /// geometric mean of the bursts and [min] the lowest. Null with fewer than
-/// [ownoopSpo2MinBursts] bursts.
-({double mean, double min, int bursts})? ownoopNightSpo2(
-  Iterable<OwnoopSensorRecord> records,
+/// [btwopSpo2MinBursts] bursts.
+({double mean, double min, int bursts})? btwopNightSpo2(
+  Iterable<BtwopSensorRecord> records,
 ) {
   final readings = [
     for (final r in records)
@@ -170,7 +170,7 @@ const ownoopSpo2MinBursts = 3;
   var burst = <double>[];
   DateTime? last;
   for (final (t, v) in readings) {
-    if (last != null && t.difference(last) > ownoopSpo2BurstGap) {
+    if (last != null && t.difference(last) > btwopSpo2BurstGap) {
       medians.add(_median(burst)!);
       burst = [];
     }
@@ -178,7 +178,7 @@ const ownoopSpo2MinBursts = 3;
     last = t;
   }
   if (burst.isNotEmpty) medians.add(_median(burst)!);
-  if (medians.length < ownoopSpo2MinBursts) return null;
+  if (medians.length < btwopSpo2MinBursts) return null;
   final logMean =
       medians.map(math.log).reduce((a, b) => a + b) / medians.length;
   return (
@@ -188,10 +188,10 @@ const ownoopSpo2MinBursts = 3;
   );
 }
 
-/// The lowest mean heart rate over [ownoopRestingWindow] of consecutive
+/// The lowest mean heart rate over [btwopRestingWindow] of consecutive
 /// readings; null when the night has none that long.
-double? _lowestMean(List<OwnoopSensorRecord> records) {
-  final window = ownoopRestingWindow.inSeconds;
+double? _lowestMean(List<BtwopSensorRecord> records) {
+  final window = btwopRestingWindow.inSeconds;
   double? lowest;
   var sum = 0.0;
   final run = <(DateTime, int)>[];
@@ -224,7 +224,7 @@ double? _median(List<double> values) {
 /// seconds, never two without a beat in a row (no heart is that slow, so
 /// beats went unrecorded).
 List<List<int>> _runs(
-  List<OwnoopSensorRecord> sorted,
+  List<BtwopSensorRecord> sorted,
   DateTime from,
   DateTime to,
 ) {

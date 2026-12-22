@@ -1,16 +1,16 @@
 import 'dart:math' as math;
 
-import 'package:fjelia_core/services/ownoop_night_hrv.dart';
-import 'package:fjelia_core/services/ownoop_protocol.dart';
+import 'package:fjelia_core/services/btwop_night_hrv.dart';
+import 'package:fjelia_core/services/btwop_protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
   final t0 = DateTime.utc(2026, 12, 10, 23);
-  OwnoopSensorRecord at(Duration d, int raw) =>
-      OwnoopSensorRecord(timestamp: t0.add(d), spo2Raw: raw);
+  BtwopSensorRecord at(Duration d, int raw) =>
+      BtwopSensorRecord(timestamp: t0.add(d), spo2Raw: raw);
 
   /// One spot measurement of [values], a second each, [minute] into the night.
-  List<OwnoopSensorRecord> burst(int minute, List<int> values) => [
+  List<BtwopSensorRecord> burst(int minute, List<int> values) => [
     for (var i = 0; i < values.length; i++)
       at(Duration(minutes: minute, seconds: i), values[i]),
   ];
@@ -25,7 +25,7 @@ void main() {
       ...burst(38, [160, 91, 2, 92, 32, 93]),
       at(const Duration(minutes: 50), 0),
     ];
-    final s = ownoopNightSpo2(night)!;
+    final s = btwopNightSpo2(night)!;
     expect(s.bursts, 3);
     expect(s.min, 92);
     expect(s.mean, closeTo(math.pow(97 * 95 * 92, 1 / 3), 1e-9));
@@ -33,7 +33,7 @@ void main() {
 
   test('fewer than three bursts give no blood oxygen', () {
     expect(
-      ownoopNightSpo2([
+      btwopNightSpo2([
         ...burst(0, [96, 97]),
         ...burst(19, [95]),
       ]),
@@ -41,7 +41,7 @@ void main() {
     );
     // Status codes only.
     expect(
-      ownoopNightSpo2([
+      btwopNightSpo2([
         ...burst(0, [2, 4]),
         ...burst(19, [160]),
         ...burst(40, [128]),

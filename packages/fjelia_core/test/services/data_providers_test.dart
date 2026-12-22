@@ -26,7 +26,7 @@ void main() {
 
   test('a device has one name under every key it was stored by', () {
     for (final key in ['whoop', 'ownoop', 'noop', 'Ownoop']) {
-      expect(providerName(key), 'Ownoop');
+      expect(providerName(key), 'WHOOP (Bluetooth)');
       expect(canonicalProviderKey(key), 'ownoop');
     }
     for (final key in ['garmin_api', 'garmin', 'garmin_wellness']) {

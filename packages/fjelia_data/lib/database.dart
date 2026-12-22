@@ -233,7 +233,7 @@ class DeviceDayValues extends Table {
 }
 
 /// The pulse shape of each 30-second window of a device's optical raw data
-/// (the Ownoop strap's), what its blood pressure is fitted from: kept so the
+/// (the Btwop strap's), what its blood pressure is fitted from: kept so the
 /// raw data can leave the phone once it has been read.
 class PulseWindows extends Table {
   TextColumn get source => text()();
@@ -3347,15 +3347,17 @@ class AppDatabase extends _$AppDatabase {
   // ── Heat acclimation / weather ───────────────────────────────────────────
 
   Future<int> upsertHeatDailyState(HeatDailyStateRecordsCompanion entry) =>
-      into(heatDailyStateRecords)
-          .insert(entry, mode: InsertMode.insertOrReplace);
+      into(
+        heatDailyStateRecords,
+      ).insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertHeatWorkoutContext(HeatWorkoutContextsCompanion entry) =>
       into(heatWorkoutContexts).insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertWeatherSnapshot(WeatherSnapshotRecordsCompanion entry) =>
-      into(weatherSnapshotRecords)
-          .insert(entry, mode: InsertMode.insertOrReplace);
+      into(
+        weatherSnapshotRecords,
+      ).insert(entry, mode: InsertMode.insertOrReplace);
 
   /// Cached weather within ~1 km and ±30 min of [at].
   Future<WeatherSnapshotRecord?> getWeatherSnapshotNear(

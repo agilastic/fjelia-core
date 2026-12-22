@@ -1,4 +1,4 @@
-/// Sleep staging from an Ownoop strap's per-second records, using the vendored
+/// Sleep staging from an Btwop strap's per-second records, using the vendored
 /// OpenStrap cardiorespiratory stager (AGPL-3.0, see lib/src/openstrap). Three
 /// classes only — wake / NREM / REM — which is what the open method supports;
 /// a light/deep split is not reliable from wrist data and is not produced here.
@@ -6,7 +6,7 @@
 /// This is an estimate: on held-out PSG the underlying method scores modestly
 /// (OpenStrap reports kappa ~0.13 retrospective). Compare it against a device
 /// with validated staging (Polar H10) before relying on it. See
-/// docs/ownoop-whoop5-reverse-engineering.md.
+/// docs/btwop-whoop5-reverse-engineering.md.
 library;
 
 import '../models/garmin_data.dart' show SleepData, SleepPhase;
@@ -14,24 +14,24 @@ import '../src/openstrap/sleep/accounting.dart' show SleepStage;
 import '../src/openstrap/sleep/cardio_stager.dart' show cardioStager;
 import '../src/openstrap/sleep/van_hees.dart' show vanHeesSleepWindow;
 import '../src/openstrap/types.dart' show AccelSample;
-import 'ownoop_night_hrv.dart' show ownoopMinNight, ownoopNightGap;
-import 'ownoop_protocol.dart' show OwnoopSensorRecord;
+import 'btwop_night_hrv.dart' show btwopMinNight, btwopNightGap;
+import 'btwop_protocol.dart' show BtwopSensorRecord;
 
 /// The result of staging one night: the phases and the staged span.
-typedef OwnoopSleep = ({DateTime start, DateTime end, SleepData data});
+typedef BtwopSleep = ({DateTime start, DateTime end, SleepData data});
 
 /// A night is final once the wrist moved this long after it ended; otherwise
-/// once [ownoopSleep]'s `settled` time has passed.
-const ownoopAwakeAfterWake = Duration(minutes: 10);
+/// once [btwopSleep]'s `settled` time has passed.
+const btwopAwakeAfterWake = Duration(minutes: 10);
 
 /// Stages every night the strap saw in [records] (any order), returning one
 /// [SleepData] per night that is over by [now], dated by the day it ended
 /// (the app's convention for a night). A strap worn day and night records one
 /// stretch, so the record is cut at local noon first: every noon-to-noon
-/// stretch holds at most one night. A night shorter than [ownoopMinNight] is
+/// stretch holds at most one night. A night shorter than [btwopMinNight] is
 /// not staged; a night without enough data to stage is skipped.
-List<OwnoopSleep> ownoopSleep(
-  Iterable<OwnoopSensorRecord> records, {
+List<BtwopSleep> btwopSleep(
+  Iterable<BtwopSensorRecord> records, {
   required DateTime now,
   Duration settled = const Duration(minutes: 30),
 }) {
@@ -40,15 +40,15 @@ List<OwnoopSleep> ownoopSleep(
   if (sorted.length < 2) return const [];
 
   // Candidate stretches: one noon-to-noon day, no gap longer than
-  // [ownoopNightGap]. van Hees then finds the in-bed window inside each.
-  final runs = <List<OwnoopSensorRecord>>[];
-  var run = <OwnoopSensorRecord>[];
+  // [btwopNightGap]. van Hees then finds the in-bed window inside each.
+  final runs = <List<BtwopSensorRecord>>[];
+  var run = <BtwopSensorRecord>[];
   DateTime? runDay;
   for (final r in sorted) {
     final day = _noonDay(r.timestamp);
     if (run.isNotEmpty &&
         (day != runDay ||
-            r.timestamp.difference(run.last.timestamp) > ownoopNightGap)) {
+            r.timestamp.difference(run.last.timestamp) > btwopNightGap)) {
       runs.add(run);
       run = [];
     }
@@ -57,13 +57,13 @@ List<OwnoopSleep> ownoopSleep(
   }
   runs.add(run);
 
-  final out = <OwnoopSleep>[];
+  final out = <BtwopSleep>[];
   for (final span in runs) {
     final staged = _stageSpan(span);
     if (staged == null) continue;
     // Final once the wrist moved again after waking, or enough time passed.
     final awake = span.last.timestamp.difference(staged.end);
-    if (now.difference(staged.end) < settled && awake < ownoopAwakeAfterWake) {
+    if (now.difference(staged.end) < settled && awake < btwopAwakeAfterWake) {
       continue;
     }
     out.add(staged);
@@ -77,8 +77,8 @@ DateTime _noonDay(DateTime t) {
   return DateTime(local.year, local.month, local.day);
 }
 
-/// One candidate night → [OwnoopSleep], or null when it cannot be staged.
-OwnoopSleep? _stageSpan(List<OwnoopSensorRecord> span) {
+/// One candidate night → [BtwopSleep], or null when it cannot be staged.
+BtwopSleep? _stageSpan(List<BtwopSensorRecord> span) {
   final first = span.first.timestamp;
   // A dense per-second grid from the first to the last record; a missing second
   // is off-skin HR (0) and an invalid accel sample, which the stager treats as
@@ -112,7 +112,7 @@ OwnoopSleep? _stageSpan(List<OwnoopSensorRecord> span) {
   if (window == null) return null;
   final onset = window.onsetIdx.clamp(0, seconds);
   final offset = window.offsetIdx.clamp(onset, seconds);
-  if (offset - onset < ownoopMinNight.inSeconds) return null;
+  if (offset - onset < btwopMinNight.inSeconds) return null;
 
   final windowAccel = accel.sublist(onset, offset);
   final windowHr = hr.sublist(onset, offset);
@@ -192,7 +192,7 @@ OwnoopSleep? _stageSpan(List<OwnoopSensorRecord> span) {
 }
 
 /// Agreement of two per-second hypnograms on their overlapping span, as a
-/// fraction 0..1 (simple accuracy). For comparing the Ownoop estimate with a
+/// fraction 0..1 (simple accuracy). For comparing the Btwop estimate with a
 /// reference device (Polar H10) over the same night. Phases are compared as the
 /// 3-class family: deep and light both count as NREM.
 double sleepAgreement(List<SleepPhase> a, List<SleepPhase> b) {
@@ -224,7 +224,7 @@ double sleepAgreement(List<SleepPhase> a, List<SleepPhase> b) {
 
 /// Share of [span] the strap's own sleep-state byte marks asleep (state != 0),
 /// a weak cross-check on the stager's window, never a stage source.
-double firmwareAsleepFraction(Iterable<OwnoopSensorRecord> span) {
+double firmwareAsleepFraction(Iterable<BtwopSensorRecord> span) {
   var asleep = 0, total = 0;
   for (final r in span) {
     if (r.sleepState == null) continue;

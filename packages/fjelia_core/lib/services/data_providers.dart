@@ -42,8 +42,11 @@ class DataProvider {
 /// The providers, by canonical key.
 const dataProviders = <DataProvider>[
   DataProvider(
+    // Stored as 'ownoop' (and 'whoop', 'noop' before): the key stays, only
+    // the name is the integration's (22 Dec 2026).
     key: 'ownoop',
-    name: 'Ownoop',
+    name: 'WHOOP (Bluetooth)',
+    listName: 'Bluetooth import for WHOOP bands (unofficial)',
     color: 0xFF008300,
     darkColor: 0xFF008300,
     aliases: ['whoop', 'noop'],
@@ -203,7 +206,7 @@ String bpSourceOfType(String type) => switch (type.toUpperCase()) {
 };
 
 /// `derived` for a reading Fjelia worked out (the Hilo offline estimate,
-/// the Ownoop strap's), `measured` for every other.
+/// the Btwop strap's), `measured` for every other.
 String bpKindOfType(String type) =>
     const {'OFFLINE', 'OWNOOP'}.contains(type.toUpperCase())
     ? 'derived'

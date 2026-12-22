@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:fjelia_core/services/ownoop_device_family.dart';
-import 'package:fjelia_core/services/ownoop_framing.dart';
-import 'package:fjelia_core/services/ownoop_window_check.dart';
+import 'package:fjelia_core/services/btwop_device_family.dart';
+import 'package:fjelia_core/services/btwop_framing.dart';
+import 'package:fjelia_core/services/btwop_window_check.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -26,7 +26,7 @@ void main() {
     inner[55] = activity;
     d.setUint16(65, skin, Endian.little);
     d.setFloat32(105, noise, Endian.little);
-    return ownoopFrame(inner, family: DeviceFamily.ownoop5);
+    return btwopFrame(inner, family: DeviceFamily.btwop5);
   }
 
   List<List<int>> minutes(int n, List<int> Function(int ago) make) => [
@@ -35,60 +35,60 @@ void main() {
 
   test('worn and still: the window goes', () {
     expect(
-      ownoopWindowCheck(minutes(30, second), now: now),
-      OwnoopWindowCheck.go,
+      btwopWindowCheck(minutes(30, second), now: now),
+      BtwopWindowCheck.go,
     );
   });
 
   test('without a pulse or at room temperature it is not worn', () {
     final quiet = minutes(30, second);
     expect(
-      ownoopWindowCheck([
+      btwopWindowCheck([
         ...quiet,
         for (var ago = 50; ago > 0; ago--) second(ago, hr: 0),
       ], now: now),
-      OwnoopWindowCheck.notWorn,
+      BtwopWindowCheck.notWorn,
     );
     // On the charger: a pulse reading, but the room's 22 °C.
     expect(
-      ownoopWindowCheck(minutes(30, (a) => second(a, skin: 2200)), now: now),
-      OwnoopWindowCheck.notWorn,
+      btwopWindowCheck(minutes(30, (a) => second(a, skin: 2200)), now: now),
+      BtwopWindowCheck.notWorn,
     );
   });
 
   test('walking or a noisy signal in the last minute: moving', () {
     final quiet = minutes(30, second);
     expect(
-      ownoopWindowCheck([...quiet, second(10, activity: 1)], now: now),
-      OwnoopWindowCheck.moving,
+      btwopWindowCheck([...quiet, second(10, activity: 1)], now: now),
+      BtwopWindowCheck.moving,
     );
     expect(
-      ownoopWindowCheck([
+      btwopWindowCheck([
         ...quiet,
         for (var ago = 60; ago > 0; ago--) second(ago, noise: -4.5),
       ], now: now),
-      OwnoopWindowCheck.moving,
+      BtwopWindowCheck.moving,
     );
     // Walking earlier, still now: the window goes.
     expect(
-      ownoopWindowCheck([
+      btwopWindowCheck([
         ...minutes(30, (a) => second(a, activity: a > 300 ? 1 : 0)),
       ], now: now),
-      OwnoopWindowCheck.go,
+      BtwopWindowCheck.go,
     );
   });
 
   test('nothing recent to go by: the window goes', () {
-    expect(ownoopWindowCheck(const [], now: now), OwnoopWindowCheck.go);
+    expect(btwopWindowCheck(const [], now: now), BtwopWindowCheck.go);
     expect(
-      ownoopWindowCheck([second(600, hr: 0)], now: now),
-      OwnoopWindowCheck.go,
+      btwopWindowCheck([second(600, hr: 0)], now: now),
+      BtwopWindowCheck.go,
     );
   });
 
   test('the figures behind the answer go to the log', () {
     String? said;
-    ownoopWindowCheck(
+    btwopWindowCheck(
       [...minutes(30, second), second(10, activity: 1)],
       now: now,
       explain: (d) => said = d,
