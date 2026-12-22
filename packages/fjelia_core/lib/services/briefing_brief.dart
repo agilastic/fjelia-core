@@ -330,15 +330,20 @@ class BriefingBrief {
 /// Whether [text] tells the athlete there is no training today. Such a reply
 /// cannot simply be completed with the planned sessions; it contradicts them.
 /// Phrases of all app languages are checked: a small model may mix languages.
-bool briefingDeniesTraining(String text) {
+bool briefingDeniesTraining(String text) => briefingDenialOf(text) != null;
+
+/// The phrase by which [text] says there is no training today, or null.
+/// "Zur Erholung" is no such phrase: "45 min locker zur Erholung" plans a
+/// session (22 Dec 2026: it threw out the cloud briefings of a recovery
+/// week).
+String? briefingDenialOf(String text) {
   final lower = text.toLowerCase();
   const phrases = [
     // en
     'no training', 'no workout', 'rest day', 'day off', 'rest today',
     // de
     'kein training', 'keine trainings', 'keine einheit', 'ruhetag',
-    'pausentag', 'trainingsfrei', 'erholungstag', 'zur erholung',
-    'ruhephase',
+    'pausentag', 'trainingsfrei', 'erholungstag', 'ruhephase',
     // fr
     "pas d'entraînement", 'aucun entraînement', 'jour de repos',
     'journée de repos',
@@ -365,17 +370,27 @@ bool briefingDeniesTraining(String text) {
     // pt
     'sem treino', 'nenhum treino', 'dia de descanso', 'dia de folga',
   ];
-  return phrases.any(lower.contains);
+  for (final p in phrases) {
+    if (lower.contains(p)) return p;
+  }
+  return null;
 }
 
 /// Whether a model's briefing can be shown: short, in the app language, and
 /// not a copy of the facts it was given.
-bool briefingIsUsable(String text, {required String languageCode}) {
+bool briefingIsUsable(String text, {required String languageCode}) =>
+    briefingRejection(text, languageCode: languageCode) == null;
+
+/// Why a model's briefing cannot be shown, or null when it can: `empty`,
+/// `too_long:<words>`, `echo:<word>`, `numbers:<count>`, `wrong_language`,
+/// `repeats` or `no_capitals`. For the log: it names the rule, never the
+/// text.
+String? briefingRejection(String text, {required String languageCode}) {
   final t = text.trim();
-  if (t.isEmpty) return false;
+  if (t.isEmpty) return 'empty';
   final words = t.split(RegExp(r'\s+'));
   // Cloud briefings may run to 260 words; beyond that it is a runaway reply.
-  if (words.length > 280) return false;
+  if (words.length > 280) return 'too_long:${words.length}';
   final lower = t.toLowerCase();
   const echoes = [
     '(state ',
@@ -390,13 +405,18 @@ bool briefingIsUsable(String text, {required String languageCode}) {
     'findings',
     'never compare',
   ];
-  if (echoes.any(lower.contains)) return false;
+  for (final e in echoes) {
+    if (lower.contains(e)) return 'echo:${e.trim()}';
+  }
   // Many figures means it is listing values the person already sees.
-  if (RegExp(r'\d+[.,]?\d*').allMatches(t).length > 6) return false;
-  if (looksWrongLanguage(t, languageCode)) return false;
-  if (briefingRepeats(t)) return false;
-  if (briefingLacksCapitals(t, languageCode: languageCode)) return false;
-  return true;
+  final figures = RegExp(r'\d+[.,]?\d*').allMatches(t).length;
+  if (figures > 6) return 'numbers:$figures';
+  if (looksWrongLanguage(t, languageCode)) return 'wrong_language';
+  if (briefingRepeats(t)) return 'repeats';
+  if (briefingLacksCapitals(t, languageCode: languageCode)) {
+    return 'no_capitals';
+  }
+  return null;
 }
 
 /// Whether a briefing is written without capital letters: most sentences
