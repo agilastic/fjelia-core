@@ -3,6 +3,8 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:fjelia_core/models/heart_rate.dart';
+import 'package:fjelia_core/services/wear_timeline.dart';
 import 'package:fjelia_data/database.dart';
 import 'package:test/test.dart';
 
@@ -61,28 +63,32 @@ void main() {
   });
 
   test('switching the priority brings the other device back', () async {
+    Future<void> calories(String source, double kcal) => db
+        .saveDeviceDay(day, source, {'active_calories': kcal})
+        .then((_) => db.deriveWellnessDay(day));
     order = ['coros', 'garmin_api'];
-    await garmin();
-    await coros(18160);
-    expect((await stored()).steps, 18160);
+    await calories('garmin_api', 640);
+    await calories('coros', 710);
+    expect((await stored()).activeCalories, 710);
     order = ['garmin_api', 'coros'];
     expect(await db.reapplyDayPriority(), 1);
-    expect((await stored()).steps, 16235);
+    expect((await stored()).activeCalories, 640);
     order = ['coros', 'garmin_api'];
     await db.reapplyDayPriority();
-    expect((await stored()).steps, 18160);
+    expect((await stored()).activeCalories, 710);
   });
 
-  test('the strap\'s worked-out steps never replace a device\'s count, '
-      'and are used when no device counted', () async {
-    order = ['whoop', 'garmin_api'];
+  test('the strap\'s steps count like a device\'s: the most steps win, '
+      'whatever the priority', () async {
+    order = ['garmin_api', 'whoop'];
     await strap();
     expect((await stored()).steps, 18160);
     await garmin();
-    expect((await stored()).steps, 16235);
-    expect(await stepsSource(), 'garmin_api');
+    // A watch worn for part of the day counts that part only.
+    expect((await stored()).steps, 18160);
+    expect(await stepsSource(), 'whoop');
     await strap();
-    expect((await stored()).steps, 16235);
+    expect((await stored()).steps, 18160);
     // Both kept, each on its own.
     final kept = {
       for (final r in await db.select(db.deviceDayValues).get())
@@ -91,13 +97,15 @@ void main() {
     expect(kept, {'whoop': 18160, 'garmin_api': 16235});
   });
 
-  test('a device under 1,000 steps gives way to one with more', () async {
+  test('a device with fewer steps gives way to one with more', () async {
     order = ['coros', 'garmin_api'];
     await garmin();
     await coros(7);
     expect((await stored()).steps, 16235);
     await coros(4200);
-    expect((await stored()).steps, 4200);
+    expect((await stored()).steps, 16235);
+    await coros(17000);
+    expect((await stored()).steps, 17000);
   });
 
   test('under 1,000 on every device: the most', () async {
@@ -147,16 +155,29 @@ void main() {
               updatedAt: DateTime(2026, 12, 12),
             ),
           );
+      // Steps: the most win, also against a value stored before.
       await strap();
-      expect((await stored()).steps, 16235);
-      // Ranked first, the strap's estimate still does not replace it.
+      expect((await stored()).steps, 18160);
+      // Other metrics: the stored measured value stays against an estimate.
+      await db
+          .into(db.summaryMetricOrigins)
+          .insertOnConflictUpdate(
+            SummaryMetricOriginsCompanion.insert(
+              summaryTable: 'wellness_records',
+              date: day,
+              metric: 'active_calories',
+              source: 'garmin_api',
+              quality: 'observed',
+              updatedAt: DateTime(2026, 12, 12),
+            ),
+          );
+      await db.customStatement(
+        'UPDATE wellness_records SET active_calories = 640',
+      );
+      await db.saveDeviceDay(day, 'whoop', {'active_calories': 900});
       order = ['whoop', 'garmin_api'];
       await db.reapplyDayPriority();
-      expect((await stored()).steps, 16235);
-      // A device that counts, ranked first, does.
-      order = ['coros', 'garmin_api'];
-      await coros(17000);
-      expect((await stored()).steps, 17000);
+      expect((await stored()).activeCalories, 640);
     },
   );
 
@@ -211,5 +232,30 @@ void main() {
     await strap();
     final [row] = await db.select(db.deviceDayValues).get();
     expect((row.source, row.metric, row.kind), ('whoop', 'steps', 'derived'));
+  });
+
+  test('steps of a band worn all day and a watch worn for a run: each slot '
+      'from the device worn in it', () async {
+    order = ['garmin_api', 'whoop'];
+    // The band: 100 a slot, 1,600 in the three slots of the run.
+    await db.saveDeviceDay(day, 'whoop', {
+      'steps': 14100,
+      for (var s = 0; s < wearSlotsPerDay; s++)
+        stepsSlotMetric(s): s >= 68 && s < 71 ? 1600 : 100,
+    });
+    // The watch: a day total, worn from 17:00 to 17:45.
+    await db.saveDeviceDay(day, 'garmin_api', {'steps': 5100});
+    await db.saveHeartRateSamples([
+      for (var m = 0; m < 24 * 60; m += 5)
+        TimedHeartRate(day.add(Duration(minutes: m)), 60 + m % 7 * 3, 'whoop'),
+      for (var m = 0; m < 45; m += 2)
+        TimedHeartRate(
+          day.add(Duration(hours: 17, minutes: m)),
+          140 + m % 5 * 3,
+          'garmin_api',
+        ),
+    ]);
+    expect((await stored()).steps, 93 * 100 + 3 * 1700);
+    expect(await stepsSource(), 'whoop');
   });
 }

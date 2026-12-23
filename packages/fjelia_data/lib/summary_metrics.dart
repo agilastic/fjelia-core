@@ -437,14 +437,52 @@ extension SummaryMetricPersistence on AppDatabase {
         ).insert(WellnessRecordsCompanion.insert(date: day));
       }
       final keeping = {for (final r in rows) r.source};
+      final stitched = await _stitchedSteps(rows, from, order);
       for (final metric in deviceDayMetrics) {
-        final candidates = rows.where((r) => r.metric == metric).toList()
+        var candidates = rows.where((r) => r.metric == metric).toList()
           ..sort((a, b) => rank(a.source).compareTo(rank(b.source)));
+        // Steps: each part of the day from the device worn in it.
+        if (metric == 'steps' && stitched != null) {
+          final main = rows
+              .where(
+                (r) =>
+                    canonicalProviderKey(r.source) == stitched.mainSource &&
+                    (r.metric == 'steps' || stepsSlotOf(r.metric) != null),
+              )
+              .toList();
+          main.sort(
+            (a, b) => (a.metric == 'steps' ? 0 : 1).compareTo(
+              b.metric == 'steps' ? 0 : 1,
+            ),
+          );
+          if (main.isNotEmpty) {
+            candidates = [
+              main.first.copyWith(
+                metric: 'steps',
+                value: stitched.total.toDouble(),
+              ),
+            ];
+          }
+        }
         if (candidates.isEmpty) continue;
         final winner = _dayWinner(metric, candidates);
         final previous = origins[metric]?.source;
         if (previous == 'manual') continue;
-        if (previous != null &&
+        // Steps stored before devices kept their own: the most still win.
+        final storedSteps =
+            metric == 'steps' && previous != null && !keeping.contains(previous)
+            ? (await customSelect(
+                'SELECT steps FROM wellness_records '
+                'WHERE date >= ? AND date < ? LIMIT 1',
+                variables: [
+                  Variable.withInt(from),
+                  Variable.withInt(from + 86400),
+                ],
+              ).getSingleOrNull())?.read<int?>('steps')
+            : null;
+        final moreSteps = storedSteps != null && winner.value > storedSteps;
+        if (!moreSteps &&
+            previous != null &&
             previous != 'unknown' &&
             !keeping.contains(previous) &&
             (rank(previous) < rank(winner.source) ||
@@ -488,30 +526,66 @@ extension SummaryMetricPersistence on AppDatabase {
     });
   }
 
-  /// Steps below which a device is passed over when another device counted
-  /// more that day: one not worn, or read before the day was under way
-  /// (a strap with 7 steps against a watch with 5,142, 18 Dec 2026).
-  static const lowStepsThreshold = 1000;
+  /// The day's steps from the devices worn in it ([stitchDaySteps]): each
+  /// device's day total and, where it gives them, its steps per slot
+  /// (`steps@<slot>`), with its worn slots from its heart rate that day.
+  /// Null without steps.
+  Future<StitchedSteps?> _stitchedSteps(
+    List<DeviceDayValue> rows,
+    int dayStartSeconds,
+    List<String> priority,
+  ) async {
+    final totals = <String, double>{};
+    final slots = <String, Map<int, double>>{};
+    for (final r in rows) {
+      final source = canonicalProviderKey(r.source);
+      if (r.metric == 'steps') {
+        totals[source] = r.value;
+      } else if (stepsSlotOf(r.metric) case final slot?) {
+        (slots[source] ??= {})[slot] = r.value;
+      }
+    }
+    if (totals.isEmpty && slots.isEmpty) return null;
+    final worn = <String, Set<int>>{};
+    for (final r in await customSelect(
+      'SELECT DISTINCT source, (measured_at - ?) / ? AS slot '
+      'FROM heart_rate_samples WHERE measured_at >= ? AND measured_at < ?',
+      variables: [
+        Variable.withInt(dayStartSeconds),
+        Variable.withInt(wearSlot.inSeconds),
+        Variable.withInt(dayStartSeconds),
+        Variable.withInt(dayStartSeconds + 86400),
+      ],
+    ).get()) {
+      final slot = r.read<int>('slot').clamp(0, wearSlotsPerDay - 1);
+      (worn[canonicalProviderKey(r.read<String>('source'))] ??= {}).add(slot);
+    }
+    return stitchDaySteps(
+      slotSteps: slots,
+      totals: totals,
+      worn: worn,
+      priority: priority,
+    );
+  }
 
   /// The day's value of [metric] from [byPriority] (highest first). A value a
-  /// device measured comes before one Fjelia worked out (the Whoop strap's
-  /// steps), whatever their priority: an estimate never replaces another
-  /// device's count. Among those, the first device, except that for steps one
-  /// with fewer than [lowStepsThreshold] gives way to the next that has more.
+  /// device measured comes before one Fjelia worked out, whatever their
+  /// priority: an estimate never replaces another device's count. Steps are
+  /// the exception: the device with the most steps wins, worked out or not.
+  /// A device worn for part of the day only counts that part (23 Dec 2026: a
+  /// watch worn for a run, 6,509 steps, against the strap's 13,166 for the
+  /// whole day, its own step counter added up); on a tie the priority decides.
   static DeviceDayValue _dayWinner(
     String metric,
     List<DeviceDayValue> byPriority,
   ) {
-    final ranked = [
-      ...byPriority.where((r) => r.kind != 'derived'),
-      ...byPriority.where((r) => r.kind == 'derived'),
-    ];
-    if (metric != 'steps') return ranked.first;
-    for (final r in ranked) {
-      if (r.value >= lowStepsThreshold) return r;
+    if (metric == 'steps') {
+      return byPriority.reduce((a, b) => b.value > a.value ? b : a);
     }
-    // None reaches it: the one with the most.
-    return ranked.reduce((a, b) => b.value > a.value ? b : a);
+    return byPriority.firstWhere(
+      (r) => r.kind != 'derived',
+      orElse: () => byPriority.first,
+    );
   }
 
   /// Re-picks every day's values from the devices' own ([deriveWellnessDay]);

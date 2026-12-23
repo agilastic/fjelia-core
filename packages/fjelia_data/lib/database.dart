@@ -20,6 +20,7 @@ import 'package:fjelia_core/services/data_providers.dart'
 import 'package:fjelia_core/services/source_priority.dart'
     show SourceGroup, defaultSourcePriorities, shouldOverwrite;
 
+import 'package:fjelia_core/services/wear_timeline.dart';
 import 'sync.dart';
 
 part 'database.g.dart';
@@ -2003,6 +2004,19 @@ class AppDatabase extends _$AppDatabase {
           ),
       ]),
     );
+    // Heart rate says which device was worn when: the days' steps are
+    // stitched from it ([stitchDaySteps]) and picked again with it.
+    final days = {
+      for (final s in kept)
+        DateTime(
+          s.timestamp.toLocal().year,
+          s.timestamp.toLocal().month,
+          s.timestamp.toLocal().day,
+        ),
+    };
+    for (final day in days) {
+      await deriveWellnessDay(day);
+    }
   }
 
   /// The activities that touch [first]..[end], as time windows (none is
@@ -4637,7 +4651,9 @@ class AppDatabase extends _$AppDatabase {
   /// raised when the rule changes, so the days already stored are picked
   /// again once. 2: a worked-out value never replaces a measured one, and
   /// fewer than 1,000 steps give way to a device with more (19 Dec 2026).
-  static const dayPickVersion = 2;
+  /// 3: a day's steps from the devices worn in it, slot by slot (23 Dec
+  /// 2026).
+  static const dayPickVersion = 3;
 
   Future<void> _repickDaysOnce() async {
     final mark = await derivationMark('fjelia', 'day_pick');
