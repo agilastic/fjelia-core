@@ -64,6 +64,37 @@ void main() {
     );
   });
 
+  test('a night is over once the data runs 30 min past the staged wake-up, '
+      'though the strap still says asleep (23 Dec 2026)', () {
+    // Asleep by the strap's state up to its last record at 07:00; the sleep
+    // staging found the wake-up 45 min before.
+    final records = stretch(bed, 9 * 3600);
+    final last = records.last.timestamp;
+    final woke = last.subtract(const Duration(minutes: 45));
+    expect(btwopNights(records, now: last), isEmpty);
+    final nights = btwopNights(records, now: last, wakes: [woke]);
+    expect(nights, hasLength(1));
+    expect(nights.single.hrv!.rmssd, closeTo(40, 1e-9));
+    // Woken only 10 min before the last record: not over yet.
+    expect(
+      btwopNights(
+        records,
+        now: last,
+        wakes: [last.subtract(const Duration(minutes: 10))],
+      ),
+      isEmpty,
+    );
+    // A wake-up outside the night does not end it.
+    expect(
+      btwopNights(
+        records,
+        now: last,
+        wakes: [bed.subtract(const Duration(hours: 2))],
+      ),
+      isEmpty,
+    );
+  });
+
   test('sleep further apart than three hours makes two nights', () {
     final nights = shortNights([
       ...stretch(bed, 120),

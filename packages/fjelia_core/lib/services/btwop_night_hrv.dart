@@ -42,7 +42,8 @@ const btwopSkinBaselineMin = 3;
 const btwopNightGap = Duration(hours: 3);
 
 /// A night counts once its last asleep second is this long past, or the
-/// strap saw [now] awake.
+/// strap saw [now] awake, or the strap's data runs this long past the
+/// wake-up the sleep staging found.
 const btwopNightSettled = Duration(minutes: 30);
 
 /// A night lasts at least this long. The strap's sleep state also holds for a
@@ -57,13 +58,18 @@ const btwopMinNight = Duration(hours: 3);
 /// found from its movement stand in. [priorSkins] are the skin temperatures
 /// of earlier nights not in [records], oldest first: the baseline when only
 /// recent records are read. Nothing is invented: a night without usable
-/// stretches has no HRV.
+/// stretches has no HRV. [wakes] are the wake-ups the sleep staging found:
+/// a night is over once the strap's data runs [btwopNightSettled] past one
+/// inside it, also while the strap's own state still says asleep (a still
+/// wrist in bed after waking; 23 Dec 2026: woken at 07:18, the state asleep
+/// until the sync at 08:03, the night's values waited for the next sync).
 List<BtwopNight> btwopNights(
   Iterable<BtwopSensorRecord> records, {
   required DateTime now,
   Duration minNight = btwopMinNight,
   Iterable<(DateTime, DateTime)> windows = const [],
   Iterable<double> priorSkins = const [],
+  Iterable<DateTime> wakes = const [],
 }) {
   final sorted = records.toList()
     ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
@@ -113,7 +119,15 @@ List<BtwopNight> btwopNights(
   final nights = <BtwopNight>[];
   final skins = <double>[...priorSkins];
   for (final (s, e) in spans) {
-    if (now.difference(e) < btwopNightSettled && !last.isAfter(e)) continue;
+    final woken = wakes.any(
+      (w) =>
+          !w.isBefore(s) &&
+          !w.isAfter(e) &&
+          last.difference(w) >= btwopNightSettled,
+    );
+    if (now.difference(e) < btwopNightSettled && !last.isAfter(e) && !woken) {
+      continue;
+    }
     final inside = [
       for (final r in sorted)
         if (!r.timestamp.isBefore(s) && !r.timestamp.isAfter(e)) r,
