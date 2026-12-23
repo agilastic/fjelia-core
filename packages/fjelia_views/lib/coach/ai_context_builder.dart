@@ -2,6 +2,8 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:fjelia_core/models/training_windows.dart';
 import 'package:fjelia_core/services/ai_context_toon.dart';
 import 'package:fjelia_core/services/bio_age_service.dart';
+import 'package:fjelia_core/services/briefing_check.dart';
+export 'package:fjelia_core/services/briefing_check.dart';
 import 'package:fjelia_core/services/season/goal_set.dart';
 import 'package:fjelia_core/services/season/season_goal.dart';
 import 'package:fjelia_core/services/training_form.dart';
@@ -67,12 +69,30 @@ class AiContextBuilder {
     String? weatherSummary, {
     BioAgeResult? bioAge,
     AiContextPlanInfo? planInfo,
+  }) async => (await buildWithCheck(
+    monitor,
+    raceGoals,
+    weatherSummary,
+    bioAge: bioAge,
+    planInfo: planInfo,
+  )).toon;
+
+  /// The context and, from the same data, whether today needs a briefing.
+  Future<({String toon, BriefingCheck check})> buildWithCheck(
+    AiContextTrainingMonitor? monitor,
+    String raceGoals,
+    String? weatherSummary, {
+    BioAgeResult? bioAge,
+    AiContextPlanInfo? planInfo,
   }) async {
     final now = _now();
     final today = _day(now);
+    final nights = await _db.getHrvRange(60);
     // Each night's HRV only against nights of the same device: devices
     // measure it differently.
-    final hrv = await _db.withSameHrvSource(await _db.getHrvRange(60));
+    final hrv = await _db.withSameHrvSource(nights);
+    // The briefing check holds every night marker to one device.
+    final checkNights = await _db.withSameNightSources(nights);
     final sleep = await _db.getSleepRange(60);
     final wellness = await _db.getWellnessRange(60);
     final bp = await _db.getRecentBp(60);
@@ -176,21 +196,18 @@ class AiContextBuilder {
         final summaries = HrZoneSummaryService(_db);
         final since = today.subtract(const Duration(days: 60));
         await summaries.update(since: since);
-        zoneTrendLines = trends.coachContext(
-          await summaries.workouts(since: since),
-          [
-            for (final s
-                in await (_db.select(_db.trainingSessions)..where(
-                      (t) => t.sessionDate.isBetweenValues(
-                        today.subtract(const Duration(days: 7)),
-                        today.add(const Duration(days: 1)),
-                      ),
-                    ))
-                    .get())
-              plannedZoneSession(s, today: today),
-          ],
-          today: today,
-        ).toList();
+        zoneTrendLines =
+            trends.coachContext(await summaries.workouts(since: since), [
+              for (final s
+                  in await (_db.select(_db.trainingSessions)..where(
+                        (t) => t.sessionDate.isBetweenValues(
+                          today.subtract(const Duration(days: 7)),
+                          today.add(const Duration(days: 1)),
+                        ),
+                      ))
+                      .get())
+                plannedZoneSession(s, today: today),
+            ], today: today).toList();
       } catch (_) {}
     }
     // The heart-rate zones in force, and a change of the last two weeks:
@@ -272,52 +289,54 @@ class AiContextBuilder {
     final orientation = completedSleep.isEmpty
         ? null
         : await loadSleepOrientation(_db, completedSleep.first);
-    return AiContextToon.build(
-      AiContextData(
-        now: now,
-        sleepOrientation: orientation,
-        monitor: monitor,
-        raceGoals: raceGoals,
-        weatherSummary: weatherSummary,
-        bioAge: bioAge,
-        planInfo: planInfo,
-        hrv: hrv,
-        sleep: sleep,
-        wellness: wellness,
-        bp: bp,
-        body: body,
-        activities: activities,
-        scores: scores,
-        grip: grip,
-        thresholds: thresholds,
-        heat: heat,
-        readiness: readiness,
-        sessions: sessions,
-        workouts: workouts,
-        doneSessionIds: doneSessionIds,
-        fuel: fuelLines,
-        cancelled: cancelled,
-        todayAll: todayAll,
-        restToday: restToday,
-        restTomorrow: restTomorrow,
-        absences: absences,
-        trainingWindowsToday: windowsToday,
-        hrvSnapshot: hrvSnapshot,
-        bodyFrame: frame,
-        waistHistory: waistHistory,
-        formSeries: formSeries,
-        zoneTrendLines: zoneTrendLines,
-        hrZonesLine: hrZonesLine,
-        availabilityAbsences: availabilityAbsences,
-        trainingWindows: windows,
-        goalSet: goalSet,
-        nextGoalSet: nextGoals,
-        goalRows: rows,
-        estimates: estimates,
-        casualAim: aim,
-        seasonJson: plan?.seasonJson,
-        openProposal: openProposal?.call(),
-      ),
+    final data = AiContextData(
+      now: now,
+      sleepOrientation: orientation,
+      monitor: monitor,
+      raceGoals: raceGoals,
+      weatherSummary: weatherSummary,
+      bioAge: bioAge,
+      planInfo: planInfo,
+      hrv: hrv,
+      sleep: sleep,
+      wellness: wellness,
+      bp: bp,
+      body: body,
+      activities: activities,
+      scores: scores,
+      grip: grip,
+      thresholds: thresholds,
+      heat: heat,
+      readiness: readiness,
+      sessions: sessions,
+      workouts: workouts,
+      doneSessionIds: doneSessionIds,
+      fuel: fuelLines,
+      cancelled: cancelled,
+      todayAll: todayAll,
+      restToday: restToday,
+      restTomorrow: restTomorrow,
+      absences: absences,
+      trainingWindowsToday: windowsToday,
+      hrvSnapshot: hrvSnapshot,
+      bodyFrame: frame,
+      waistHistory: waistHistory,
+      formSeries: formSeries,
+      zoneTrendLines: zoneTrendLines,
+      hrZonesLine: hrZonesLine,
+      availabilityAbsences: availabilityAbsences,
+      trainingWindows: windows,
+      goalSet: goalSet,
+      nextGoalSet: nextGoals,
+      goalRows: rows,
+      estimates: estimates,
+      casualAim: aim,
+      seasonJson: plan?.seasonJson,
+      openProposal: openProposal?.call(),
+    );
+    return (
+      toon: AiContextToon.build(data),
+      check: AiContextToon.check(data, nights: checkNights),
     );
   }
 

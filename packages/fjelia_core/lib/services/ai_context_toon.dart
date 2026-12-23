@@ -14,6 +14,7 @@ import '../models/sleep_orientation.dart';
 import 'ai_data_status.dart';
 import 'ai_metric_analysis.dart';
 import 'bio_age_service.dart';
+import 'briefing_check.dart';
 import 'day_order.dart';
 import 'form_forecast.dart';
 import 'hrv/hrv_ai_context_builder.dart';
@@ -200,6 +201,76 @@ class AiContextData {
 /// Only explicitly selected fields are written: names, coordinates,
 /// activity IDs, free-form notes and raw payloads are never serialized.
 abstract final class AiContextToon {
+  /// Whether today needs a briefing, from the same data as the context:
+  /// each marker against its own 60 days, and today against the plan.
+  /// [nights]: the night rows with each marker held to one device; the
+  /// context's own rows otherwise.
+  static BriefingCheck check(AiContextData d, {List<HrvDayView>? nights}) {
+    final now = d.now;
+    final today = _day(now);
+    final tomorrowDay = DateTime(today.year, today.month, today.day + 1);
+    String sportId(String? raw) =>
+        _clean(raw).replaceAll(RegExp(r'\s+'), '_').toLowerCase();
+    List<BriefingSession> plannedOn(DateTime day) {
+      final own = [
+        for (final s in d.sessions)
+          if (_day(s.sessionDate) == day) s,
+      ];
+      // Fjelia's sessions are the plan; Garmin may hold copies of them.
+      if (own.isNotEmpty) {
+        return [
+          for (final s in own)
+            BriefingSession(
+              sportId(s.sport),
+              s.plannedDurationMin,
+              s.plannedTrimp.toDouble(),
+            ),
+        ];
+      }
+      return [
+        for (final w in d.workouts)
+          if (_day(w.scheduledDate) == day)
+            BriefingSession(
+              sportId(w.sportType),
+              ((w.estimatedDurationSeconds ?? 0) / 60).round(),
+            ),
+      ];
+    }
+
+    int? windowEnd;
+    try {
+      final w = d.trainingWindowsToday;
+      if (w != null && w.hasWindow(today.weekday)) {
+        windowEnd = w.ranges(today.weekday).map((r) => r.$2).reduce(math.max);
+      }
+    } catch (_) {}
+    return BriefingCheck.run(
+      now: now,
+      hrv: nights ?? d.hrv,
+      sleep: d.sleep,
+      bp: d.bp,
+      doneToday: [
+        for (final a in d.activities)
+          if (_day(a.startDate) == today)
+            BriefingSession(
+              sportId(a.type),
+              (a.durationSeconds / 60).round(),
+              _load(a),
+            ),
+      ],
+      openToday: plannedOn(today),
+      plannedLoadToday: d.todayAll
+          .where((s) => s.status != 'skipped' && s.status != 'cancelled')
+          .fold(0.0, (a, s) => a + s.plannedTrimp),
+      tomorrow: plannedOn(tomorrowDay),
+      restToday: d.restToday,
+      restTomorrow: d.restTomorrow,
+      awayToday: absenceOn(d.absences, today)?.kind,
+      awayTomorrow: absenceOn(d.absences, tomorrowDay)?.kind,
+      trainingEndMinute: windowEnd,
+    );
+  }
+
   static String build(AiContextData d) {
     final now = d.now;
     final today = _day(now);

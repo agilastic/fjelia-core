@@ -66,6 +66,39 @@ extension SummaryMetricPersistence on AppDatabase {
         (r) => r.copyWith(stressLevel: const Value(null)),
       );
 
+  /// [rows] with each night marker (HRV, resting heart rate, breathing
+  /// rate, skin temperature, SpO2, stress) kept only where it came from the
+  /// same source as its newest value: a marker's normal range is one
+  /// device's, and after a change of device it builds up anew.
+  Future<List<HrvRecord>> withSameNightSources(List<HrvRecord> rows) async {
+    var out = await withSameHrvSource(rows);
+    out = await withSameStressSource(out);
+    out = await _withSameSource(
+      out,
+      'resting_heart_rate',
+      (r) => r.restingHeartRate,
+      (r) => r.copyWith(restingHeartRate: const Value(null)),
+    );
+    out = await _withSameSource(
+      out,
+      'respiration_rate',
+      (r) => r.respirationRate,
+      (r) => r.copyWith(respirationRate: const Value(null)),
+    );
+    out = await _withSameSource(
+      out,
+      'skin_temp_delta',
+      (r) => r.skinTempDelta,
+      (r) => r.copyWith(skinTempDelta: const Value(null)),
+    );
+    return _withSameSource(
+      out,
+      'spo2',
+      (r) => r.spo2,
+      (r) => r.copyWith(spo2: const Value(null)),
+    );
+  }
+
   Future<List<HrvRecord>> _withSameSource(
     List<HrvRecord> rows,
     String metric,
@@ -399,8 +432,9 @@ extension SummaryMetricPersistence on AppDatabase {
         variables: [Variable.withInt(from), Variable.withInt(from + 86400)],
       ).getSingleOrNull();
       if (exists == null) {
-        await into(wellnessRecords)
-            .insert(WellnessRecordsCompanion.insert(date: day));
+        await into(
+          wellnessRecords,
+        ).insert(WellnessRecordsCompanion.insert(date: day));
       }
       final keeping = {for (final r in rows) r.source};
       for (final metric in deviceDayMetrics) {
