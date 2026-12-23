@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'hilo/pulse_rate_variability.dart';
 import 'btwop_protocol.dart';
+import 'rsa_respiration.dart';
 
 /// A night of sleep the strap saw, its HRV and the day it belongs to (the
 /// local date it ended).
@@ -28,6 +29,7 @@ typedef BtwopNight = ({
   double? skinTempDelta,
   double? spo2,
   double? spo2Min,
+  double? respiration,
 });
 
 /// The span the resting heart rate is the lowest mean over.
@@ -42,9 +44,14 @@ const btwopSkinBaselineMin = 3;
 const btwopNightGap = Duration(hours: 3);
 
 /// A night counts once its last asleep second is this long past, or the
-/// strap saw [now] awake, or the strap's data runs this long past the
-/// wake-up the sleep staging found.
+/// strap saw [now] awake.
 const btwopNightSettled = Duration(minutes: 30);
+
+/// A night also counts once the strap's data runs this long past the
+/// wake-up the sleep staging found: as soon as its sleep is final
+/// (`btwopAwakeAfterWake`), so the night's values come with the first sync
+/// after waking (23 Dec 2026).
+const btwopWakeSettled = Duration(minutes: 10);
 
 /// A night lasts at least this long. The strap's sleep state also holds for a
 /// still wrist at a desk or on a sofa, and 20 minutes of that is no night:
@@ -59,7 +66,7 @@ const btwopMinNight = Duration(hours: 3);
 /// of earlier nights not in [records], oldest first: the baseline when only
 /// recent records are read. Nothing is invented: a night without usable
 /// stretches has no HRV. [wakes] are the wake-ups the sleep staging found:
-/// a night is over once the strap's data runs [btwopNightSettled] past one
+/// a night is over once the strap's data runs [btwopWakeSettled] past one
 /// inside it, also while the strap's own state still says asleep (a still
 /// wrist in bed after waking; 23 Dec 2026: woken at 07:18, the state asleep
 /// until the sync at 08:03, the night's values waited for the next sync).
@@ -123,7 +130,7 @@ List<BtwopNight> btwopNights(
       (w) =>
           !w.isBefore(s) &&
           !w.isAfter(e) &&
-          last.difference(w) >= btwopNightSettled,
+          last.difference(w) >= btwopWakeSettled,
     );
     if (now.difference(e) < btwopNightSettled && !last.isAfter(e) && !woken) {
       continue;
@@ -156,6 +163,7 @@ List<BtwopNight> btwopNights(
           : skin - _median(before)!,
       spo2: spo2?.mean,
       spo2Min: spo2?.min,
+      respiration: rsaNightBreathsPerMinute(_breathWindows(inside)),
     ));
     if (skin != null) skins.add(skin);
   }
@@ -276,4 +284,33 @@ PulseRateWindow _window(List<int> intervals) {
   return PulseRateWindow(ms, [
     for (final v in ms) (v - median).abs() <= prvMaxDeviation * median,
   ]);
+}
+
+/// The asleep stretches of [inside] cut into windows of [rsaWindow] for the
+/// breathing rate: the beat intervals of consecutive seconds; a gap of more
+/// than five seconds, or a second awake, starts a new window.
+List<List<int>> _breathWindows(List<BtwopSensorRecord> inside) {
+  final windows = <List<int>>[];
+  var current = <int>[];
+  DateTime? start, previous;
+  for (final r in inside) {
+    final asleep = (r.sleepState ?? 0) != 0;
+    if (!asleep ||
+        (previous != null &&
+            r.timestamp.difference(previous) > const Duration(seconds: 5))) {
+      current = [];
+      start = null;
+      previous = asleep ? r.timestamp : null;
+      if (!asleep) continue;
+    }
+    start ??= r.timestamp;
+    current.addAll(r.rrMs);
+    previous = r.timestamp;
+    if (r.timestamp.difference(start) >= rsaWindow) {
+      windows.add(current);
+      current = [];
+      start = null;
+    }
+  }
+  return windows;
 }

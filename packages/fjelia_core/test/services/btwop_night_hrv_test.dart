@@ -64,7 +64,7 @@ void main() {
     );
   });
 
-  test('a night is over once the data runs 30 min past the staged wake-up, '
+  test('a night is over once the data runs 10 min past the staged wake-up, '
       'though the strap still says asleep (23 Dec 2026)', () {
     // Asleep by the strap's state up to its last record at 07:00; the sleep
     // staging found the wake-up 45 min before.
@@ -75,12 +75,12 @@ void main() {
     final nights = btwopNights(records, now: last, wakes: [woke]);
     expect(nights, hasLength(1));
     expect(nights.single.hrv!.rmssd, closeTo(40, 1e-9));
-    // Woken only 10 min before the last record: not over yet.
+    // Woken only 5 min before the last record: not over yet.
     expect(
       btwopNights(
         records,
         now: last,
-        wakes: [last.subtract(const Duration(minutes: 10))],
+        wakes: [last.subtract(const Duration(minutes: 5))],
       ),
       isEmpty,
     );
