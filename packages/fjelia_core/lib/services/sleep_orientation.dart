@@ -26,8 +26,8 @@ abstract final class SleepPressure {
   }
 
   static double referenceWake(double baseHours) {
-    if (!baseHours.isFinite || baseHours < 8 || baseHours > 10) {
-      throw ArgumentError('Reference must be between 8 and 10 hours');
+    if (!baseHours.isFinite || baseHours < 7 || baseHours > 10) {
+      throw ArgumentError('Reference must be between 7 and 10 hours');
     }
     final a = math.exp(-(24 - baseHours) / wakeHours);
     final b = math.exp(-baseHours / sleepHours);
@@ -208,11 +208,12 @@ abstract final class SleepOrientationModel {
     }
     final history = byDay.values.toList()
       ..sort((a, b) => a.date.compareTo(b.date));
-    Iterable<SleepModelNight> before(DateTime d) => history.where(
-      (n) =>
-          _day(n.date).isBefore(_day(d)) &&
-          (!_known(sleepSource) || n.source == sleepSource),
-    );
+    // How long the athlete sleeps, from every device: sleep length hardly
+    // depends on the device, and a new one must not start the reference
+    // again from 8 h (23 Dec 2026: a band worn for 11 nights after a watch's
+    // 23). The pressure fit below stays with one device's timeline.
+    Iterable<SleepModelNight> before(DateTime d) =>
+        history.where((n) => _day(n.date).isBefore(_day(d)));
     SleepDurationReference baseFor(DateTime d) =>
         SleepDurationReference.estimate(date: d, history: before(d));
     final reference = baseFor(day);

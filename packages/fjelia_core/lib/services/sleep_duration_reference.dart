@@ -4,8 +4,11 @@ import '../models/scores.dart';
 /// A retrospective comparison duration, not a physiological sleep-need model.
 ///
 /// Policy: use the upper quartile of 28 prior nights after 14 observations,
-/// rounded to 15 minutes. A conservative 8 h floor prevents habitual short
-/// sleep from redefining sufficient sleep; the 10 h ceiling limits outliers.
+/// rounded to 15 minutes. A 7 h floor, the lower end of the 7 to 9 h
+/// recommended for adults, keeps habitual short sleep from redefining
+/// sufficient sleep; the 10 h ceiling limits outliers. With fewer nights 8 h
+/// stands in. (Until 23 Dec 2026 the floor was 8 h: an athlete whose longer
+/// nights were 7 h 35 to 7 h 50 min always read 8 h, nothing of their own.)
 /// These are product heuristics, not coefficients validated by Belenky 2003
 /// (doi:10.1046/j.1365-2869.2003.00337.x). That study does not justify a linear
 /// repayment formula or establish recovery from one longer night.
@@ -20,6 +23,9 @@ class SleepDurationReference {
 
   static const historyDays = 28;
   static const minimumNights = 14;
+
+  /// The least a reference from the athlete's own nights is.
+  static const floorMinutes = 7 * 60;
 
   static SleepDurationReference estimate({
     required DateTime date,
@@ -53,14 +59,15 @@ class SleepDurationReference {
     if (sorted.length >= minimumNights) {
       // Nearest-rank upper quartile. One unusually long night cannot drive it.
       final seconds = sorted[(sorted.length * .75).ceil() - 1];
-      if (seconds >= 8 * 3600) {
-        final minutes = ((seconds / 60 / 15).round() * 15).clamp(480, 600);
-        return SleepDurationReference(
-          Duration(minutes: minutes),
-          SleepNeedSource.historyReference,
-          sorted.length,
-        );
-      }
+      final minutes = ((seconds / 60 / 15).round() * 15).clamp(
+        floorMinutes,
+        600,
+      );
+      return SleepDurationReference(
+        Duration(minutes: minutes),
+        SleepNeedSource.historyReference,
+        sorted.length,
+      );
     }
     return SleepDurationReference(
       const Duration(hours: 8),
