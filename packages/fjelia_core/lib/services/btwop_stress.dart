@@ -36,15 +36,28 @@ const btwopStressPrvSpan = 4.0;
 /// The calm blocks in [records] (an Btwop 5's seconds, any order): each
 /// [btwopCalmBlock] of the clock in which at least [btwopCalmShare] of the
 /// seconds are awake, without walking or running, moving less than
-/// [btwopCalmMotion] and with a heart rate; their mean heart rate.
+/// [btwopCalmMotion] and with a heart rate; their mean heart rate. Awake is
+/// outside the staged [sleeps] when they are given: the strap's own state
+/// (what 1–3 mean is not established) stayed at 3 for an hour and a half
+/// after a staged wake-up at 07:18, and the day's stress waited (23 Dec
+/// 2026). Without them, its state 0.
 List<({DateTime start, double heartRate})> btwopCalmBlocks(
-  Iterable<BtwopSensorRecord> records,
-) {
+  Iterable<BtwopSensorRecord> records, {
+  Iterable<(DateTime, DateTime)>? sleeps,
+}) {
   final size = btwopCalmBlock.inSeconds;
   final blocks = <int, List<int>>{};
+  final asleep = sleeps?.toList();
+  bool awake(BtwopSensorRecord r) => asleep == null
+      ? r.sleepState == 0
+      // A strap with a sleep state, outside the staged nights.
+      : r.sleepState != null &&
+            !asleep.any(
+              (s) => !r.timestamp.isBefore(s.$1) && r.timestamp.isBefore(s.$2),
+            );
   for (final r in records) {
     final hr = r.heartRate, motion = r.motion;
-    if (hr == null || motion == null || r.sleepState != 0) continue;
+    if (hr == null || motion == null || !awake(r)) continue;
     if (r.activityClass == 1 || r.activityClass == 2) continue;
     if (motion >= btwopCalmMotion) continue;
     final second = r.timestamp.millisecondsSinceEpoch ~/ 1000;

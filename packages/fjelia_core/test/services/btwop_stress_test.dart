@@ -39,6 +39,33 @@ void main() {
     expect(calm.first.start, t0);
   });
 
+  test('with the staged nights, awake is outside them, whatever the '
+      "strap's state (23 Dec 2026: state 3 for 90 min after waking)", () {
+    // State 3 from minute 0 to 30; the staged night ended at minute 12.
+    final records = seconds(0, 30, sleep: 3);
+    expect(btwopCalmBlocks(records), isEmpty);
+    final calm = btwopCalmBlocks(
+      records,
+      sleeps: [
+        (
+          t0.subtract(const Duration(hours: 7)),
+          t0.add(const Duration(minutes: 12)),
+        ),
+      ],
+    );
+    // Blocks of minutes 12–15 … 27–30: six.
+    expect(calm, hasLength(6));
+    expect(calm.first.start, t0.add(const Duration(minutes: 12)));
+    // Inside a staged night nothing is calm, whatever the state says.
+    expect(
+      btwopCalmBlocks(
+        seconds(0, 30),
+        sleeps: [(t0, t0.add(const Duration(minutes: 30)))],
+      ),
+      isEmpty,
+    );
+  });
+
   test("a day's stress: the rise of the calm rate over the night's resting "
       'rate, with the variability where the optical windows show it', () {
     final calm = [
