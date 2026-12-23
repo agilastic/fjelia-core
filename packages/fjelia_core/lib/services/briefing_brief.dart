@@ -376,16 +376,38 @@ String? briefingDenialOf(String text) {
   return null;
 }
 
+/// The most figures an on-device briefing may hold: more is a small model
+/// listing the values back.
+const briefingMaxFigures = 6;
+
+/// The most figures a cloud briefing may hold: it weaves them into its
+/// sentences, and a context with breathing rate, resting rate, SpO2 and the
+/// day's stress pushed a good one past six every time (23 Dec 2026).
+const briefingCloudMaxFigures = 12;
+
 /// Whether a model's briefing can be shown: short, in the app language, and
 /// not a copy of the facts it was given.
-bool briefingIsUsable(String text, {required String languageCode}) =>
-    briefingRejection(text, languageCode: languageCode) == null;
+bool briefingIsUsable(
+  String text, {
+  required String languageCode,
+  int maxFigures = briefingMaxFigures,
+}) =>
+    briefingRejection(
+      text,
+      languageCode: languageCode,
+      maxFigures: maxFigures,
+    ) ==
+    null;
 
 /// Why a model's briefing cannot be shown, or null when it can: `empty`,
 /// `too_long:<words>`, `echo:<word>`, `numbers:<count>`, `wrong_language`,
 /// `repeats` or `no_capitals`. For the log: it names the rule, never the
 /// text.
-String? briefingRejection(String text, {required String languageCode}) {
+String? briefingRejection(
+  String text, {
+  required String languageCode,
+  int maxFigures = briefingMaxFigures,
+}) {
   final t = text.trim();
   if (t.isEmpty) return 'empty';
   final words = t.split(RegExp(r'\s+'));
@@ -410,7 +432,7 @@ String? briefingRejection(String text, {required String languageCode}) {
   }
   // Many figures means it is listing values the person already sees.
   final figures = RegExp(r'\d+[.,]?\d*').allMatches(t).length;
-  if (figures > 6) return 'numbers:$figures';
+  if (figures > maxFigures) return 'numbers:$figures';
   if (looksWrongLanguage(t, languageCode)) return 'wrong_language';
   if (briefingRepeats(t)) return 'repeats';
   if (briefingLacksCapitals(t, languageCode: languageCode)) {

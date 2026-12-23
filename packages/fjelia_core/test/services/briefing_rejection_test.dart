@@ -43,4 +43,21 @@ void main() {
       isNull,
     );
   });
+
+  test('a cloud briefing may weave in up to twelve figures (23 Dec 2026)', () {
+    const text =
+        'Dein Stress von gestern lag mit 44 über deinem Schnitt von 22. '
+        'Du hast 7 Stunden geschlafen, 0,9 weniger als deine 7,8. Dein '
+        'Ruhepuls lag bei 48, die HRV bei 31 und die Atmung bei 15 pro '
+        'Minute.';
+    expect(briefingRejection(text, languageCode: 'de'), 'numbers:8');
+    expect(
+      briefingRejection(
+        text,
+        languageCode: 'de',
+        maxFigures: briefingCloudMaxFigures,
+      ),
+      isNull,
+    );
+  });
 }
