@@ -1,3 +1,5 @@
+import 'briefing_figures.dart';
+
 /// What the daily briefing is about, decided by the app and not by a model:
 /// the readiness colour, the few findings that matter (worst first) and what
 /// was done and is planned. A small on-device model only turns this into two
@@ -382,8 +384,10 @@ const briefingMaxFigures = 6;
 
 /// The most figures a cloud briefing may hold: it weaves them into its
 /// sentences, and a context with breathing rate, resting rate, SpO2 and the
-/// day's stress pushed a good one past six every time (23 Dec 2026).
-const briefingCloudMaxFigures = 12;
+/// day's stress pushed a good one past six every time (23 Dec 2026). Each
+/// figure is checked against the context instead ([briefingUnknownFigures]);
+/// this only stops a runaway list.
+const briefingCloudMaxFigures = 20;
 
 /// Whether a model's briefing can be shown: short, in the app language, and
 /// not a copy of the facts it was given.
@@ -407,6 +411,7 @@ String? briefingRejection(
   String text, {
   required String languageCode,
   int maxFigures = briefingMaxFigures,
+  String? context,
 }) {
   final t = text.trim();
   if (t.isEmpty) return 'empty';
@@ -433,6 +438,12 @@ String? briefingRejection(
   // Many figures means it is listing values the person already sees.
   final figures = RegExp(r'\d+[.,]?\d*').allMatches(t).length;
   if (figures > maxFigures) return 'numbers:$figures';
+  // Every figure from the data it was written from, or ordinary wording:
+  // an invented value is a reason, a correct one never is.
+  if (context != null) {
+    final unknown = briefingUnknownFigures(t, context);
+    if (unknown.isNotEmpty) return 'unknown_figure:${unknown.first}';
+  }
   if (looksWrongLanguage(t, languageCode)) return 'wrong_language';
   if (briefingRepeats(t)) return 'repeats';
   if (briefingLacksCapitals(t, languageCode: languageCode)) {
