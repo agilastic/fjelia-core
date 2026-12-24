@@ -42,6 +42,26 @@ void main() {
   Future<String?> stepsSource() async =>
       (await db.getMetricOrigins('wellness_records', day))['steps']?.source;
 
+  test('heart rate is stored even when the day cannot be picked (the device '
+      'order unreadable while the phone is locked)', () async {
+    order = ['whoop'];
+    await db.close();
+    var locked = false;
+    db = AppDatabase(
+      NativeDatabase.memory(),
+      metricPriorityReader: (_) async =>
+          locked ? throw StateError('locked') : order,
+    );
+    await strap();
+    locked = true;
+    // A strap's chunk is acknowledged only when this completes.
+    await db.saveHeartRateSamples([
+      TimedHeartRate(DateTime(2026, 12, 11, 3), 48, 'whoop'),
+    ]);
+    expect(await db.select(db.heartRateSamples).get(), hasLength(1));
+    expect((await stored()).steps, 18160);
+  });
+
   test('the higher-ranked device wins each metric, in either order', () async {
     order = ['coros', 'garmin_api'];
     await coros(18160);

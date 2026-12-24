@@ -21,6 +21,8 @@ import 'package:fjelia_core/services/source_priority.dart'
     show SourceGroup, defaultSourcePriorities, shouldOverwrite;
 
 import 'package:fjelia_core/services/wear_timeline.dart';
+import 'package:fjelia_core/utils/log.dart';
+
 import 'sync.dart';
 
 part 'database.g.dart';
@@ -2014,8 +2016,17 @@ class AppDatabase extends _$AppDatabase {
           s.timestamp.toLocal().day,
         ),
     };
+    // The samples are stored by now, and a strap's history is acknowledged
+    // on that alone: a day that cannot be picked now (24 Dec 2026: the device
+    // order unreadable while the phone was locked) must not fail the save,
+    // or the strap sends the same chunk again and again. The next save picks
+    // it.
     for (final day in days) {
-      await deriveWellnessDay(day);
+      try {
+        await deriveWellnessDay(day);
+      } catch (e) {
+        log('[DB] day not picked after heart rate: ${e.runtimeType}');
+      }
     }
   }
 
@@ -3361,17 +3372,15 @@ class AppDatabase extends _$AppDatabase {
   // ── Heat acclimation / weather ───────────────────────────────────────────
 
   Future<int> upsertHeatDailyState(HeatDailyStateRecordsCompanion entry) =>
-      into(
-        heatDailyStateRecords,
-      ).insert(entry, mode: InsertMode.insertOrReplace);
+      into(heatDailyStateRecords)
+          .insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertHeatWorkoutContext(HeatWorkoutContextsCompanion entry) =>
       into(heatWorkoutContexts).insert(entry, mode: InsertMode.insertOrReplace);
 
   Future<int> upsertWeatherSnapshot(WeatherSnapshotRecordsCompanion entry) =>
-      into(
-        weatherSnapshotRecords,
-      ).insert(entry, mode: InsertMode.insertOrReplace);
+      into(weatherSnapshotRecords)
+          .insert(entry, mode: InsertMode.insertOrReplace);
 
   /// Cached weather within ~1 km and ±30 min of [at].
   Future<WeatherSnapshotRecord?> getWeatherSnapshotNear(
