@@ -50,9 +50,9 @@ List<IndoorStep> indoorSteps(List<Map<String, dynamic>> steps) {
       if (item is! Map || out.length >= 200) continue;
       if (item['workoutSteps'] is List) {
         final times =
-            positive(
-              item['numberOfIterations'] ?? item['endConditionValue'],
-            )?.round().clamp(1, 100) ??
+            positive(item['numberOfIterations'] ?? item['endConditionValue'])
+                ?.round()
+                .clamp(1, 100) ??
             1;
         for (var i = 0; i < times && out.length < 200; i++) {
           read(item['workoutSteps'] as List, depth + 1);
@@ -89,6 +89,19 @@ List<IndoorStep> indoorSteps(List<Map<String, dynamic>> steps) {
   return out;
 }
 
+/// A lap the athlete took: its own time and distance.
+class RecordedLap {
+  const RecordedLap({
+    required this.index,
+    required this.seconds,
+    required this.meters,
+  });
+
+  /// From 0.
+  final int index;
+  final double seconds, meters;
+}
+
 /// Samples use the phone's timestamp axis, including background delivery.
 /// Device counters use a baseline, so connecting halfway through the machine's
 /// own workout does not import its earlier distance/calories into this one.
@@ -107,11 +120,15 @@ class IndoorCapture {
     this.activityTypeOverride,
     this.gpsEnabled = false,
     this.includeBloodPressure = false,
+    this.autoPause = false,
   });
   final String id, name;
   final String dataProtocol;
   final String? activityTypeOverride;
   final bool gpsEnabled, includeBloodPressure;
+
+  /// Pauses by itself while the athlete stands still.
+  final bool autoPause;
   final route = <Map<String, num>>[];
   ActivityLocation? _gpsAnchor, _lastGps;
   int? _gpsSampleTime;
@@ -385,6 +402,51 @@ class IndoorCapture {
     stepStartedMeters = distance;
   }
 
+  Iterable<Map<String, Object?>> get _lapEvents =>
+      events.where((e) => e['type'] == 'lap');
+
+  /// Ends the lap here; false within a second of the last one (a double tap).
+  bool lap(DateTime at) {
+    final started = _lapEvents.isEmpty
+        ? 0
+        : _lapEvents.last['timer_seconds']! as num;
+    if (elapsedMs / 1000 - started < 1) return false;
+    events.add({
+      'type': 'lap',
+      'ended_at': at.toUtc().toIso8601String(),
+      'timer_seconds': elapsedMs / 1000,
+      'distance_m': distanceMeters,
+    });
+    return true;
+  }
+
+  /// The laps taken and the one running (or run to the end) after them;
+  /// empty without any taken.
+  List<RecordedLap> get laps {
+    final out = <RecordedLap>[];
+    var seconds = 0.0, meters = 0.0;
+    void add(double toSeconds, double toMeters) {
+      out.add(
+        RecordedLap(
+          index: out.length,
+          seconds: math.max(0, toSeconds - seconds),
+          meters: math.max(0, toMeters - meters),
+        ),
+      );
+      seconds = toSeconds;
+      meters = toMeters;
+    }
+
+    for (final e in _lapEvents) {
+      add(
+        (e['timer_seconds']! as num).toDouble(),
+        (e['distance_m']! as num).toDouble(),
+      );
+    }
+    if (out.isNotEmpty) add(elapsedMs / 1000, distanceMeters);
+    return out;
+  }
+
   void event(String type, DateTime at) => events.add({
     'type': type,
     'at': at.toUtc().toIso8601String(),
@@ -414,6 +476,7 @@ class IndoorCapture {
     'activity_type': activityType,
     'gps_enabled': gpsEnabled,
     'include_blood_pressure': includeBloodPressure,
+    'auto_pause': autoPause,
     'route': route,
     'ecg_device': ecgDevice?.toJson(),
     'ecg_recording_ids': ecgRecordingIds,
@@ -458,6 +521,7 @@ class IndoorCapture {
       activityTypeOverride: j['activity_type'] as String?,
       gpsEnabled: j['gps_enabled'] == true,
       includeBloodPressure: j['include_blood_pressure'] == true,
+      autoPause: j['auto_pause'] == true,
       sessionId: j['session_id'] as String?,
       plannedStepsJson: j['planned_steps_json'] as String?,
       plannedDurationSeconds: (j['planned_duration_seconds'] as num?)?.toInt(),
