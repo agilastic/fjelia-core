@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -1557,8 +1558,9 @@ const exerciseDemoAccent = Color(0xFF2EE6C5);
 /// The figure's colour by default: Fjelia's strength purple.
 const exerciseDemoColor = Color(0xFFBD91FF);
 
-/// The looping demonstration of a built-in exercise, or nothing for an
-/// exercise without one. Shows a still pose when motion is reduced. Each
+/// The demonstration of a built-in exercise, or nothing for an exercise
+/// without one. It shows the movement three times and then rests; a tap
+/// shows it again. Shows a still pose when motion is reduced. Each
 /// app gives its own look: [color] for the figure, [ink] for floor and
 /// equipment, [background]; and [label] for VoiceOver in its language.
 class ExerciseDemo extends StatefulWidget {
@@ -1607,26 +1609,73 @@ class ExerciseDemo extends StatefulWidget {
   State<ExerciseDemo> createState() => _ExerciseDemoState();
 }
 
-class _ExerciseDemoState extends State<ExerciseDemo>
-    with SingleTickerProviderStateMixin {
-  late final controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 3600),
-  );
+class _ExerciseDemoState extends State<ExerciseDemo> {
+  /// Enough for a slow movement. A display redraws up to 120 times a second,
+  /// and drawing all of them for a whole workout heats the phone.
+  static const _frame = Duration(milliseconds: 33);
+
+  /// How often the movement is shown before the figure rests.
+  static const _loops = 3;
+
+  final _seconds = ValueNotifier<double>(0);
+  Duration _shown = Duration.zero;
+  Timer? _timer;
+  bool _still = false, _visible = true, _done = false;
+
+  /// Where the loop holds the pose that shows the exercise best.
+  double get _stillAt {
+    final demo = _demos[widget.variantId];
+    if (demo == null) return 0;
+    return demo.keys.take(demo.still).fold(0.0, (t, k) => t + k.hold + k.move);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      controller.stop();
-    } else if (!controller.isAnimating) {
-      controller.repeat();
+    _still = MediaQuery.disableAnimationsOf(context);
+    _visible = TickerMode.valuesOf(context).enabled;
+    _run();
+  }
+
+  @override
+  void didUpdateWidget(ExerciseDemo old) {
+    super.didUpdateWidget(old);
+    if (old.variantId != widget.variantId) _replay();
+  }
+
+  void _replay() {
+    _shown = Duration.zero;
+    _seconds.value = 0;
+    _done = false;
+    _run();
+  }
+
+  void _run() {
+    final demo = _demos[widget.variantId];
+    if (_still || !_visible || _done || demo == null) {
+      _timer?.cancel();
+      _timer = null;
+      return;
     }
+    if (_timer != null) return;
+    final end = demo.period * _loops + _stillAt;
+    _timer = Timer.periodic(_frame, (_) {
+      _shown += _frame;
+      final t = _shown.inMicroseconds / 1e6;
+      if (t < end) {
+        _seconds.value = t;
+        return;
+      }
+      _seconds.value = end;
+      setState(() => _done = true);
+      _run();
+    });
   }
 
   @override
   void dispose() {
-    controller.dispose();
+    _timer?.cancel();
+    _seconds.dispose();
     super.dispose();
   }
 
@@ -1634,10 +1683,6 @@ class _ExerciseDemoState extends State<ExerciseDemo>
   Widget build(BuildContext context) {
     final demo = _demos[widget.variantId];
     if (demo == null) return const SizedBox.shrink();
-    final still = MediaQuery.disableAnimationsOf(context);
-    final stillAt = demo.keys
-        .take(demo.still)
-        .fold(0.0, (t, k) => t + k.hold + k.move);
     final ink =
         widget.ink ??
         DefaultTextStyle.of(context).style.color ??
@@ -1658,19 +1703,39 @@ class _ExerciseDemoState extends State<ExerciseDemo>
               borderRadius: BorderRadius.circular(12),
             ),
             padding: const EdgeInsets.all(8),
-            child: AnimatedBuilder(
-              animation: controller,
-              builder: (_, _) => CustomPaint(
-                painter: _DemoPainter(
-                  demo,
-                  still ? stillAt : controller.value * 3600,
-                  widget.color,
-                  ink,
-                  primary: widget.primary,
-                  secondary: widget.secondary,
-                  accent: widget.accent,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: ValueListenableBuilder(
+                    valueListenable: _seconds,
+                    builder: (_, seconds, _) => CustomPaint(
+                      painter: _DemoPainter(
+                        demo,
+                        _still ? _stillAt : seconds,
+                        widget.color,
+                        ink,
+                        primary: widget.primary,
+                        secondary: widget.secondary,
+                        accent: widget.accent,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                if (_done && !_still)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(_replay),
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: Icon(
+                        Icons.replay,
+                        size: 18,
+                        color: ink.withValues(alpha: .5),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           if (widget.showCue)

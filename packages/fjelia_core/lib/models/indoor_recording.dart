@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'activity_location.dart';
@@ -563,6 +564,76 @@ class IndoorCapture {
         ? 'machine'
         : 'integrated_speed',
   };
+
+  /// What [toJson] holds that changes while recording, with only the samples
+  /// and route points from [fromSample] and [fromRoute] on: a long recording
+  /// is not written whole every few seconds.
+  Map<String, Object?> progressJson({
+    required int fromSample,
+    required int fromRoute,
+  }) => {
+    for (final e in toJson().entries)
+      if (_progressKeys.contains(e.key)) e.key: e.value,
+    'from_sample': fromSample,
+    'from_route': fromRoute,
+    'samples': samples.sublist(fromSample),
+    'route': route.sublist(fromRoute),
+  };
+
+  static const _progressKeys = {
+    'ecg_device',
+    'ecg_recording_ids',
+    'events',
+    'elapsed_ms',
+    'moving_ms',
+    'totals',
+    'step_index',
+    'step_started_ms',
+    'step_started_m',
+    'hr_device',
+    'prefer_external_hr',
+    'disconnects',
+    'distance_basis',
+  };
+
+  /// [saved], a [toJson], brought up to date with the [progressJson] lines
+  /// written after it. Lines it already holds are passed over; after a torn
+  /// or missing one the rest is left out. Null when nothing was newer.
+  static Map<String, dynamic>? withProgress(
+    Map<String, dynamic> saved,
+    Iterable<String> lines,
+  ) {
+    final samples = [...saved['samples'] as List];
+    final route = [...saved['route'] as List? ?? const []];
+    final savedMs = saved['elapsed_ms'] as num;
+    Map<String, dynamic>? last;
+    for (final line in lines) {
+      final Map<String, dynamic> j;
+      try {
+        j = jsonDecode(line) as Map<String, dynamic>;
+      } on FormatException {
+        break;
+      }
+      if ((j['elapsed_ms'] as num) <= savedMs) continue;
+      final fromSample = j['from_sample'] as int;
+      final fromRoute = j['from_route'] as int;
+      if (fromSample > samples.length || fromRoute > route.length) break;
+      samples
+        ..length = fromSample
+        ..addAll(j['samples'] as List);
+      route
+        ..length = fromRoute
+        ..addAll(j['route'] as List);
+      last = j;
+    }
+    if (last == null) return null;
+    return {
+      ...saved,
+      for (final key in _progressKeys) key: last[key],
+      'samples': samples,
+      'route': route,
+    };
+  }
 
   factory IndoorCapture.fromJson(Map<String, dynamic> j) {
     final capture = IndoorCapture(
