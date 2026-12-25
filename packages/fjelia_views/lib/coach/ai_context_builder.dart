@@ -97,7 +97,9 @@ class AiContextBuilder {
     final wellness = await _db.getWellnessRange(60);
     final bp = await _db.getRecentBp(60);
     final body = await _db.getRenphoRange(60);
-    final activities = await _db.getActivitiesInRange(60);
+    final activities = await _db.activitiesWithoutSeries(
+      from: DateTime.now().subtract(const Duration(days: 60)),
+    );
     final scores = await _db.getScoreRange();
     final upcomingWorkouts = await _db.getUpcomingWorkouts();
     final grip = await _db.getGripStrengthRange();
@@ -196,18 +198,21 @@ class AiContextBuilder {
         final summaries = HrZoneSummaryService(_db);
         final since = today.subtract(const Duration(days: 60));
         await summaries.update(since: since);
-        zoneTrendLines =
-            trends.coachContext(await summaries.workouts(since: since), [
-              for (final s
-                  in await (_db.select(_db.trainingSessions)..where(
-                        (t) => t.sessionDate.isBetweenValues(
-                          today.subtract(const Duration(days: 7)),
-                          today.add(const Duration(days: 1)),
-                        ),
-                      ))
-                      .get())
-                plannedZoneSession(s, today: today),
-            ], today: today).toList();
+        zoneTrendLines = trends.coachContext(
+          await summaries.workouts(since: since),
+          [
+            for (final s
+                in await (_db.select(_db.trainingSessions)..where(
+                      (t) => t.sessionDate.isBetweenValues(
+                        today.subtract(const Duration(days: 7)),
+                        today.add(const Duration(days: 1)),
+                      ),
+                    ))
+                    .get())
+              plannedZoneSession(s, today: today),
+          ],
+          today: today,
+        ).toList();
       } catch (_) {}
     }
     // The heart-rate zones in force, and a change of the last two weeks:

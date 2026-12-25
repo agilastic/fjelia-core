@@ -73,14 +73,12 @@ class HrZoneSummaryService {
             (row.read(a0.durationSeconds) ?? 0) > 0)
           row.read(a0.activityId)!,
     ];
-    final activities = [
-      for (var i = 0; i < missing.length; i += 200)
-        ...await (_db.select(
-          _db.activityRecords,
-        )..where((t) => t.activityId.isIn(missing.skip(i).take(200)))).get(),
-    ];
     var computed = 0;
-    for (final a in activities) {
+    // One row at a time: hundreds of workouts' samples at once is the memory
+    // of a whole season.
+    for (final id in missing) {
+      final a = await _db.getActivityById(id);
+      if (a == null) continue;
       final family = sportFamily(a.type);
       if (family == null || a.durationSeconds <= 0) continue;
       final definition = definitionAt(

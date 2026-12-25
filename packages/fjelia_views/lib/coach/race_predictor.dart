@@ -2,6 +2,8 @@ import 'package:fjelia_core/services/race_prediction.dart';
 
 import 'package:fjelia_data/database.dart';
 
+import '../src/vo2max.dart';
+
 /// Race-time prediction from the athlete's best recent run (Riegel): loads
 /// runs and VO2max history for [RacePrediction] in fjelia_core.
 abstract class RacePredictor {
@@ -13,10 +15,15 @@ abstract class RacePredictor {
   ) async {
     final runs = await db.getRunningActivitiesForPrediction();
     if (!runs.any((a) => (a.distanceMeters ?? 0) <= 10000.0)) return null;
-    final wellness = await db.getWellnessRange(1825);
+    // One source for then and now: the change is what counts, and the
+    // platform's scale is not Fjelia's.
+    final own = await vo2maxHistory(db, Vo2Sport.running);
     return RacePrediction.bestRunAnchor(runs, [
-      for (final w in wellness)
-        if ((w.vo2max ?? 0) > 0) (date: w.date, vo2max: w.vo2max!),
+      if (own.length >= 2)
+        for (final p in own) (date: p.date, vo2max: p.value)
+      else
+        for (final w in await db.getWellnessRange(1825))
+          if ((w.vo2max ?? 0) > 0) (date: w.date, vo2max: w.vo2max!),
     ], now: DateTime.now());
   }
 

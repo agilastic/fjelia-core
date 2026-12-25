@@ -534,7 +534,9 @@ class BriefingCheck {
         (skin >= 1 && rhr >= 1 && resp >= 1) ||
         (skin >= 1.5 && (rhr >= 1.5 || resp >= 1.5));
     // The day against the plan: a done session of similar length stands in
-    // for a planned one of the same kind (endurance for endurance).
+    // for a planned one of the same kind (endurance for endurance). Strength
+    // that took longer was still done: rests and a clock left running make
+    // its time say little.
     final unmatched = [...doneToday];
     final swaps = <({BriefingSession done, BriefingSession planned})>[];
     final missed = <BriefingSession>[];
@@ -547,7 +549,7 @@ class BriefingCheck {
             d.isStrength == p.isStrength &&
             p.minutes > 0 &&
             d.minutes >= p.minutes * .6 &&
-            d.minutes <= p.minutes * 1.6,
+            (p.isStrength || d.minutes <= p.minutes * 1.6),
       );
       if (i < 0) {
         if (over) missed.add(p);
@@ -835,10 +837,8 @@ class BriefingFacts {
       done: [for (final i in list(f['Done'])) ?session(i)],
       swaps: [
         for (final i in list(f['Swaps']))
-          if (i.split('>') case [
-            final d,
-            final p,
-          ] when session(d) != null && session(p) != null)
+          if (i.split('>') case [final d, final p]
+              when session(d) != null && session(p) != null)
             (done: session(d)!, planned: session(p)!),
       ],
       missed: [for (final i in list(f['Missed'])) ?session(i)],
@@ -884,14 +884,11 @@ class BriefingFacts {
   /// The facts in English for a model: everything it may say, nothing else.
   String toModelText() {
     final verdictText = switch (verdict) {
-      'illness' =>
-        'skin temperature, resting heart rate and breathing rate are up together, a pattern that often comes before a cold; no diagnosis',
+      'illness' => 'skin temperature, resting heart rate and breathing rate are up together, a pattern that often comes before a cold; no diagnosis',
       'clearlyOff' => 'a value is clearly outside the personal normal range',
       'off' => 'a value is outside the personal normal range',
-      'combination' =>
-        'two values are slightly off at the same time, which together is worth noting',
-      'trend' =>
-        'over the last seven days a value has drifted away from the personal normal range, while single days look normal',
+      'combination' => 'two values are slightly off at the same time, which together is worth noting',
+      'trend' => 'over the last seven days a value has drifted away from the personal normal range, while single days look normal',
       'missed' => "today's planned session was not done",
       'harder' => 'today was clearly harder than planned',
       _ => verdict,
@@ -940,8 +937,7 @@ class BriefingFacts {
       return 'go to bed about ${tip.substring(11)} minutes earlier tonight';
     }
     return switch (tip) {
-      'illness' =>
-        'rest well, drink enough and watch for symptoms such as a sore throat or fever',
+      'illness' => 'rest well, drink enough and watch for symptoms such as a sore throat or fever',
       'refuel' =>
         'eat carbohydrates and protein in the next hours and sleep enough',
       'noCatchUp' => 'no need to make up the session',

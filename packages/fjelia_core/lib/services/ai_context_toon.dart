@@ -436,7 +436,7 @@ abstract final class AiContextToon {
         'Floors:${_num(r.floorsAscended)},IntensityMin:${_num(r.intensityMinutes)},'
         'BBHigh:${_num(r.bodyBatteryHighest)},BBLow:${_num(r.bodyBatteryLowest)},'
         'BBCharged:${_num(r.bodyBatteryCharged)},BBDrained:${_num(r.bodyBatteryDrained)},'
-        'VO2maxRun:${_num(r.vo2max)},FitnessAge:${_num(r.fitnessAge)}]',
+        'WatchVO2maxRun:${_num(r.vo2max)},FitnessAge:${_num(r.fitnessAge)}]',
       );
     }
     if (bp.isNotEmpty) {
@@ -655,9 +655,8 @@ abstract final class AiContextToon {
     } catch (_) {}
     final trainingVerdict = trainingHrvAnalysis.isEmpty
         ? null
-        : RegExp(
-            r'Verdict:(better|worse)',
-          ).firstMatch(trainingHrvAnalysis.first)?[1];
+        : RegExp(r'Verdict:(better|worse)')
+              .firstMatch(trainingHrvAnalysis.first)?[1];
     // The load chart as background: form, trend and what rest or the plan do
     // to it. A failure here never blocks the coach.
     FormForecast? forecast;

@@ -13,6 +13,7 @@ import 'package:fjelia_data/series_pack.dart';
 import 'activity_cache.dart';
 import 'health.dart';
 import 'today.dart';
+import 'vo2max.dart';
 
 /// Kept separate from activity-derived data so revoking health sharing
 /// removes thresholds, body mass and all night readings together.
@@ -70,17 +71,7 @@ Future<TeamHealth> teamHealth(
   final t = await (db.select(
     db.athleteThresholds,
   )..where((t) => t.athleteId.equals('self'))).getSingleOrNull();
-  final w = db.wellnessRecords;
-  final vo2 =
-      await (db.selectOnly(w)
-            ..addColumns([w.vo2max, w.vo2maxCycling])
-            ..where(
-              (w.vo2max.isNotNull() | w.vo2maxCycling.isNotNull()) &
-                  w.date.isSmallerThanValue(end),
-            )
-            ..orderBy([OrderingTerm.desc(w.date)])
-            ..limit(1))
-          .getSingleOrNull();
+  final vo2 = await loadVo2max(db, day: date);
   final scale = db.renphoRecords;
   final mass =
       await (db.selectOnly(scale)
@@ -107,7 +98,7 @@ Future<TeamHealth> teamHealth(
     respiration: night?.read(h.respirationRate),
     temperature: night?.read(h.skinTempDelta),
     weight: mass?.read(scale.weight),
-    vo2: vo2?.read(w.vo2max) ?? vo2?.read(w.vo2maxCycling),
+    vo2: vo2.running?.value ?? vo2.cycling?.value,
     ftp: currentWorkoutFtp(t?.ftpWatts, t?.estimatedFtp),
     estimated: t?.ftpWatts == null,
   );

@@ -2583,13 +2583,11 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
-  Future<List<ActivityRecord>> getRecentActivities(int days) {
-    final since = DateTime.now().subtract(Duration(days: days));
-    return (select(activityRecords)
-          ..where((t) => t.startDate.isBiggerOrEqualValue(since))
-          ..orderBy([(t) => OrderingTerm.desc(t.startDate)]))
-        .get();
-  }
+  /// Newest first, without route and samples.
+  Future<List<ActivityRecord>> getRecentActivities(int days) async =>
+      (await activitiesWithoutSeries(
+        from: DateTime.now().subtract(Duration(days: days)),
+      )).reversed.toList();
 
   // ── Deleted activities ─────────────────────────────────────────────────
 
@@ -2793,9 +2791,11 @@ class AppDatabase extends _$AppDatabase {
   /// without their route and samples (null): for readers of the summary
   /// alone. A whole row unpacks both ([PackedSeries]) on the reading
   /// isolate, which blocked the UI for seconds at a time (16 Dec 2026).
+  /// Oldest first; [ids] keeps to these.
   Future<List<ActivityRecord>> activitiesWithoutSeries({
     DateTime? from,
     DateTime? before,
+    Iterable<String>? ids,
   }) async {
     final t = activityRecords;
     final columns = [
@@ -2807,6 +2807,9 @@ class AppDatabase extends _$AppDatabase {
     final where = [
       if (from != null) '"${t.startDate.$name}" >= ?',
       if (before != null) '"${t.startDate.$name}" < ?',
+      // One parameter however many ids there are.
+      if (ids != null)
+        '"${t.activityId.$name}" IN (SELECT value FROM json_each(?))',
     ];
     final rows = await customSelect(
       'SELECT $columns FROM "${t.actualTableName}"'
@@ -2815,10 +2818,50 @@ class AppDatabase extends _$AppDatabase {
       variables: [
         if (from != null) Variable.withDateTime(from),
         if (before != null) Variable.withDateTime(before),
+        if (ids != null) Variable.withString(jsonEncode(ids.toList())),
       ],
       readsFrom: {t},
     ).get();
     return [for (final r in rows) t.map(r.data)];
+  }
+
+  /// The summary of one activity, as [activitiesWithoutSeries].
+  Future<ActivityRecord?> activityWithoutSeries(String activityId) async =>
+      (await activitiesWithoutSeries(ids: [activityId])).firstOrNull;
+
+  /// The route of one activity as JSON, without its samples.
+  Future<String?> activityRoute(String activityId) async {
+    final t = activityRecords;
+    final row =
+        await (selectOnly(t)
+              ..addColumns([t.gpxJson])
+              ..where(t.activityId.equals(activityId)))
+            .getSingleOrNull();
+    return row?.readWithConverter<String?, String>(t.gpxJson);
+  }
+
+  /// The activities no route was ever looked for (blank: looked, none).
+  Future<Set<String>> activityIdsWithoutRoute() async {
+    final t = activityRecords;
+    return {
+      for (final row
+          in await (selectOnly(t)
+                ..addColumns([t.activityId])
+                ..where(t.gpxJson.isNull()))
+              .get())
+        row.read(t.activityId)!,
+    };
+  }
+
+  /// The samples of one activity as JSON, without its route.
+  Future<String?> activitySamples(String activityId) async {
+    final t = activityRecords;
+    final row =
+        await (selectOnly(t)
+              ..addColumns([t.metricsJson])
+              ..where(t.activityId.equals(activityId)))
+            .getSingleOrNull();
+    return row?.readWithConverter<String?, String>(t.metricsJson);
   }
 
   Future<List<ActivityRecord>> getActivitiesPaginated(int page) {
@@ -2836,32 +2879,23 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
-  Future<List<ActivityRecord>> getActivitiesForMonth(int year, int month) {
-    final start = DateTime(year, month, 1);
-    final end = DateTime(year, month + 1, 1);
-    return (select(activityRecords)
-          ..where(
-            (t) =>
-                t.startDate.isBiggerOrEqualValue(start) &
-                t.startDate.isSmallerThanValue(end),
-          )
-          ..orderBy([(t) => OrderingTerm.desc(t.startDate)]))
-        .get();
-  }
+  /// Newest first, without route and samples.
+  Future<List<ActivityRecord>> getActivitiesForMonth(
+    int year,
+    int month,
+  ) async => (await activitiesWithoutSeries(
+    from: DateTime(year, month),
+    before: DateTime(year, month + 1),
+  )).reversed.toList();
 
+  /// Oldest first, without route and samples.
   Future<List<ActivityRecord>> getUnmatchedActivitiesInRange(
     DateTime from,
     DateTime to,
-  ) {
-    return (select(activityRecords)
-          ..where(
-            (t) =>
-                t.startDate.isBetweenValues(from, to) &
-                t.plannedWorkoutName.isNull(),
-          )
-          ..orderBy([(t) => OrderingTerm(expression: t.startDate)]))
-        .get();
-  }
+  ) async => [
+    for (final a in await activitiesWithoutSeries(from: from))
+      if (!a.startDate.isAfter(to) && a.plannedWorkoutName == null) a,
+  ];
 
   /// Links a completed activity to the planned workout it fulfilled.
   Future<int> stampPlannedWorkout(
@@ -3637,8 +3671,11 @@ class AppDatabase extends _$AppDatabase {
       'planned_steps_json',
     ]) {
       await customStatement(
-        "UPDATE activity_records SET $column = NULL "
-        "WHERE $column IS NOT NULL AND trim($column) = ''",
+        'UPDATE activity_records SET $column = NULL '
+        // By length first: trimming reads every series from the disk, at
+        // every start of the app.
+        'WHERE octet_length($column) < 8 '
+        "AND trim($column) = ''",
       );
     }
   }
@@ -3666,6 +3703,11 @@ class AppDatabase extends _$AppDatabase {
         'idx_strength_sets_exercise ON strength_performed_sets(exercise_id, position)',
         'idx_strength_sets_activity ON strength_performed_sets(activity_id)',
         'idx_strength_logs_start ON strength_activity_logs(activity_start)',
+        // Read by time, for one day most of the time: without these every
+        // such read went through the whole table.
+        'idx_heart_rate_time ON heart_rate_samples(measured_at)',
+        'idx_bp_time ON bp_measurements(measured_at)',
+        'idx_activities_start ON activity_records(start_date)',
       ]) {
         await customStatement('CREATE INDEX IF NOT EXISTS $index');
       }

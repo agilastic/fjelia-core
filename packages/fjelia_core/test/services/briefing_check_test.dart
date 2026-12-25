@@ -104,29 +104,26 @@ List<SleepNightView> _sleep({double today = 7.3, double? need}) => [
 ];
 
 void main() {
-  test(
-    'a day like the 23 Dec one (HRV a little low, resting rate a little up) is normal: no briefing',
-    () {
-      final c = BriefingCheck.run(
-        now: _now,
-        hrv: _hrv(
-          today: (d) => _Hrv(
-            d,
-            hrvLastNight: 36,
-            restingHeartRate: 48,
-            respirationRate: 14.1,
-            skinTempDelta: .1,
-            spo2: 97,
-          ),
+  test('a day like the 23 Dec one (HRV a little low, resting rate a little up) is normal: no briefing', () {
+    final c = BriefingCheck.run(
+      now: _now,
+      hrv: _hrv(
+        today: (d) => _Hrv(
+          d,
+          hrvLastNight: 36,
+          restingHeartRate: 48,
+          respirationRate: 14.1,
+          skinTempDelta: .1,
+          spo2: 97,
         ),
-        sleep: _sleep(today: 6.9, need: 7.8),
-      );
-      expect(c.combination, isEmpty, reason: '${c.toJson()}');
-      expect(c.bodyVerdict, 'normal');
-      expect(c.decide(BriefingCheckPeriod.morning).show, isFalse);
-      expect(c.facts(BriefingCheckPeriod.morning), isNull);
-    },
-  );
+      ),
+      sleep: _sleep(today: 6.9, need: 7.8),
+    );
+    expect(c.combination, isEmpty, reason: '${c.toJson()}');
+    expect(c.bodyVerdict, 'normal');
+    expect(c.decide(BriefingCheckPeriod.morning).show, isFalse);
+    expect(c.facts(BriefingCheckPeriod.morning), isNull);
+  });
 
   test('a clearly low HRV raises a morning briefing with its normal range', () {
     final c = BriefingCheck.run(
@@ -217,6 +214,22 @@ void main() {
     expect(c.missed, isEmpty);
     expect(c.decide(BriefingCheckPeriod.evening).show, isFalse);
   });
+
+  test(
+    'evening: strength that took far longer than planned was still done',
+    () {
+      BriefingCheck after(int minutes) => BriefingCheck.run(
+        now: DateTime(2026, 12, 23, 21),
+        hrv: _hrv(),
+        sleep: _sleep(),
+        doneToday: [BriefingSession('strength', minutes, 40)],
+        openToday: const [BriefingSession('strength', 35, 35)],
+        plannedLoadToday: 35,
+      );
+      expect(after(118).missed, isEmpty);
+      expect(after(10).missed, hasLength(1));
+    },
+  );
 
   test('evening: a session not done counts only after the training time', () {
     BriefingCheck at(int hour) => BriefingCheck.run(

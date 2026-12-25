@@ -132,7 +132,10 @@ Future<DayScores> loadDayScores(
   final night = hrv ?? await db.getHrvForDate(day);
   var sleep = await db.getSleepForDate(day);
   final wellness = await db.getWellnessForDate(day);
-  final activities = await db.getActivitiesForDate(day);
+  final activities = await db.activitiesWithoutSeries(
+    from: day,
+    before: DateTime(day.year, day.month, day.day + 1),
+  );
   // Before last night's sleep has synced, the previous night.
   if (sleep == null && day == dayOf(today ?? DateTime.now())) {
     sleep = await db.getSleepForDate(day.subtract(const Duration(days: 1)));

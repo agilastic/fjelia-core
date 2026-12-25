@@ -1,3 +1,5 @@
+import 'strength/strength_templates.dart' show easierTodayNotes;
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -94,9 +96,7 @@ abstract final class ReadinessAdaptation {
       shift = -1;
       newLevel = dropSessionIntensity(session.sessionLevel);
       newZone = (session.primaryZone - 1).clamp(1, 5);
-      notes =
-          'Today\'s effort adjusted to match your recovery. Same session, '
-          'slightly easier pace.';
+      notes = easierTodayNotes;
       if (session.stepsJson == null) {
         newSteps = null;
         newTrimp = null;

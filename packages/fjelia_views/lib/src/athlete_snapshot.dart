@@ -1,4 +1,3 @@
-import 'package:drift/drift.dart';
 import 'package:fjelia_core/services/activity_kind.dart';
 import 'package:fjelia_core/services/training_form.dart';
 import 'package:fjelia_core/utils/days.dart';
@@ -8,6 +7,7 @@ import 'activities.dart';
 import 'health.dart';
 import 'insights.dart';
 import 'roster.dart';
+import 'vo2max.dart';
 
 /// A first impression of the athlete for Today, for themselves and their
 /// coach: body signals against their own baseline, what the last four weeks
@@ -114,14 +114,7 @@ Future<AthleteSnapshot> loadAthleteSnapshot(
   for (final a in await readActivityItems(db, since: since)) {
     mix[a.kind] = (mix[a.kind] ?? Duration.zero) + a.duration;
   }
-  Future<WellnessRecord?> newestWith(
-    Expression<bool> Function($WellnessRecordsTable) has,
-  ) =>
-      (db.select(db.wellnessRecords)
-            ..where(has)
-            ..orderBy([(r) => OrderingTerm.desc(r.date)])
-            ..limit(1))
-          .getSingleOrNull();
+  final vo2 = await loadVo2max(db);
   return AthleteSnapshot(
     hrv: health.hrv,
     restingHr: health.restingHr,
@@ -134,9 +127,8 @@ Future<AthleteSnapshot> loadAthleteSnapshot(
     thresholds: await (db.select(
       db.athleteThresholds,
     )..where((t) => t.athleteId.equals('self'))).getSingleOrNull(),
-    vo2max: (await newestWith((r) => r.vo2max.isNotNull()))?.vo2max,
-    vo2maxCycling: (await newestWith((r) => r.vo2maxCycling.isNotNull()))
-        ?.vo2maxCycling,
+    vo2max: vo2.running?.value,
+    vo2maxCycling: vo2.cycling?.value,
     attention: AthleteAlert.values.where(summary.alerts.contains).toList(),
   );
 }

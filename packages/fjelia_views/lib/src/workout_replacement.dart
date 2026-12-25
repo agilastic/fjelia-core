@@ -113,7 +113,9 @@ class WorkoutReplacementService {
     required String targetLabel,
   }) async {
     final objective = _objective(source);
-    final activities = await db.getActivitiesInRange(180);
+    final activities = await db.activitiesWithoutSeries(
+      from: DateTime.now().subtract(const Duration(days: 180)),
+    );
     final thresholdsService = AthleteThresholdsService(db);
     final thresholds = await thresholdsService.get();
     final sourceFamily = _family(source.sport);
@@ -140,8 +142,17 @@ class WorkoutReplacementService {
       final minutes = activity.durationSeconds / 60;
       if (minutes < 10) continue;
       final family = _family(activity.type);
+      // Compared are the two sports and the last two weeks of any: only
+      // their samples are read, one activity at a time.
+      if (family != targetFamily &&
+          family != sourceFamily &&
+          !recentActivities.contains(activity)) {
+        continue;
+      }
       final load = _internalActivityLoad(
-        activity,
+        activity.copyWith(
+          metricsJson: Value(await db.activitySamples(activity.activityId)),
+        ),
         thresholdsService,
         thresholds,
       );

@@ -362,15 +362,10 @@ Future<List<UpcomingPlanEntry>> markDoneToday(
 ) async {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  final activities =
-      await (db.select(db.activityRecords)..where(
-            (t) =>
-                t.startDate.isBiggerOrEqualValue(today) &
-                t.startDate.isSmallerThanValue(
-                  DateTime(today.year, today.month, today.day + 1),
-                ),
-          ))
-          .get();
+  final activities = await db.activitiesWithoutSeries(
+    from: today,
+    before: DateTime(today.year, today.month, today.day + 1),
+  );
   final actuals =
       await (db.select(db.sessionActuals)..where(
             (t) =>

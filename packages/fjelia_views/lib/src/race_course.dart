@@ -98,24 +98,23 @@ Future<List<TrainingRun>> loadRecentRuns(
   required DateTime since,
   DateTime? until,
 }) async {
-  final rows =
-      await (db.select(db.activityRecords)..where(
-            (a) =>
-                a.startDate.isBiggerOrEqualValue(since) &
-                (until == null
-                    ? const Constant(true)
-                    : a.startDate.isSmallerThanValue(until)),
-          ))
-          .get();
+  final runs = [
+    for (final a in await db.activitiesWithoutSeries(
+      from: since,
+      before: until,
+    ))
+      if (activityKind(a.type) == ActivityKind.running) a,
+  ];
+  // The runs' own samples only, one at a time: a season of every sport's
+  // samples and routes at once took a hundred megabytes.
   return [
-    for (final r in rows)
-      if (activityKind(r.type) == ActivityKind.running)
-        TrainingRun(
-          start: r.startDate,
-          seconds: r.movingDurationSeconds ?? r.durationSeconds,
-          gain: r.totalElevation,
-          samples: _samples(r.metricsJson),
-        ),
+    for (final r in runs)
+      TrainingRun(
+        start: r.startDate,
+        seconds: r.movingDurationSeconds ?? r.durationSeconds,
+        gain: r.totalElevation,
+        samples: _samples(await db.activitySamples(r.activityId)),
+      ),
   ];
 }
 
