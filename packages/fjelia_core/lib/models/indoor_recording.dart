@@ -89,17 +89,22 @@ List<IndoorStep> indoorSteps(List<Map<String, dynamic>> steps) {
   return out;
 }
 
-/// A lap the athlete took: its own time and distance.
+/// A lap, taken by the athlete or [auto] by distance: its own time and
+/// distance.
 class RecordedLap {
   const RecordedLap({
     required this.index,
     required this.seconds,
     required this.meters,
+    this.auto = false,
   });
 
   /// From 0.
   final int index;
   final double seconds, meters;
+
+  /// Ended by the distance, not by the athlete.
+  final bool auto;
 }
 
 /// Samples use the phone's timestamp axis, including background delivery.
@@ -121,6 +126,8 @@ class IndoorCapture {
     this.gpsEnabled = false,
     this.includeBloodPressure = false,
     this.autoPause = false,
+    this.autoLapMeters,
+    this.spokenSplits = false,
   });
   final String id, name;
   final String dataProtocol;
@@ -129,6 +136,12 @@ class IndoorCapture {
 
   /// Pauses by itself while the athlete stands still.
   final bool autoPause;
+
+  /// A lap ends by itself after this distance; null: only by hand.
+  final int? autoLapMeters;
+
+  /// The time of each kilometre is read aloud.
+  final bool spokenSplits;
   final route = <Map<String, num>>[];
   ActivityLocation? _gpsAnchor, _lastGps;
   int? _gpsSampleTime;
@@ -360,6 +373,7 @@ class IndoorCapture {
         (remainingSeconds == 0 || remainingMeters == 0)) {
       nextStep(at, automatic: true);
     }
+    _autoLap(at);
     final gps = _lastGps;
     final hasNewFix =
         gps != null && gps.at.millisecondsSinceEpoch != _gpsSampleTime;
@@ -420,17 +434,54 @@ class IndoorCapture {
     return true;
   }
 
+  /// Ends the laps whose distance is reached, each at its exact mark between
+  /// the last sample and now.
+  void _autoLap(DateTime at) {
+    final every = autoLapMeters;
+    if (every == null || every <= 0) return;
+    final previous = samples.lastOrNull;
+    final fromSeconds = (previous?['timer'] ?? 0).toDouble();
+    final fromMeters = (previous?['d'] ?? 0).toDouble();
+    final seconds = elapsedMs / 1000;
+    while (true) {
+      final last = _lapEvents.lastOrNull;
+      final mark = ((last?['distance_m'] as num?) ?? 0) + every;
+      if (distanceMeters < mark) return;
+      final step = distanceMeters - fromMeters;
+      final part = step <= 0
+          ? 1.0
+          : ((mark - fromMeters) / step).clamp(0.0, 1.0);
+      final timer = math.max(
+        fromSeconds + (seconds - fromSeconds) * part,
+        ((last?['timer_seconds'] as num?) ?? 0).toDouble(),
+      );
+      events.add({
+        'type': 'lap',
+        'auto': true,
+        'ended_at': at
+            .subtract(
+              Duration(milliseconds: ((seconds - timer) * 1000).round()),
+            )
+            .toUtc()
+            .toIso8601String(),
+        'timer_seconds': timer,
+        'distance_m': mark,
+      });
+    }
+  }
+
   /// The laps taken and the one running (or run to the end) after them;
   /// empty without any taken.
   List<RecordedLap> get laps {
     final out = <RecordedLap>[];
     var seconds = 0.0, meters = 0.0;
-    void add(double toSeconds, double toMeters) {
+    void add(double toSeconds, double toMeters, {bool auto = false}) {
       out.add(
         RecordedLap(
           index: out.length,
           seconds: math.max(0, toSeconds - seconds),
           meters: math.max(0, toMeters - meters),
+          auto: auto,
         ),
       );
       seconds = toSeconds;
@@ -441,6 +492,7 @@ class IndoorCapture {
       add(
         (e['timer_seconds']! as num).toDouble(),
         (e['distance_m']! as num).toDouble(),
+        auto: e['auto'] == true,
       );
     }
     if (out.isNotEmpty) add(elapsedMs / 1000, distanceMeters);
@@ -477,6 +529,8 @@ class IndoorCapture {
     'gps_enabled': gpsEnabled,
     'include_blood_pressure': includeBloodPressure,
     'auto_pause': autoPause,
+    'auto_lap_m': autoLapMeters,
+    'spoken_splits': spokenSplits,
     'route': route,
     'ecg_device': ecgDevice?.toJson(),
     'ecg_recording_ids': ecgRecordingIds,
@@ -522,6 +576,8 @@ class IndoorCapture {
       gpsEnabled: j['gps_enabled'] == true,
       includeBloodPressure: j['include_blood_pressure'] == true,
       autoPause: j['auto_pause'] == true,
+      autoLapMeters: (j['auto_lap_m'] as num?)?.toInt(),
+      spokenSplits: j['spoken_splits'] == true,
       sessionId: j['session_id'] as String?,
       plannedStepsJson: j['planned_steps_json'] as String?,
       plannedDurationSeconds: (j['planned_duration_seconds'] as num?)?.toInt(),
