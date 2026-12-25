@@ -70,7 +70,7 @@ void main() {
     expect(before.running!.value, 47);
     expect(before.running!.estimate, isNull);
 
-    expect(await refreshVo2max(db, now: now), isTrue);
+    expect(await refreshTrainedFitness(db, now: now), isTrue);
     final v = await loadVo2max(db, day: now);
     // 32.4 above rest at (133 - 50) / (180 - 50) of the reserve.
     expect(v.running!.value, closeTo(54.2, .5));
@@ -88,25 +88,25 @@ void main() {
 
   test('nothing new costs nothing; a new run reads that run alone', () async {
     await athlete();
-    await refreshVo2max(db, now: now);
+    await refreshTrainedFitness(db, now: now);
     Future<List<String>> read() async => [
       for (final r
           in await db
               .customSelect(
-                'SELECT activity_id FROM vo2_sessions ORDER BY rowid',
+                'SELECT activity_id FROM session_readings ORDER BY rowid',
               )
               .get())
         r.read<String>('activity_id'),
     ];
     final first = await read();
-    expect(await refreshVo2max(db, now: now), isFalse);
+    expect(await refreshTrainedFitness(db, now: now), isFalse);
     var unpacked = 0;
     onSeriesUnpacked = (_) => unpacked++;
     addTearDown(() => onSeriesUnpacked = null);
     await loadVo2max(db, day: now);
     expect(unpacked, 0, reason: 'showing it reads no samples');
     await addRun(1, peak: 180);
-    expect(await refreshVo2max(db, now: now), isTrue);
+    expect(await refreshTrainedFitness(db, now: now), isTrue);
     expect((await read()).take(6), first);
     expect((await read()).last, 'r1');
     expect((await loadVo2max(db, day: now)).running!.estimate!.sessions, 7);

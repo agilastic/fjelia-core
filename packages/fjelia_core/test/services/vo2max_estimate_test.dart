@@ -34,7 +34,7 @@ void main() {
       (45.0, 2.5, .03),
     ]) {
       final s = readVo2Session(
-        run(vo2max: v, speed: speed, grade: grade),
+        readSessionSamples(run(vo2max: v, speed: speed, grade: grade)),
         sport: Vo2Sport.running,
       );
       final r = sessionVo2max(
@@ -49,14 +49,20 @@ void main() {
   });
 
   test('walking, steep ground, no height and too easy give nothing', () {
-    List<Vo2Segment> of(String json) =>
-        readVo2Session(json, sport: Vo2Sport.running).segments;
+    List<Vo2Segment> of(String json) => readVo2Session(
+      readSessionSamples(json),
+      sport: Vo2Sport.running,
+    ).segments;
     expect(of(run(speed: 1.5)), isEmpty);
     expect(of(run(speed: 2.5, grade: .09)), isEmpty);
     final flat = run().replaceAll('"ele"', '"x"');
     expect(of(flat), isEmpty);
     expect(
-      readVo2Session(flat, sport: Vo2Sport.running, level: true).segments,
+      readVo2Session(
+        readSessionSamples(flat),
+        sport: Vo2Sport.running,
+        level: true,
+      ).segments,
       isNotEmpty,
       reason: 'a treadmill is level',
     );
@@ -69,7 +75,7 @@ void main() {
       ),
       isNull,
     );
-    expect(readVo2Session('nonsense').peak, isNull);
+    expect(readVo2Session(readSessionSamples('nonsense')).peak, isNull);
   });
 
   test('cycling needs watts and a weight', () {
@@ -82,7 +88,7 @@ void main() {
           'w': 200,
         },
     ]);
-    final s = readVo2Session(json, sport: Vo2Sport.cycling);
+    final s = readVo2Session(readSessionSamples(json), sport: Vo2Sport.cycling);
     double? value(double? kg) => sessionVo2max(
       s.segments,
       sport: Vo2Sport.cycling,
@@ -95,7 +101,10 @@ void main() {
   });
 
   test('the maximum heart rate needs others to agree; a spike is none', () {
-    expect(readVo2Session(run(spike: 1200)).peak, lessThan(180));
+    expect(
+      readVo2Session(readSessionSamples(run(spike: 1200))).peak,
+      lessThan(180),
+    );
     ({DateTime day, int peak}) at(int day, int peak) =>
         (day: DateTime(2026, 1, day), peak: peak);
     expect(

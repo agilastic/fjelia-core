@@ -1,7 +1,8 @@
 /// One threshold value from one source, and which of them Fjelia proposes.
 ///
 /// Sources rank by how the value was obtained: the app's own tests first
-/// (30-minute time trial, HR drift test, a planned DFA alpha1 ramp test),
+/// (30-minute time trial, a planned DFA alpha1 ramp test) together with what
+/// all the training shows (`training`, threshold_estimate.dart),
 /// then what a watch platform detected (Garmin, COROS), then DFA alpha1 over
 /// several sessions and the eFTP from
 /// rides, then the values in the Polar profile (often age-based defaults),
@@ -29,15 +30,22 @@ enum ThresholdKind {
 /// Rank per source (lower is preferred).
 const thresholdSourceRank = {
   'tt': 1,
-  'drift': 1,
   'dfa_ramp': 1,
+  'training': 1,
   'garmin_api': 2,
   'coros': 2,
   'dfa': 3,
+  // One run the athlete picked: it shows its own heart rate, not the limit.
+  'drift': 3,
   'eftp': 3,
   'polar_profile': 4,
   'formula': 5,
 };
+
+/// Whether an LT2 from hard sessions (`training`) says anything beside the
+/// value [inUse]: such sessions show that the threshold is at least there,
+/// never that it is lower.
+bool trainingShowsLt2(int value, int? inUse) => inUse == null || value >= inUse;
 
 /// Candidates older than this are shown but never proposed.
 const thresholdMaxAge = Duration(days: 180);

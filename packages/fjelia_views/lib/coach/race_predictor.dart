@@ -2,7 +2,7 @@ import 'package:fjelia_core/services/race_prediction.dart';
 
 import 'package:fjelia_data/database.dart';
 
-import '../src/vo2max.dart';
+import '../src/trained_fitness.dart';
 
 /// Race-time prediction from the athlete's best recent run (Riegel): loads
 /// runs and VO2max history for [RacePrediction] in fjelia_core.

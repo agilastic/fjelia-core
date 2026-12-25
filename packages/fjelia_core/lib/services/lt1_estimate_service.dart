@@ -9,7 +9,13 @@ class Lt1Estimate {
 
 /// Best available aerobic-threshold (LT1) heart rate.
 abstract class Lt1EstimateService {
-  static Lt1Estimate? compute({int? driftLt1, int? lt2, int? maxHr}) {
+  static Lt1Estimate? compute({
+    int? trained,
+    int? driftLt1,
+    int? lt2,
+    int? maxHr,
+  }) {
+    if (trained != null) return Lt1Estimate(trained, 'training');
     if (driftLt1 != null) return Lt1Estimate(driftLt1, 'HR drift test');
     if (lt2 != null) return Lt1Estimate(lt2 - 30, 'LT2 − 30 bpm');
     if (maxHr != null) return Lt1Estimate((maxHr * 0.77).round(), '77% maxHR');

@@ -13,7 +13,7 @@ import 'package:fjelia_data/series_pack.dart';
 import 'activity_cache.dart';
 import 'health.dart';
 import 'today.dart';
-import 'vo2max.dart';
+import 'trained_fitness.dart';
 
 /// Kept separate from activity-derived data so revoking health sharing
 /// removes thresholds, body mass and all night readings together.

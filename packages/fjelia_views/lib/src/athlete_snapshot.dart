@@ -7,7 +7,7 @@ import 'activities.dart';
 import 'health.dart';
 import 'insights.dart';
 import 'roster.dart';
-import 'vo2max.dart';
+import 'trained_fitness.dart';
 
 /// A first impression of the athlete for Today, for themselves and their
 /// coach: body signals against their own baseline, what the last four weeks

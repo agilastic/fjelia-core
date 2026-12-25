@@ -15,7 +15,7 @@ import 'dart:math' as math;
 import '../models/heart_rate.dart';
 
 /// Bumped when a session has to be read from its samples again.
-const vo2SessionAlgorithm = 1;
+const sessionReadingAlgorithm = 2;
 
 enum Vo2Sport { running, cycling }
 
@@ -29,41 +29,55 @@ typedef Vo2Session = ({List<Vo2Segment> segments, int? peak});
 
 const _window = 240, _lead = 90, _lag = 30, _step = 120;
 
-/// Reads a session's stored samples (`t` ms, `hr`, `spd` m/s, `ele` m, `w`).
-/// [sport] null: only the peak. [level] is a treadmill, whose speed counts
-/// without a height.
-Vo2Session readVo2Session(
-  String? samplesJson, {
-  Vo2Sport? sport,
-  bool level = false,
-}) {
-  const nothing = (segments: <Vo2Segment>[], peak: null);
-  if (samplesJson == null || samplesJson.isEmpty) return nothing;
+/// One stored sample: seconds from the start, and what it carries.
+typedef SessionSample = ({
+  double t,
+  double? hr,
+  double? v,
+  double? ele,
+  double? w,
+});
+
+/// A session's stored samples (`t` ms, `hr`, `spd` m/s, `ele` m, `w`) by
+/// time; empty for anything unreadable.
+List<SessionSample> readSessionSamples(String? samplesJson) {
+  if (samplesJson == null || samplesJson.isEmpty) return const [];
   final Object? decoded;
   try {
     decoded = jsonDecode(samplesJson);
   } on FormatException {
-    return nothing;
+    return const [];
   }
-  if (decoded is! List) return nothing;
-  final rows = <({double t, double? hr, double? v, double? ele, double? w})>[];
+  if (decoded is! List) return const [];
+  final rows = <SessionSample>[];
   double? number(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
   DateTime? first;
   for (final s in decoded.whereType<Map>()) {
     final at = heartRateTimestamp(s['t']);
     if (at == null) continue;
     first ??= at;
+    final t = at.difference(first).inMilliseconds / 1000;
+    if (t < 0) continue;
     final hr = number(s['hr']);
     rows.add((
-      t: at.difference(first).inMilliseconds / 1000,
+      t: t,
       hr: hr != null && hr >= 40 && hr <= 230 ? hr : null,
       v: number(s['spd']),
       ele: number(s['ele']),
       w: number(s['w']),
     ));
   }
-  if (rows.length < 20) return nothing;
-  rows.sort((a, b) => a.t.compareTo(b.t));
+  return rows..sort((a, b) => a.t.compareTo(b.t));
+}
+
+/// What a session's samples give. [sport] null: only the peak. [level] is a
+/// treadmill, whose speed counts without a height.
+Vo2Session readVo2Session(
+  List<SessionSample> rows, {
+  Vo2Sport? sport,
+  bool level = false,
+}) {
+  if (rows.length < 20) return (segments: const [], peak: null);
   final peak = _peak([
     for (final r in rows)
       if (r.hr != null) (r.t, r.hr!),
@@ -90,7 +104,7 @@ Vo2Session readVo2Session(
 }
 
 Vo2Segment? _segment(
-  List<({double t, double? hr, double? v, double? ele, double? w})> window,
+  List<SessionSample> window,
   double s0,
   Vo2Sport sport,
   bool level,
